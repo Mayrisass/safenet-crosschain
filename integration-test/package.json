@@ -1,0 +1,20 @@
+{
+  "name": "integration-test",
+  "private": true,
+  "scripts": {
+    "test": "bash test/run.sh",
+    "test:start": "ts-node ./test/index.ts"
+  },
+  "dependencies": {
+    "@safe-global/protocol-kit": "^4.0.3",
+    "dotenv": "^16.4.5",
+    "ethers": "^6.13.2",
+    "permissionless": "^0.1.42",
+    "viem": "^2.19.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.1.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.4"
+  }
+}

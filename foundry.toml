@@ -1,0 +1,22 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.26"
+via_ir = true
+
+remappings = [
+  "@account-abstraction=lib/account-abstraction/contracts/",
+  "@ccip=lib/ccip/contracts/src/v0.8/ccip/",
+  "@forge-std=lib/forge-std/src/",
+  "@solady=lib/solady/src/",
+  "@safe-global=lib/safe-smart-account",
+]
+
+[rpc_endpoints]
+sepolia = "${SEPOLIA_RPC}"
+base_sepolia = "${BASE_SEPOLIA_RPC}"
+
+[etherscan]
+sepolia = { key = "${ETHERSCAN_API_KEY}" }
+base_sepolia = { key = "${BASESCAN_API_KEY}", url = "https://api-sepolia.basescan.org/api" }
