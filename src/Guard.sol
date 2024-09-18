@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0
 pragma solidity 0.8.26;
 
-import {ITransactionGuard, Enum} from "./interfaces/IGuard.sol";
 import {ECDSA} from "@solady/utils/ECDSA.sol";
-import {CCIPReceiver} from "@ccip/applications/CCIPReceiver.sol";
-import {Debit} from "./interfaces/Debit.sol";
-import {Client} from "@ccip/libraries/Client.sol";
+import {ITransactionGuard} from "./interfaces/IGuard.sol";
 import {IERC165} from "forge-std/interfaces/IERC165.sol";
-import {Debitor} from "./base/Debitor.sol";
-import {ISafe} from "./interfaces/ISafe.sol";
+import {ISafe, Enum} from "./interfaces/ISafe.sol";
+import {ProcessorManager} from "./base/ProcessorManager.sol";
 
 /**
  * @title Guard
  * @notice A Guard for Safe accounts that requires signature from a verifier address for Safe transactions.
  *         The verifier address is set during deployment.
  */
-contract Guard is ITransactionGuard, Debitor {
-    /**
-     * @notice Address of the verifier. As of now, the verifier is assumed to be an EOA.
-     */
-    address public immutable VERIFIER;
-
+contract Guard is ITransactionGuard, ProcessorManager {
     /**
      * @notice Delay period in seconds required to execute a transaction without a verifier signature.
      */
@@ -38,23 +30,16 @@ contract Guard is ITransactionGuard, Debitor {
     event ApprovedTxHash(address safe, bytes32 txHash, uint256 approvedAfter);
 
     /**
-     * @notice Error indicating that the verifier signature is invalid.
-     */
-    error InvalidSignature();
-
-    /**
      * @notice Error indicating that the transaction is not approved, or approved in the future.
      */
     error DelayPeriodNotOver(bytes32 txHash, uint256 approvedAfter);
 
     /**
      * @notice Constructor
-     * @param verifier The address of the verifier.
+     * @param manager The address of the manager that can add and remove processors.
      * @param delay The delay period for executing transactions without a verifier signature.
-     * @param router The address of the CCIP router.
      */
-    constructor(address verifier, uint256 delay, address router) Debitor(router) {
-        VERIFIER = verifier;
+    constructor(address manager, uint256 delay) ProcessorManager(manager) {
         DELAY = delay;
     }
 
@@ -62,9 +47,8 @@ contract Guard is ITransactionGuard, Debitor {
      * @notice Checks if the contract supports an interface.
      * @param interfaceID The interface ID to check.
      */
-    function supportsInterface(bytes4 interfaceID) public pure override(CCIPReceiver, IERC165) returns (bool) {
-        return interfaceID == type(ITransactionGuard).interfaceId || interfaceID == type(IERC165).interfaceId
-            || CCIPReceiver.supportsInterface(interfaceID);
+    function supportsInterface(bytes4 interfaceID) public pure override(IERC165) returns (bool) {
+        return interfaceID == type(ITransactionGuard).interfaceId || interfaceID == type(IERC165).interfaceId;
     }
 
     /**
@@ -88,9 +72,9 @@ contract Guard is ITransactionGuard, Debitor {
             return;
         }
 
-        uint256 nonce = ISafe(msg.sender).nonce();
+        uint256 nonce = ISafe(msg.sender).nonce() - 1;
         bytes32 txHash = ISafe(msg.sender).getTransactionHash(
-            to, value, data, operation, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver, nonce - 1
+            to, value, data, operation, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver, nonce
         );
 
         if (approvedHashes[msg.sender][txHash] == 0) {
@@ -126,7 +110,7 @@ contract Guard is ITransactionGuard, Debitor {
     }
 
     function _checkSignature(bytes32 hash, bytes memory signature) internal view {
-        bool signatureFailed = ECDSA.recover(hash, signature) != VERIFIER;
-        require(!signatureFailed, InvalidSignature());
+        address processor = ECDSA.recover(hash, signature);
+        checkProcessor(processor);
     }
 }

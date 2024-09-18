@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0
 pragma solidity 0.8.26;
 
-import {IERC165} from "../../lib/forge-std/src/interfaces/IERC165.sol";
-import {Enum} from "../libraries/Enum.sol";
+import {IERC165} from "forge-std/interfaces/IERC165.sol";
+import {Enum} from "./ISafe.sol";
 
 /**
  * @title IModuleGuard Interface
