@@ -1,0 +1,49 @@
+name: processor
+
+defaults:
+  run:
+    working-directory: processor-service
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  check2:
+    name: check2
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@master
+
+      - name: Set environment variables
+        uses: falti/dotenv-action@v1.0.0
+        with:
+          path: "processor-service/.env.test"
+          
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: 'processor-service'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Lint
+        shell: bash
+        run: npm run lint
+
+      - name: Test
+        shell: bash
+        env:
+          NODE_OPTIONS: "--max_old_space_size=4096"
+        run: npm run test
+
+      - name: Test end-to-end
+        shell: bash
+        env:
+          NODE_OPTIONS: "--max_old_space_size=4096"
+        run: npm run test:e2e
