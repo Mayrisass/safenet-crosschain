@@ -11,6 +11,7 @@ remappings = [
   "@forge-std=lib/forge-std/src/",
   "@solady=lib/solady/src/",
   "@safe-global=lib/safe-smart-account",
+  "@safe-singleton-deployer-sol=lib/safe-singleton-deployer-sol/src",
 ]
 
 [rpc_endpoints]
