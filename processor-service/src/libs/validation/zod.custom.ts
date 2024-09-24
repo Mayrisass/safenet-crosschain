@@ -1,0 +1,23 @@
+import { getAddress, isAddress, isHash, isHex, Hex, Hash } from 'viem'
+import { z } from 'zod'
+
+const zc = {
+  address: () =>
+    z
+      .string()
+      .refine(isAddress)
+      .transform((val) => getAddress(val)),
+  hex: () =>
+    z
+      .string()
+      .refine(isHex)
+      .transform((val) => <Hex>val),
+  hash: () =>
+    z
+      .string()
+      .length(66)
+      .refine(isHash)
+      .transform((val) => <Hash>val)
+}
+
+export { zc }

@@ -1,17 +1,8 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Inject,
-  Param,
-  Post,
-  Query,
-  UsePipes
-} from '@nestjs/common'
+import { Body, Controller, Get, Inject, Param, Post, Query, UsePipes } from '@nestjs/common'
 import { SampleService } from './sample.service'
 import { SampleEntity } from './entities/sample.entity'
 import { CreateSampleDTO, createSampleDTOSchema } from './dto/create-sample.dto'
-import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipeline'
+import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 
 @Controller('sample')
 export class SampleController {

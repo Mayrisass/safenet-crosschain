@@ -1,0 +1,32 @@
+import { HttpException, HttpStatus } from '@nestjs/common'
+import { Address } from 'viem'
+
+export class ProcessorInsufficientBalanceError extends HttpException {
+  constructor(token: Address, chaindId: number) {
+    super(
+      `Insufficient balance in the processor pool for token ${token} on chain ${chaindId}`,
+      HttpStatus.UNPROCESSABLE_ENTITY
+    )
+  }
+}
+
+export class UserInsufficientBalanceError extends HttpException {
+  constructor(token: Address, chaindId: number) {
+    super(`Insufficient balance for token ${token} on chain ${chaindId}`, HttpStatus.UNPROCESSABLE_ENTITY)
+  }
+}
+
+export class NoGuardError extends HttpException {
+  constructor(account: Address, guard: Address, chaindId: number) {
+    super(`Guard ${guard} not enabled on account ${account} on chain ${chaindId}`, HttpStatus.UNPROCESSABLE_ENTITY)
+  }
+}
+
+export class InsufficientAllowanceError extends HttpException {
+  constructor(account: Address, spender: Address, token: Address, chaindId: number) {
+    super(
+      `Insufficient allowance for token ${token} from account ${account} toward spender ${spender} on chain ${chaindId}`,
+      HttpStatus.UNPROCESSABLE_ENTITY
+    )
+  }
+}

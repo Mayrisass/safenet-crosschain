@@ -23,7 +23,7 @@ export class SampleService {
   }
 
   getConfig(key: string): string {
-    return this.configService.get<string>(key)
+    return this.configService.getOrThrow<string>(key)
   }
 
   async addMessage(message: string): Promise<SampleEntity> {

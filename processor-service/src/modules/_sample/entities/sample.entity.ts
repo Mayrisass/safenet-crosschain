@@ -3,9 +3,9 @@ import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeor
 @Entity()
 export class SampleEntity {
   @PrimaryGeneratedColumn()
-  id: number
+  id!: number
   @Column()
-  message: string
+  message!: string
   @CreateDateColumn()
-  createdAt: string
+  createdAt!: string
 }
