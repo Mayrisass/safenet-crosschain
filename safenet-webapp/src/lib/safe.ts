@@ -1,11 +1,17 @@
-import { Address, Hex, parseAbi, isAddress, isHex, concatHex, Hash, isHash, WalletClient } from "viem"
-import { baseSepolia } from "viem/chains"
+import {
+  Address,
+  Hex,
+  parseAbi,
+  isAddress,
+  isHex,
+  concatHex,
+  Hash,
+  isHash,
+  WalletClient,
+} from "viem"
+import { baseSepolia, sepolia } from "viem/chains"
 
-const FALLBACK_HANDLER_STORAGE_SLOT =
-  "0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5"
-
-const GUARD_STORAGE_SLOT =
-  "0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8"
+const GUARD_STORAGE_SLOT = "0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8"
 
 const SAFE_SINGLETON_ADDRESS = "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762"
 const SAFE_ABI = parseAbi([
@@ -26,9 +32,7 @@ const SAFE_PROXY_FACTORY_ABI = parseAbi([
 ])
 
 const SAFE_MULTI_SEND_ADDRESS = "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526"
-const SAFE_MULTI_SEND_ABI = parseAbi([
-  "function multiSend(bytes)",
-])
+const SAFE_MULTI_SEND_ABI = parseAbi(["function multiSend(bytes)"])
 
 interface SafeTransaction {
   to: Address
@@ -50,14 +54,20 @@ interface SignedSafeTransaction extends SafeTransaction {
 
 function apiUrl({ id }: { id: number }) {
   if (id === baseSepolia.id) return `https://safe-transaction-base-sepolia.safe.global`
+  if (id === sepolia.id) return `https://safe-transaction-sepolia.safe.global`
   throw new Error(`Unsupported chain ID: ${id}`)
 }
 
-async function getPendingTransaction(safeAddress: string, chain: { id: number }): Promise<SignedSafeTransaction | null> {
-  const { nonce, threshold } = await fetch(`${apiUrl(chain)}/api/v1/safes/${safeAddress}/`)
-    .then((response) => response.json())
-  const { count, results } = await fetch(`${apiUrl(chain)}/api/v1/safes/${safeAddress}/multisig-transactions/?nonce=${nonce}`)
-    .then((response) => response.json())
+async function getPendingTransaction(
+  safeAddress: string,
+  chain: { id: number }
+): Promise<SignedSafeTransaction | null> {
+  const { nonce, threshold } = await fetch(`${apiUrl(chain)}/api/v1/safes/${safeAddress}/`).then(
+    (response) => response.json()
+  )
+  const { count, results } = await fetch(
+    `${apiUrl(chain)}/api/v1/safes/${safeAddress}/multisig-transactions/?nonce=${nonce}`
+  ).then((response) => response.json())
 
   if (count === 0 || results.length !== 1) {
     return null
@@ -69,7 +79,7 @@ async function getPendingTransaction(safeAddress: string, chain: { id: number })
   }
 
   const signatures = concatHex(
-    (transaction.confirmations as { owner: Address, signature: Hex }[])
+    (transaction.confirmations as { owner: Address; signature: Hex }[])
       .sort(({ owner: a }, { owner: b }) => a.toLowerCase().localeCompare(b.toLowerCase()))
       .map(({ signature }) => signature)
   )
@@ -115,8 +125,12 @@ async function getPendingTransaction(safeAddress: string, chain: { id: number })
   }
 }
 
-async function executeSafeTransaction(walletClient: WalletClient, safeAddress: Address, transaction: SignedSafeTransaction) {
-  const [account] = await walletClient.requestAddresses();
+async function executeSafeTransaction(
+  walletClient: WalletClient,
+  safeAddress: Address,
+  transaction: SignedSafeTransaction
+) {
+  const [account] = await walletClient.requestAddresses()
   await walletClient.writeContract({
     account,
     address: safeAddress,
@@ -138,4 +152,16 @@ async function executeSafeTransaction(walletClient: WalletClient, safeAddress: A
   })
 }
 
-export { SAFE_ABI, FALLBACK_HANDLER_STORAGE_SLOT, GUARD_STORAGE_SLOT, SAFE_SINGLETON_ADDRESS, SAFE_PROXY_FACTORY_ADDRESS, SAFE_PROXY_FACTORY_ABI, SAFE_MULTI_SEND_ADDRESS, SAFE_MULTI_SEND_ABI, type SafeTransaction, type SignedSafeTransaction, getPendingTransaction, executeSafeTransaction }
+export {
+  SAFE_ABI,
+  GUARD_STORAGE_SLOT,
+  SAFE_SINGLETON_ADDRESS,
+  SAFE_PROXY_FACTORY_ADDRESS,
+  SAFE_PROXY_FACTORY_ABI,
+  SAFE_MULTI_SEND_ADDRESS,
+  SAFE_MULTI_SEND_ABI,
+  type SafeTransaction,
+  type SignedSafeTransaction,
+  getPendingTransaction,
+  executeSafeTransaction,
+}

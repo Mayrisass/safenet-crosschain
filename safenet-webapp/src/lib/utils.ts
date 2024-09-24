@@ -8,6 +8,8 @@ const enum RequestStatus {
   Error,
 }
 
+const MAX_UINT256 = BigInt(2) ** BigInt(256) - BigInt(1)
+
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
@@ -37,4 +39,4 @@ function sameHexString(a: string, b: string, ignoreCase = true): boolean {
   return sameString(normalized(a), normalized(b), ignoreCase)
 }
 
-export { IS_IFRAME, sameHexString, cn, RequestStatus }
+export { MAX_UINT256, IS_IFRAME, sameHexString, cn, RequestStatus }

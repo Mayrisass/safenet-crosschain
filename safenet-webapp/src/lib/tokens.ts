@@ -1,7 +1,7 @@
 import { Address, parseAbi } from "viem"
 import { baseSepolia, sepolia } from "viem/chains"
 
-const USDC_TOKEN_SEPOLIA = "0x94a9d9ac8a22534e3faca9f4e7f2e2cf85d5e4c8"
+const USDC_TOKEN_SEPOLIA = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
 const USDC_TOKEN_BASE_SEPOLIA = "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
 
 const ERC20_TOKEN_ABI = parseAbi([

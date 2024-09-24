@@ -1,24 +1,18 @@
 import { Address } from "viem"
 import { useState } from "react"
 import { useSafeAppsSDK } from "@safe-global/safe-apps-react-sdk"
-import { enableGuard } from "../lib/safe-spend"
+import { enableSafenet } from "../lib/safenet"
 import { Button } from "@/components/ui/button"
-import { P } from "@/components/ui/typography"
-import { baseSepolia } from "viem/chains"
 
-function EnableGuard({ safeAddress, chainId }: { safeAddress: Address; chainId: number }) {
+function EnableSafenet({ safeAddress, chainId }: { safeAddress: Address; chainId: number }) {
   const { sdk } = useSafeAppsSDK()
   const [safeTxHash, setSafeTxHash] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  if (chainId !== baseSepolia.id) {
-    return <P>Unsupported chain</P>
-  }
-
-  const handleEnableGuardClick = async () => {
+  const handleEnableSafenetClick = async () => {
     setError(null)
     try {
-      const safeTxHash = await enableGuard(sdk, safeAddress)
+      const safeTxHash = await enableSafenet(sdk, safeAddress, chainId)
 
       setSafeTxHash(safeTxHash)
     } catch (error) {
@@ -41,14 +35,12 @@ function EnableGuard({ safeAddress, chainId }: { safeAddress: Address; chainId: 
 
   return (
     <div>
-      <p>The app requires the Safe{'{'}Spend{'}'} guard to be enabled on your Safe.</p>
-      <p>
-        Click the button below to send a transaction to enable the guard.
-      </p>
-      <Button onClick={handleEnableGuardClick}>Enable</Button>
+      <p>The app requires the Safenet to be enabled on your Safe.</p>
+      <p>Click the button below to send a transaction to enable the Safenet.</p>
+      <Button onClick={handleEnableSafenetClick}>Enable</Button>
       {error && <p style={{ color: "red" }}>{error}</p>}
     </div>
   )
 }
 
-export { EnableGuard }
+export { EnableSafenet }
