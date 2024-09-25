@@ -1,0 +1,178 @@
+import { SafeTransactionService } from './safe.transaction.service'
+import { Test, TestingModule } from '@nestjs/testing'
+import * as nock from 'nock'
+import { HttpStatus } from '@nestjs/common'
+import { SUPPORTED_CHAINS } from '../config/config.static'
+
+const CHAIN_ID = SUPPORTED_CHAINS.BASE_SEPOLIA
+const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
+const SAFE_INFO_RESPONSE = {
+  address: SAFE_ADDR,
+  nonce: 5,
+  threshold: 1,
+  owners: ['0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'],
+  masterCopy: '0x3E5c63644E683549055b9Be8653de26E0B4CD36E',
+  modules: [],
+  fallbackHandler: '0xf48f2B2d2a534e402487b3ee7C18c33Aec0Fe5e4',
+  guard: '0x0000000000000000000000000000000000000000',
+  version: '1.3.0+L2'
+}
+
+const PENDING_MULTISIG_TXS_RESPONSE = {
+  count: 1,
+  next: null,
+  previous: null,
+  results: [
+    {
+      safe: SAFE_ADDR,
+      to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+      value: '0',
+      data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
+      operation: 0,
+      gasToken: '0x0000000000000000000000000000000000000000',
+      safeTxGas: 0,
+      baseGas: 0,
+      gasPrice: '0',
+      refundReceiver: '0x0000000000000000000000000000000000000000',
+      nonce: 5,
+      executionDate: null,
+      submissionDate: '2024-09-24T13:56:30.241579Z',
+      modified: '2024-09-24T13:56:30.287748Z',
+      blockNumber: null,
+      transactionHash: null,
+      safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
+      proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+      executor: null,
+      isExecuted: false,
+      isSuccessful: null,
+      ethGasPrice: null,
+      maxFeePerGas: null,
+      maxPriorityFeePerGas: null,
+      gasUsed: null,
+      fee: null,
+      origin: 'safenet',
+      dataDecoded: {
+        method: 'transfer',
+        parameters: [
+          {
+            name: 'to',
+            type: 'address',
+            value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
+          },
+          {
+            name: 'value',
+            type: 'uint256',
+            value: '10000'
+          }
+        ]
+      },
+      confirmationsRequired: 1,
+      confirmations: [
+        {
+          owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+          submissionDate: '2024-09-24T13:56:30.287748Z',
+          transactionHash: null,
+          signature:
+            '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
+          signatureType: 'ETH_SIGN'
+        }
+      ],
+      trusted: true,
+      signatures: null
+    }
+  ],
+  countUniqueNonce: 6
+}
+
+describe('SafeTransactionService', () => {
+  let safeTransactionService: SafeTransactionService
+
+  beforeEach(async () => {
+    const app: TestingModule = await Test.createTestingModule({
+      imports: [],
+      controllers: [],
+      providers: [SafeTransactionService]
+    }).compile()
+
+    safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
+  })
+
+  beforeEach(() => {
+    nock('https://safe-transaction-base-sepolia.safe.global/')
+      .get(`/api/v1/safes/${SAFE_ADDR}/`)
+      .reply(HttpStatus.OK, SAFE_INFO_RESPONSE)
+  })
+
+  describe('loadSafe', () => {
+    it('should load a Safe', async () => {
+      const safe = await safeTransactionService.loadSafe({ chainId: CHAIN_ID, safeAddress: SAFE_ADDR })
+      expect(safe).toMatchObject({
+        chainId: CHAIN_ID,
+        address: SAFE_ADDR,
+        owners: SAFE_INFO_RESPONSE.owners,
+        threshold: SAFE_INFO_RESPONSE.threshold,
+        nonce: SAFE_INFO_RESPONSE.nonce,
+        version: SAFE_INFO_RESPONSE.version,
+        guard: SAFE_INFO_RESPONSE.guard
+      })
+    })
+  })
+
+  describe('getPendingMultisigTransactions', () => {
+    beforeEach(() => {
+      nock('https://safe-transaction-base-sepolia.safe.global/')
+        .get(`/api/v1/safes/${SAFE_ADDR}/multisig-transactions/`)
+        .query({
+          executed: false,
+          nonce__gte: SAFE_INFO_RESPONSE.nonce
+        })
+        .reply(HttpStatus.OK, PENDING_MULTISIG_TXS_RESPONSE)
+    })
+
+    it('should load Safe Multisig pending transactions', async () => {
+      const txs = await safeTransactionService.getPendingMultisigTransactions({
+        chainId: CHAIN_ID,
+        safeAddress: SAFE_ADDR
+      })
+      expect(txs.length).toEqual(1)
+      expect(txs).toEqual(
+        expect.arrayContaining([
+          {
+            safe: SAFE_ADDR,
+            to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+            value: '0',
+            data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
+            operation: 0,
+            gasToken: '0x0000000000000000000000000000000000000000',
+            safeTxGas: 0,
+            baseGas: 0,
+            gasPrice: '0',
+            refundReceiver: '0x0000000000000000000000000000000000000000',
+            nonce: 5,
+            executionDate: null,
+            submissionDate: '2024-09-24T13:56:30.241579Z',
+            modified: '2024-09-24T13:56:30.287748Z',
+            blockNumber: null,
+            transactionHash: null,
+            safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
+            proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+            executor: null,
+            isExecuted: false,
+            isSuccessful: null,
+            ethGasPrice: null,
+            maxFeePerGas: null,
+            maxPriorityFeePerGas: null,
+            gasUsed: null,
+            fee: null,
+            origin: 'safenet',
+            dataDecoded: expect.anything(),
+            confirmationsRequired: 1,
+            confirmations: expect.anything(),
+            trusted: true,
+            signatures: null
+          }
+        ])
+      )
+    })
+  })
+})

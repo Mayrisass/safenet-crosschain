@@ -1,0 +1,53 @@
+import { Injectable, Logger } from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { Repository } from 'typeorm'
+import { Address } from 'viem'
+import { SafenetSafeEntity } from './entity/safenet-safe.entity'
+import { SafeAlreadyExistException, SafeNotFoundException } from './persistence.error'
+
+@Injectable()
+export class SafePersistence {
+  private logger: Logger = new Logger(SafePersistence.name)
+
+  constructor(
+    @InjectRepository(SafenetSafeEntity)
+    private repository: Repository<SafenetSafeEntity>
+  ) {}
+
+  /**
+   * Persist a Safenet-enabled Safe into the DB
+   * @param safeAddress Address of the Safe
+   * @param guard Address of the Guard attached to the Safe
+   * @returns SafenetSafeEntity
+   * @throws SafeAlreadyExistException
+   */
+  async store(chainId: number, safeAddress: Address, guard: Address): Promise<SafenetSafeEntity> {
+    if (await this.repository.exists({ where: { safe: safeAddress } })) {
+      throw new SafeAlreadyExistException(safeAddress)
+    }
+    return this.repository.save({
+      chainId,
+      safe: safeAddress,
+      guard
+    })
+  }
+
+  /**
+   * Read a Safenet-enabled Safe from the DB
+   * @param safeAddress Address of the Safe
+   * @returns SafenetSafeEntity
+   * @throws SafeNotFoundException
+   */
+  async getByChainIdAndSafeAddress(chainId: number, safeAddress: Address): Promise<SafenetSafeEntity> {
+    const safe = await this.repository.findOneBy({ chainId, safe: safeAddress })
+    if (!safe) {
+      throw new SafeNotFoundException(safeAddress)
+    }
+    return safe
+  }
+
+  async getByChainId(chainId: number): Promise<SafenetSafeEntity[]> {
+    const safes = await this.repository.findBy({ chainId })
+    return safes
+  }
+}

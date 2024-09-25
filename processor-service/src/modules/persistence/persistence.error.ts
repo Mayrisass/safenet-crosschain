@@ -1,0 +1,22 @@
+import { HttpException, HttpStatus } from '@nestjs/common'
+import { FindOptionsWhere } from 'typeorm'
+import { Address } from 'viem'
+import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
+
+export class SafeAlreadyExistException extends HttpException {
+  constructor(safe: Address) {
+    super(`Safe ${safe} already recorded`, HttpStatus.CONFLICT)
+  }
+}
+
+export class SafeNotFoundException extends HttpException {
+  constructor(safe: Address) {
+    super(`Safe ${safe} not found`, HttpStatus.NOT_FOUND)
+  }
+}
+
+export class TransactionNotFoundException extends HttpException {
+  constructor(criteria: FindOptionsWhere<SafenetTransactionEntity>) {
+    super(`Transaction ${criteria} not found`, HttpStatus.NOT_FOUND)
+  }
+}

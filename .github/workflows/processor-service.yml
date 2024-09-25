@@ -11,8 +11,8 @@ on:
       - main
 
 jobs:
-  check2:
-    name: check2
+  check:
+    name: check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

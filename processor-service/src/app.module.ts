@@ -4,9 +4,10 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { ConfigSchema } from './libs/config/config.schema'
 import { SafenetModule } from './modules/safenet/safenet.module'
-import { TransactionModule } from './modules/transaction/transaction.module'
+import { PersistenceModule } from './modules/persistence/persistence.module'
 import { EthereumModule } from './libs/ethereum/ethereum.module'
 import { SafeModule } from './libs/safe/safe.module'
+import { ScheduleModule } from '@nestjs/schedule'
 
 @Module({
   imports: [
@@ -43,12 +44,13 @@ import { SafeModule } from './libs/safe/safe.module'
         logging: configService.get('DB_LOGGING')
       })
     }),
+    ScheduleModule.forRoot(),
 
     // Business modules
     EthereumModule,
     SafeModule,
     SafenetModule,
-    TransactionModule
+    PersistenceModule
   ]
 })
 export class AppModule {}

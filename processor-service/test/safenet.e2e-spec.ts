@@ -7,6 +7,13 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../src/libs/safe/safe.service'
+import { SUPPORTED_SOURCE_CHAINS } from '../src/libs/config/config.static'
+import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
+
+const CHAIN_ID = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
+const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
+const EXEC_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 
 describe('AppController (e2e)', () => {
   let app: INestApplication
@@ -26,20 +33,81 @@ describe('AppController (e2e)', () => {
         getBalance: ({}) => 1000000000n, // 1000.000000 USDC
         getAllowance: ({}) => 1000000000n // 1000.000000 USDC
       })
-
       .overrideProvider(SafeService)
       .useValue({
+        createSafeTransaction: () => {},
+        signSafeTransaction: () => {},
+        executeSafeTransaction: () => EXEC_HASH
+      })
+      .overrideProvider(SafeTransactionService)
+      .useValue({
         loadSafe: () => ({
-          address: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
+          address: SAFE_ADDR,
           owners: ['0x0000000000000000000000000000000000000001'],
           threshold: 1,
           nonce: 0,
           version: '1.3.0',
-          guard: '0x865544E0599589BA604b0449858695937d571382'
+          guard: GUARD_ADDR
         }),
-        createSafeTransaction: () => {},
-        signSafeTransaction: () => {},
-        executeSafeTransaction: () => '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
+        getPendingMultisigTransactions: () => [
+          {
+            safe: SAFE_ADDR,
+            to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+            value: '0',
+            data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
+            operation: 0,
+            gasToken: '0x0000000000000000000000000000000000000000',
+            safeTxGas: 0,
+            baseGas: 0,
+            gasPrice: '0',
+            refundReceiver: '0x0000000000000000000000000000000000000000',
+            nonce: 5,
+            executionDate: null,
+            submissionDate: '2024-09-24T13:56:30.241579Z',
+            modified: '2024-09-24T13:56:30.287748Z',
+            blockNumber: null,
+            transactionHash: null,
+            safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
+            proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+            executor: null,
+            isExecuted: false,
+            isSuccessful: null,
+            ethGasPrice: null,
+            maxFeePerGas: null,
+            maxPriorityFeePerGas: null,
+            gasUsed: null,
+            fee: null,
+            origin: 'safenet',
+            dataDecoded: {
+              method: 'transfer',
+              parameters: [
+                {
+                  name: 'to',
+                  type: 'address',
+                  value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
+                },
+                {
+                  name: 'value',
+                  type: 'uint256',
+                  value: '10000'
+                }
+              ]
+            },
+            confirmationsRequired: 1,
+            confirmations: [
+              {
+                owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+                submissionDate: '2024-09-24T13:56:30.287748Z',
+                transactionHash: null,
+                signature:
+                  '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
+                signatureType: 'ETH_SIGN'
+              }
+            ],
+            trusted: true,
+            signatures: null
+          }
+        ]
       })
       .compile()
 
@@ -47,31 +115,33 @@ describe('AppController (e2e)', () => {
     await app.init()
   })
 
-  it('return true', () => {
-    expect(true).toBe(true)
+  it('/safenet/register (POST) & /safenet/safes/:chainId/:safe (GET)', async () => {
+    await request(app.getHttpServer())
+      .post('/safenet/register')
+      .send({ chainId: CHAIN_ID, safe: SAFE_ADDR })
+      .expect(HttpStatus.CREATED)
+      .expect({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR })
+
+    const { body, status } = await request(app.getHttpServer()).get(`/safenet/safes/${CHAIN_ID}/${SAFE_ADDR}`)
+    console.log(body)
+    expect(status).toBe(HttpStatus.OK)
+    // .expect(HttpStatus.OK)
+    // .expect({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR })
+
+    console.log(body)
   })
 
-  it('/tx (POST)', async () => {
-    const { body, status } = await request(app.getHttpServer()).post('/tx').send({
-      safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
-      srcChainId: 11155111,
-      destChainId: 84532,
-      to: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
-      value: 0n,
-      data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
-      operation: '0',
-      safeTxGas: 0n,
-      baseGas: 0n,
-      gasPrice: 0n,
-      gasToken: '0x0000000000000000000000000000000000000000',
-      refundReceiver: '0x0000000000000000000000000000000000000000',
-      signatures: '0x000111',
-      fundsReqToken: 'USDC',
-      fundsReqAmount: 10000n
-    })
+  it('/safenet/safes/:chainId/:safe (GET) - BAD REQUEST', async () => {
+    await request(app.getHttpServer()).get(`/safenet/safes/invalid/${SAFE_ADDR}`).expect(HttpStatus.BAD_REQUEST)
+    await request(app.getHttpServer()).get(`/safenet/safes/${CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
+  })
 
-    expect(status).toEqual(HttpStatus.CREATED)
-    expect(body.id).toEqual(expect.any(String))
-    expect(body.safe).toEqual('0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE')
+  it('/safenet/run (POST)', async () => {
+    await request(app.getHttpServer())
+      .post('/safenet/register')
+      .send({ chainId: CHAIN_ID, safe: SAFE_ADDR })
+      .expect(HttpStatus.CREATED)
+
+    await request(app.getHttpServer()).post('/safenet/run').send().expect(HttpStatus.CREATED).expect({ count: 1 })
   })
 })

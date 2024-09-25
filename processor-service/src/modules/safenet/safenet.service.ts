@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
 import { ConfigService } from '@nestjs/config'
 import { Address, Hex } from 'viem'
-import { SUPPORTED_TOKENS } from '../../libs/config/config.static'
+import { SUPPORTED_CHAINS, SUPPORTED_TOKENS } from '../../libs/config/config.static'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
 import {
   InsufficientAllowanceError,
@@ -10,10 +10,14 @@ import {
   ProcessorInsufficientBalanceError,
   UserInsufficientBalanceError
 } from './safenet.error'
-import { TransactionService } from '../transaction/transaction.service'
-import { SafenetTransactionEntity } from '../transaction/entity/safenet-transaction.entity'
+import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
+import { SafePersistence } from '../persistence/safe.persistence'
+import { RegisterSafeDTO } from './dto/registersafe.dto'
+import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
+import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 
 @Injectable()
 export class SafenetService {
@@ -30,18 +34,59 @@ export class SafenetService {
     private readonly ethereumERC20Service: EthereumERC20Service,
     @Inject(SafeService)
     private readonly safeService: SafeService,
-    @Inject(TransactionService)
-    private readonly transactionService: TransactionService
+    @Inject(SafeTransactionService)
+    private readonly safeTransactionService: SafeTransactionService,
+    @Inject(TransactionPersistence)
+    private readonly transactionPersistence: TransactionPersistence,
+    @Inject(SafePersistence)
+    private readonly safePersistence: SafePersistence
   ) {
     this.processorPKey = configService.getOrThrow<Hex>('PROCESSOR_SIGNING_PRIVATE_KEY')
     this.relayerPKey = configService.getOrThrow<Hex>('RELAYER_PRIVATE_KEY')
     this.guard = configService.getOrThrow<Address>('GUARD_ADDRESS_SEPOLIA')
     this.processorSafes = {
-      11155111: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_SEPOLIA'),
-      84532: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_BASE_SEPOLIA')
+      [SUPPORTED_CHAINS.SEPOLIA]: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_SEPOLIA'),
+      [SUPPORTED_CHAINS.BASE_SEPOLIA]: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_BASE_SEPOLIA'),
+      [SUPPORTED_CHAINS.OP_SEPOLIA]: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_OP_SEPOLIA')
     }
   }
 
+  /**
+   * Register a Safenet-enabled Safe in the processor DB.
+   * Verify the Safe is deployed on the source chain and has the guard enabled
+   * @param request RegisterSafeDTO
+   * @returns SafenetSafeEntity
+   * @throws NoGuardError
+   */
+  async registerSafe(request: RegisterSafeDTO): Promise<SafenetSafeEntity> {
+    this.logger.log('registerSafe', request)
+
+    const chainId = request.chainId
+    const safe = await this.safeTransactionService.loadSafe({ chainId, safeAddress: request.safe })
+
+    if (safe.guard !== this.guard) {
+      throw new NoGuardError(safe.address, this.guard, chainId)
+    }
+
+    return this.safePersistence.store(chainId, safe.address, safe.guard)
+  }
+
+  /**
+   * Find a Safenet-enabled Safe from the processor DB.
+   * @param chainId Chain ID
+   * @param safe Address of the Safe
+   * @returns SafenetSafeEntity
+   */
+  async getSafe(chainId: number, safe: Address): Promise<SafenetSafeEntity> {
+    return this.safePersistence.getByChainIdAndSafeAddress(chainId, safe)
+  }
+
+  /**
+   * Execute a Safenet transaction.
+   * @param request ExecTransactionDTO
+   * @returns SafenetTransactionEntity
+   * @throws ProcessorInsufficientBalanceError UserInsufficientBalanceError NoGuardError InsufficientAllowanceError
+   */
   async execSafenetTransaction(request: ExecTransactionDTO): Promise<SafenetTransactionEntity> {
     this.logger.log('execSafenetTransaction', request)
 
@@ -58,7 +103,7 @@ export class SafenetService {
     ])
 
     // Load processor-safe (liquidity pool)
-    const processorSafe = await this.safeService.loadSafe({
+    const processorSafe = await this.safeTransactionService.loadSafe({
       chainId: request.destChainId,
       safeAddress: this.processorSafes[request.destChainId]
     })
@@ -75,11 +120,11 @@ export class SafenetService {
 
     // Load user-safe on source & destination chains
     const [userSafeDestChain, userSafeSrcChain] = await Promise.all([
-      this.safeService.loadSafe({
+      this.safeTransactionService.loadSafe({
         chainId: request.destChainId,
         safeAddress: request.safe
       }),
-      this.safeService.loadSafe({
+      this.safeTransactionService.loadSafe({
         chainId: request.srcChainId,
         safeAddress: request.safe
       })
@@ -169,7 +214,7 @@ export class SafenetService {
     })
 
     // Log the safenet transaction in DB
-    const tx = await this.transactionService.add(request, processorSafe.address, hash)
+    const tx = await this.transactionPersistence.store(request, processorSafe.address, hash)
 
     return tx
   }

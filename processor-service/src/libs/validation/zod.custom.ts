@@ -5,18 +5,18 @@ const zc = {
   address: () =>
     z
       .string()
-      .refine(isAddress)
+      .refine(isAddress, 'Invalid Address')
       .transform((val) => getAddress(val)),
   hex: () =>
     z
       .string()
-      .refine(isHex)
+      .refine(isHex, 'Invalid Hex')
       .transform((val) => <Hex>val),
   hash: () =>
     z
       .string()
       .length(66)
-      .refine(isHash)
+      .refine(isHash, 'Invalid Hash')
       .transform((val) => <Hash>val)
 }
 

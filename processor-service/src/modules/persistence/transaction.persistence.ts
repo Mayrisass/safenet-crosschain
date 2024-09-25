@@ -1,0 +1,43 @@
+import { Injectable, Logger } from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { Repository } from 'typeorm'
+import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
+import { Address, Hash } from 'viem'
+import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
+import { TransactionNotFoundException } from './persistence.error'
+
+@Injectable()
+export class TransactionPersistence {
+  private logger: Logger = new Logger(TransactionPersistence.name)
+
+  constructor(
+    @InjectRepository(SafenetTransactionEntity)
+    private repository: Repository<SafenetTransactionEntity>
+  ) {}
+
+  async store(request: ExecTransactionDTO, processor: Address, executionHash: Hash): Promise<SafenetTransactionEntity> {
+    const entity = await this.repository.save({
+      ...request,
+      processor,
+      executionHash,
+      status: 'PROCESSING'
+    })
+    return entity
+  }
+
+  async getById(id: string): Promise<SafenetTransactionEntity> {
+    const tx = await this.repository.findOneBy({ id })
+    if (!tx) {
+      throw new TransactionNotFoundException({ id })
+    }
+    return tx
+  }
+
+  async getBySafeTxHash(chainId: number, safeTxHash: Hash): Promise<SafenetTransactionEntity> {
+    const tx = await this.repository.findOneBy({ destChainId: chainId, safeTxHash })
+    if (!tx) {
+      throw new TransactionNotFoundException({ destChainId: chainId, safeTxHash })
+    }
+    return tx
+  }
+}

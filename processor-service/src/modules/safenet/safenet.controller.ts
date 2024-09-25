@@ -1,20 +1,46 @@
-import { Body, Controller, Inject, Post, UsePipes } from '@nestjs/common'
+import { Body, Controller, Get, Inject, Param, ParseIntPipe, Post, UsePipes } from '@nestjs/common'
 import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 import { SafenetService } from './safenet.service'
-import { ExecTransactionDTO, execTransactionDTOSchema } from './dto/exectransaction.dto'
-import { SafenetTransactionEntity } from '../transaction/entity/safenet-transaction.entity'
+import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
+import { RegisterSafeDTO, registerSafeDTOSchema } from './dto/registersafe.dto'
+import { Address } from 'viem'
+import { SafenetScheduler } from './safenet.scheduler'
+import { supportedSourceChains } from '../../libs/config/config.static'
+import { zc } from '../../libs/validation/zod.custom'
 
-@Controller('/')
+@Controller('/safenet')
 export class SafenetController {
   constructor(
     @Inject(SafenetService)
-    private readonly safenetService: SafenetService
+    private readonly safenetService: SafenetService,
+    @Inject(SafenetScheduler)
+    private readonly safenetScheduler: SafenetScheduler
   ) {}
 
-  @Post('/tx')
-  @UsePipes(new ZodValidationPipe(execTransactionDTOSchema))
-  async executeTx(@Body() body: ExecTransactionDTO): Promise<SafenetTransactionEntity> {
-    const transaction = await this.safenetService.execSafenetTransaction(body)
-    return transaction
+  @Post('/register')
+  @UsePipes(new ZodValidationPipe(registerSafeDTOSchema))
+  async register(@Body() body: RegisterSafeDTO): Promise<SafenetSafeEntity> {
+    const safe = await this.safenetService.registerSafe(body)
+    return safe
+  }
+
+  @Get('/safes/:chainId/:safe')
+  async get(
+    @Param('chainId', new ParseIntPipe(), new ZodValidationPipe(supportedSourceChains))
+    chainId: number,
+    @Param('safe', new ZodValidationPipe(zc.address())) safeAddress: Address
+  ): Promise<SafenetSafeEntity> {
+    const safe = await this.safenetService.getSafe(chainId, safeAddress)
+    return safe
+  }
+
+  /**
+   * This is an endpoint to facilitate e2e tests and trigger the scheduler
+   * TODO: Should be using a `DevOnlyGuard` (see https://github.com/nestjs/nest/issues/10700#issuecomment-1346823401)
+   */
+  @Post('/run')
+  async executePendingTxs(): Promise<{ count: number }> {
+    const count = await this.safenetScheduler.onSafenetScheduler()
+    return { count }
   }
 }

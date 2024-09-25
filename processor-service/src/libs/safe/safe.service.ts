@@ -2,17 +2,8 @@ import { Injectable, Logger } from '@nestjs/common'
 import ProtocolKit from '@safe-global/protocol-kit'
 import { RPC_ENDPOINTS } from '../config/config.static'
 import { Address, encodeFunctionData, Hash, Hex } from 'viem'
-import { SafeNotDeployed } from './safe.error'
+import { SafeNotDeployedError } from './safe.error'
 import { MetaTransactionData, safe_1_4_1_ContractArtifacts, SafeTransaction } from '@safe-global/safe-core-sdk-types'
-
-export type Safe = Readonly<{
-  address: Address
-  owners: Address[]
-  nonce: number
-  threshold: number
-  version: string
-  guard: Address
-}>
 
 const init = async (chainId: number, safeAddress: Address, signer?: Hex): Promise<ProtocolKit> => {
   try {
@@ -22,26 +13,13 @@ const init = async (chainId: number, safeAddress: Address, signer?: Hex): Promis
       signer
     })
   } catch (_error) {
-    throw new SafeNotDeployed(chainId, safeAddress)
+    throw new SafeNotDeployedError(chainId, safeAddress)
   }
 }
 
 @Injectable()
 export class SafeService {
   private logger: Logger = new Logger(SafeService.name)
-
-  async loadSafe({ chainId, safeAddress }: { chainId: number; safeAddress: Address }): Promise<Safe> {
-    const protocolKit = await init(chainId, safeAddress)
-    const [owners, threshold, nonce, version, guard] = await Promise.all([
-      protocolKit.getOwners(),
-      protocolKit.getThreshold(),
-      protocolKit.getNonce(),
-      protocolKit.getContractVersion(),
-      protocolKit.getGuard()
-    ])
-
-    return { address: safeAddress, owners, threshold, nonce, version, guard }
-  }
 
   async createSafeTransaction({
     chainId,

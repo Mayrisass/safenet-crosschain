@@ -15,6 +15,11 @@ async function bootstrap() {
   const logger = nodeEnv === 'development' ? new NestLogger() : app.get<PinoLogger>(PinoLogger)
   app.useLogger(logger)
 
+  // CORS
+  app.enableCors({
+    origin: configService.get<string[]>('CORS_ORIGINS')
+  })
+
   // Launch
   const port = configService.getOrThrow<number>('PORT')
   await app.listen(port)

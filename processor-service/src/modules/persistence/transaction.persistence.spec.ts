@@ -2,14 +2,14 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
 import { ConfigModule } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { TransactionService } from './transaction.service'
+import { TransactionPersistence } from './transaction.persistence'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
 import { Address, Hash } from 'viem'
-import { TransactionNotFoundException } from './transaction.error'
+import { TransactionNotFoundException } from './persistence.error'
 
-describe('TransactionService', () => {
-  let transactionService: TransactionService
+describe('TransactionPersistence', () => {
+  let transactionPersistence: TransactionPersistence
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
@@ -19,24 +19,25 @@ describe('TransactionService', () => {
         TypeOrmModule.forFeature([SafenetTransactionEntity])
       ],
       controllers: [],
-      providers: [TransactionService]
+      providers: [TransactionPersistence]
     }).compile()
 
-    transactionService = app.get<TransactionService>(TransactionService)
+    transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
   })
 
-  describe('read', () => {
+  describe('getById', () => {
     it('should throw a TransactionNotFoundException', async () => {
-      await expect(() => transactionService.read('donotexisting')).rejects.toThrow(TransactionNotFoundException)
+      await expect(transactionPersistence.getById('donotexisting')).rejects.toThrow(TransactionNotFoundException)
     })
   })
 
-  describe('add', () => {
-    it('should add a new transaction', async () => {
+  describe('store', () => {
+    it('should store a new Safenet transaction', async () => {
       const dto: ExecTransactionDTO = {
         safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
         srcChainId: 11155111,
         destChainId: 84532,
+        safeTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
         to: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
         value: 0n,
         data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
@@ -54,11 +55,10 @@ describe('TransactionService', () => {
       const processor: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
       const hash: Hash = '0x04bbe8b588257a39966b17440bcf000ac3fc756435217f7764afcb148e736d59'
 
-      const tx = await transactionService.add(dto, processor, hash)
+      const tx = await transactionPersistence.store(dto, processor, hash)
       expect(tx.id).toEqual(expect.any(String))
 
-      const tx2 = await transactionService.read(tx.id)
-      expect(tx2).toMatchObject({
+      const toMatch = {
         ...dto,
         processor,
         executionHash: hash,
@@ -67,7 +67,9 @@ describe('TransactionService', () => {
         id: expect.any(String),
         createdAt: expect.any(Date),
         updatedAt: expect.any(Date)
-      })
+      }
+      expect(await transactionPersistence.getById(tx.id)).toMatchObject(toMatch)
+      expect(await transactionPersistence.getBySafeTxHash(dto.destChainId, dto.safeTxHash)).toMatchObject(toMatch)
     })
   })
 })

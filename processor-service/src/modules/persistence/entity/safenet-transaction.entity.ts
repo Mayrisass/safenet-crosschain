@@ -18,6 +18,8 @@ export class SafenetTransactionEntity {
   @Column()
   destChainId!: number
   @Column()
+  safeTxHash!: Hash
+  @Column()
   to!: Address
   @Column({ type: 'bigint', transformer: bigintTransformer })
   value!: bigint

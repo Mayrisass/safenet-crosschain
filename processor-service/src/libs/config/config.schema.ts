@@ -5,6 +5,7 @@ export const ConfigSchema = z.object({
   // COMMON
   NODE_ENV: z.enum(['development', 'production', 'test']).optional().default('development'),
   PORT: z.coerce.number().optional().default(3000),
+  CORS_ORIGIN: z.coerce.string().transform((val) => val.split(',')),
 
   // DB
   DB_TYPE: z.enum(['sqlite', 'postgresql']).optional().default('sqlite'),

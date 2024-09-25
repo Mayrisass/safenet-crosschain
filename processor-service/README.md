@@ -18,7 +18,6 @@
 
 ```shell
 npm install
-npm run prepare
 cp .env.sample .env
 ```
 
@@ -41,5 +40,5 @@ npm run test:cov
 
 - [NestJS](https://nestjs.com/)
 - Logs: [pino](https://getpino.io/#/)
-- Database supported: [SQLite](https://www.sqlite.org/)
+- Database supported: [SQLite](https://www.sqlite.org/), PostgreSQL
 - ORM: [TypeORM](https://typeorm.io/)
