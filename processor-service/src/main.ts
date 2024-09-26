@@ -11,6 +11,11 @@ async function bootstrap() {
   const configService = app.get(ConfigService)
   const nodeEnv = configService.getOrThrow<string>('NODE_ENV')
 
+  // Enable CORS for development
+  if (nodeEnv === 'development') {
+    app.enableCors()
+  }
+
   // Configure logger
   const logger = nodeEnv === 'development' ? new NestLogger() : app.get<PinoLogger>(PinoLogger)
   app.useLogger(logger)

@@ -7,6 +7,10 @@ import { IS_IFRAME } from "./lib/utils"
 function App() {
   const { safe, connected: isSafeConnected } = useSafeAppsSDK()
 
+  if (!safe.safeAddress) {
+    return <p>Loading...</p>
+  }
+
   if (!IS_IFRAME && !isSafeConnected) {
     return <SafeNotConnected />
   }

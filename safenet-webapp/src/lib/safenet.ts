@@ -1,7 +1,9 @@
 import SafeAppsSDK, { BaseTransaction } from "@safe-global/safe-apps-sdk"
+import ky from "ky"
 import { Address, encodeFunctionData, Hash } from "viem"
 import { SAFE_ABI } from "./safe"
 import {
+  SAFENET_API_URL,
   SAFENET_GUARD_ADDRESS,
   SAFENET_PROCESSOR_ADDRESSES,
   SAFE_ALLOWANCE_MODULE_ADDRESS,
@@ -78,4 +80,31 @@ async function enableSafenet(
   }
 }
 
-export { enableSafenet }
+type SafenetSafeEntity = {
+  safe: Address
+  chainId: number
+  guard: Address
+}
+
+async function fetchSafeOffchainSafenetStatus(
+  safeAddress: Address,
+  chainId: number
+): Promise<SafenetSafeEntity> {
+    const status = await ky
+      .get<SafenetSafeEntity>(`${SAFENET_API_URL}/safenet/safes/${chainId}/${safeAddress}`)
+      .json()
+
+    return status
+}
+
+async function registerSafeWithSafenet(body: { safe: Address; chainId: number }): Promise<SafenetSafeEntity> {
+  const response = await ky
+    .post<SafenetSafeEntity>(`${SAFENET_API_URL}/safenet/register`, {
+      json: body,
+    })
+    .json()
+
+  return response
+}
+
+export { enableSafenet, fetchSafeOffchainSafenetStatus, registerSafeWithSafenet }
