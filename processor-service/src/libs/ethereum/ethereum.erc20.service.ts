@@ -12,39 +12,48 @@ export type Token = Readonly<{
 @Injectable()
 export class EthereumERC20Service {
   private logger: Logger = new Logger(EthereumERC20Service.name)
+  private readonly cache = new Map<string, Token>()
 
   constructor(
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService
   ) {}
 
-  async getToken({ chainId, token }: { chainId: number; token: Address }): Promise<Token> {
+  async getToken({ chainId, token: tokenAddress }: { chainId: number; token: Address }): Promise<Token> {
+    const cacheKey = `${chainId}_${tokenAddress}`
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey) as Token
+    }
+
     const client = this.ethereumService.getClient(chainId)
-    // TODO: This could be cached or stored in config.static.ts instead of pulling the info everytime
     const [name, symbol, decimals] = await Promise.all([
       client.readContract({
-        address: token,
+        address: tokenAddress,
         abi: erc20Abi,
         functionName: 'name'
       }),
       client.readContract({
-        address: token,
+        address: tokenAddress,
         abi: erc20Abi,
         functionName: 'symbol'
       }),
       client.readContract({
-        address: token,
+        address: tokenAddress,
         abi: erc20Abi,
         functionName: 'decimals'
       })
     ])
 
-    return {
-      address: token,
+    const token = {
+      address: tokenAddress,
       name,
       symbol,
       decimals
     }
+
+    this.cache.set(cacheKey, token)
+
+    return token
   }
 
   async getBalance({

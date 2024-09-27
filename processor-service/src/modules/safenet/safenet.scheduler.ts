@@ -65,6 +65,7 @@ export class SafenetScheduler {
         refundReceiver: tx.refundReceiver as Address,
         signatures: tx.confirmations && tx.confirmations?.length > 0 ? (tx.confirmations[0].signature as Hex) : '0x',
         fundsReqToken: 'USDC',
+        // TODO: We should deduct the amount already available on the destination chain
         fundsReqAmount: tx.dataDecoded ? tx.dataDecoded['parameters'][1].value : 0
       })
       this.logger.debug('Safenet Transaction:', safenetTx)

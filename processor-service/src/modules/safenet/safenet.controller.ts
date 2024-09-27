@@ -5,8 +5,9 @@ import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { RegisterSafeDTO, registerSafeDTOSchema } from './dto/registersafe.dto'
 import { Address } from 'viem'
 import { SafenetScheduler } from './safenet.scheduler'
-import { supportedSourceChains } from '../../libs/config/config.static'
+import { supportedDestinationChains, supportedSourceChains } from '../../libs/config/config.static'
 import { zc } from '../../libs/validation/zod.custom'
+import { BalanceDTO } from './dto/balance.dto'
 
 @Controller('/safenet')
 export class SafenetController {
@@ -32,6 +33,16 @@ export class SafenetController {
   ): Promise<SafenetSafeEntity> {
     const safe = await this.safenetService.getSafe(chainId, safeAddress)
     return safe
+  }
+
+  @Get('/balances/:chainId/:safe')
+  async balances(
+    @Param('chainId', new ParseIntPipe(), new ZodValidationPipe(supportedDestinationChains))
+    chainId: number,
+    @Param('safe', new ZodValidationPipe(zc.address())) safeAddress: Address
+  ): Promise<BalanceDTO> {
+    const balance = await this.safenetService.getBalance(chainId, safeAddress)
+    return balance
   }
 
   /**

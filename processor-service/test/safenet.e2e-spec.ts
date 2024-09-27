@@ -7,10 +7,11 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../src/libs/safe/safe.service'
-import { SUPPORTED_SOURCE_CHAINS } from '../src/libs/config/config.static'
+import { SUPPORTED_DESTINATION_CHAINS, SUPPORTED_SOURCE_CHAINS } from '../src/libs/config/config.static'
 import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
 
-const CHAIN_ID = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+const SRC_CHAIN_ID = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+const DEST_CHAIN_ID = SUPPORTED_DESTINATION_CHAINS.BASE_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const EXEC_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
@@ -118,30 +119,46 @@ describe('AppController (e2e)', () => {
   it('/safenet/register (POST) & /safenet/safes/:chainId/:safe (GET)', async () => {
     await request(app.getHttpServer())
       .post('/safenet/register')
-      .send({ chainId: CHAIN_ID, safe: SAFE_ADDR })
+      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
-      .expect({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR })
+      .expect({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR })
 
-    const { body, status } = await request(app.getHttpServer()).get(`/safenet/safes/${CHAIN_ID}/${SAFE_ADDR}`)
-    console.log(body)
-    expect(status).toBe(HttpStatus.OK)
-    // .expect(HttpStatus.OK)
-    // .expect({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR })
-
-    console.log(body)
+    await request(app.getHttpServer()).get(`/safenet/safes/${SRC_CHAIN_ID}/${SAFE_ADDR}`).expect(HttpStatus.OK)
   })
 
   it('/safenet/safes/:chainId/:safe (GET) - BAD REQUEST', async () => {
     await request(app.getHttpServer()).get(`/safenet/safes/invalid/${SAFE_ADDR}`).expect(HttpStatus.BAD_REQUEST)
-    await request(app.getHttpServer()).get(`/safenet/safes/${CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
+    await request(app.getHttpServer()).get(`/safenet/safes/${SRC_CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
   })
 
   it('/safenet/run (POST)', async () => {
     await request(app.getHttpServer())
       .post('/safenet/register')
-      .send({ chainId: CHAIN_ID, safe: SAFE_ADDR })
+      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
 
     await request(app.getHttpServer()).post('/safenet/run').send().expect(HttpStatus.CREATED).expect({ count: 1 })
+  })
+
+  it('/safenet/balance/:chainId/:safe (GET)', async () => {
+    await request(app.getHttpServer())
+      .post('/safenet/register')
+      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+      .expect(HttpStatus.CREATED)
+
+    // Get balance before having a processing safenet transaction
+    await request(app.getHttpServer())
+      .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
+      .expect(HttpStatus.OK)
+      .expect({ USDC: '2000000000' })
+
+    // Execute a job to find and create a processing safenet transaction
+    await request(app.getHttpServer()).post('/safenet/run').send().expect(HttpStatus.CREATED)
+
+    // Recall get balance
+    await request(app.getHttpServer())
+      .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
+      .expect(HttpStatus.OK)
+      .expect({ USDC: '1999990000' })
   })
 })
