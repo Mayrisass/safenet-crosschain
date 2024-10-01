@@ -131,15 +131,6 @@ describe('AppController (e2e)', () => {
     await request(app.getHttpServer()).get(`/safenet/safes/${SRC_CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
   })
 
-  it('/safenet/run (POST)', async () => {
-    await request(app.getHttpServer())
-      .post('/safenet/register')
-      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
-
-    await request(app.getHttpServer()).post('/safenet/run').send().expect(HttpStatus.CREATED).expect({ count: 1 })
-  })
-
   it('/safenet/balance/:chainId/:safe (GET)', async () => {
     await request(app.getHttpServer())
       .post('/safenet/register')
@@ -153,12 +144,37 @@ describe('AppController (e2e)', () => {
       .expect({ USDC: '2000000000' })
 
     // Execute a job to find and create a processing safenet transaction
-    await request(app.getHttpServer()).post('/safenet/run').send().expect(HttpStatus.CREATED)
+    await request(app.getHttpServer())
+      .post('/safenet/findAndExecutePendingMultisigTransactions')
+      .send()
+      .expect(HttpStatus.OK)
 
     // Recall get balance
     await request(app.getHttpServer())
       .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
       .expect({ USDC: '1999990000' })
+  })
+
+  it('Safenet lifecycle', async () => {
+    // Reguster a new Safenet-enabled Safe
+    await request(app.getHttpServer())
+      .post('/safenet/register')
+      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+      .expect(HttpStatus.CREATED)
+
+    // Find pending transaction and execute it through Safenet on the destination chain
+    await request(app.getHttpServer())
+      .post('/safenet/findAndExecutePendingMultisigTransactions')
+      .send()
+      .expect(HttpStatus.OK)
+      .expect({ count: 1 })
+
+    // Settle on the source chain
+    await request(app.getHttpServer())
+      .post('/safenet/settleProcessingSafenetTransactions')
+      .send()
+      .expect(HttpStatus.OK)
+      .expect({ count: 1 })
   })
 })

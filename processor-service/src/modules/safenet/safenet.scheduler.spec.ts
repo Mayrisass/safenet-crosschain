@@ -5,7 +5,7 @@ import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
-import { TypeOrmModule } from '@nestjs/typeorm'
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { PersistenceModule } from '../persistence/persistence.module'
 import {
   InsufficientAllowanceError,
@@ -17,6 +17,8 @@ import { SUPPORTED_DESTINATION_CHAINS, SUPPORTED_SOURCE_CHAINS } from '../../lib
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { Repository } from 'typeorm'
+import { Hex } from 'viem'
 
 const SRC_CHAIN_ID = SUPPORTED_SOURCE_CHAINS.SEPOLIA
 const DEST_CHAIN_ID = SUPPORTED_DESTINATION_CHAINS.BASE_SEPOLIA
@@ -99,6 +101,7 @@ describe('SafenetScheduler', () => {
   let safeTransactionService: SafeTransactionService
   let ethereumERC20Service: EthereumERC20Service
   let transactionPersistence: TransactionPersistence
+  let txRepository: Repository<SafenetTransactionEntity>
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
@@ -150,16 +153,19 @@ describe('SafenetScheduler', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    txRepository = app.get<Repository<SafenetTransactionEntity>>(getRepositoryToken(SafenetTransactionEntity))
   })
 
   beforeEach(async () => {
     await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
   })
 
-  describe('execute a Safenet transaction', () => {
+  describe('findAndExecutePendingMultisigTransactions', () => {
     it('should fail due to a low USDC balance of the processor safe (liquidity pool)', async () => {
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
-      await expect(safenetScheduler.onSafenetScheduler()).rejects.toThrow(ProcessorInsufficientBalanceError)
+      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(
+        ProcessorInsufficientBalanceError
+      )
     })
 
     it('should fail if the guard is not enabled on user-safe', async () => {
@@ -167,7 +173,7 @@ describe('SafenetScheduler', () => {
         ...SAFE,
         guard: '0x0000000000000000000000000000000000000000'
       })
-      await expect(safenetScheduler.onSafenetScheduler()).rejects.toThrow(NoGuardError)
+      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(NoGuardError)
     })
 
     it('should fail if user-safe has an insufficient balance', async () => {
@@ -175,20 +181,24 @@ describe('SafenetScheduler', () => {
         .spyOn(ethereumERC20Service, 'getBalance')
         .mockResolvedValueOnce(1000000000n) // First call (processor balance)
         .mockResolvedValueOnce(0n) // second call (user balance)
-      await expect(safenetScheduler.onSafenetScheduler()).rejects.toThrow(UserInsufficientBalanceError)
+      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(
+        UserInsufficientBalanceError
+      )
     })
 
     it('should fail if user-safe has an insufficient allowance', async () => {
       jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValue(0n)
-      await expect(safenetScheduler.onSafenetScheduler()).rejects.toThrow(InsufficientAllowanceError)
+      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(
+        InsufficientAllowanceError
+      )
     })
 
-    it('should trigger the Safenet scheduler and execute a Safenet transaction', async () => {
-      await safenetScheduler.onSafenetScheduler()
+    it('should find a pending Multisig transaction and execute a Safenet transaction', async () => {
+      await safenetScheduler.findAndExecutePendingMultisigTransactions()
 
       const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
 
-      expect(tx).toMatchObject({
+      expect(tx).toEqual({
         safe: SAFE_ADDR,
         srcChainId: SRC_CHAIN_ID,
         destChainId: DEST_CHAIN_ID,
@@ -210,7 +220,64 @@ describe('SafenetScheduler', () => {
         updatedAt: expect.any(Date),
         processor: expect.any(String),
         executionHash: EXECUTION_HASH,
+        settlementHash: null,
         status: 'PROCESSING'
+      })
+    })
+  })
+
+  describe('settleProcessingSafenetTransactions', () => {
+    it('should find one processing safenet transaction and settle it', async () => {
+      const entity = await txRepository.save({
+        safe: SAFE_ADDR,
+        srcChainId: SRC_CHAIN_ID,
+        destChainId: DEST_CHAIN_ID,
+        safeTxHash: SAFE_TX_HASH,
+        to: PENDING_MULTISIG_TX.to,
+        value: BigInt(PENDING_MULTISIG_TX.value),
+        data: PENDING_MULTISIG_TX.data as Hex,
+        operation: PENDING_MULTISIG_TX.operation.toString(),
+        safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
+        baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
+        gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
+        gasToken: PENDING_MULTISIG_TX.gasToken,
+        refundReceiver: PENDING_MULTISIG_TX.refundReceiver,
+        signatures: '0x112233',
+        fundsReqToken: 'USDC',
+        fundsReqAmount: 10000n,
+        processor: '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
+        executionHash: EXECUTION_HASH,
+        status: 'PROCESSING'
+      })
+
+      await safenetScheduler.settleProcessingSafenetTransactions()
+
+      const tx = await transactionPersistence.getById(entity.id)
+
+      expect(tx).toEqual({
+        safe: SAFE_ADDR,
+        srcChainId: SRC_CHAIN_ID,
+        destChainId: DEST_CHAIN_ID,
+        safeTxHash: SAFE_TX_HASH,
+        to: PENDING_MULTISIG_TX.to,
+        value: BigInt(PENDING_MULTISIG_TX.value),
+        data: PENDING_MULTISIG_TX.data,
+        operation: PENDING_MULTISIG_TX.operation.toString(),
+        safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
+        baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
+        gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
+        gasToken: PENDING_MULTISIG_TX.gasToken,
+        refundReceiver: PENDING_MULTISIG_TX.refundReceiver,
+        signatures: expect.any(String),
+        fundsReqToken: 'USDC',
+        fundsReqAmount: 10000n,
+        id: expect.any(String),
+        createdAt: expect.any(Date),
+        updatedAt: expect.any(Date),
+        processor: expect.any(String),
+        executionHash: EXECUTION_HASH,
+        settlementHash: EXECUTION_HASH,
+        status: 'SETTLED'
       })
     })
   })

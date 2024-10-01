@@ -271,4 +271,51 @@ export class SafenetService {
 
     return tx
   }
+
+  async settleSafenetTransactions(safenetTransactions: SafenetTransactionEntity[]): Promise<void> {
+    const settlementChainId = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+    const processor = this.processorSafes[settlementChainId]
+
+    // Bundle all settlement txs into a large MultiSend transaction
+    //TODO: Optimization - accumulate same-safe/same-token safenet-txs into one single tx
+    const txs: MetaTransactionData[] = []
+    for (const safenetTx of safenetTransactions) {
+      txs.push({
+        to: SUPPORTED_TOKENS[safenetTx.fundsReqToken][safenetTx.srcChainId],
+        value: '0',
+        data: EthereumERC20Service.encodeERC20TransferFrom({
+          sender: safenetTx.safe,
+          recipient: processor,
+          amount: safenetTx.fundsReqAmount
+        })
+      })
+    }
+
+    const safeTransaction = await this.safeService.createSafeTransaction({
+      chainId: settlementChainId,
+      safeAddress: processor,
+      transactions: txs
+    })
+
+    // Sign the transaction
+    const signedSafeTransaction = await this.safeService.signSafeTransaction({
+      chainId: settlementChainId,
+      safeAddress: processor,
+      signerKey: this.processorPKey,
+      safeTransaction
+    })
+
+    // Relay the transaction
+    const hash = await this.safeService.executeSafeTransaction({
+      chainId: settlementChainId,
+      safeAddress: processor,
+      relayerKey: this.relayerPKey,
+      safeTransaction: signedSafeTransaction
+    })
+    this.logger.debug(`settleSafenetTransaction: Transaction submitted - hash: ${hash}`)
+
+    // Mark all the txs as SETTLED
+    // TODO: Optimization - Transactionnal Batch update
+    await Promise.all(safenetTransactions.map(({ id }) => this.transactionPersistence.markAsSettled(id, hash)))
+  }
 }

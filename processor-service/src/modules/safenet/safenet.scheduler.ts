@@ -7,6 +7,7 @@ import { SafenetService } from './safenet.service'
 import { SUPPORTED_DESTINATION_CHAINS, SUPPORTED_SOURCE_CHAINS } from '../../libs/config/config.static'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { Address, Hash, Hex } from 'viem'
+import { TransactionPersistence } from '../persistence/transaction.persistence'
 
 @Injectable()
 export class SafenetScheduler {
@@ -17,6 +18,8 @@ export class SafenetScheduler {
     private readonly ConfigService: ConfigService,
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence,
+    @Inject(TransactionPersistence)
+    private readonly transactionPersistence: TransactionPersistence,
     @Inject(SafeTransactionService)
     private readonly safeTransactionService: SafeTransactionService,
     @Inject(SafenetService)
@@ -24,8 +27,8 @@ export class SafenetScheduler {
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
-  async onSafenetScheduler(): Promise<number> {
-    this.logger.debug('onSafenetScheduler')
+  async findAndExecutePendingMultisigTransactions(): Promise<number> {
+    this.logger.debug('findAndExecutePendingMultisigTransaction')
 
     const chainId = SUPPORTED_SOURCE_CHAINS.SEPOLIA
 
@@ -42,7 +45,11 @@ export class SafenetScheduler {
         }))
       )
     }
-    this.logger.debug('Transactions founds', txs)
+    this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
+
+    if (txs.length === 0) {
+      return 0
+    }
 
     // For each Pending multisig transactions: execute Transaction through Safenet
     for (const tx of txs) {
@@ -70,6 +77,24 @@ export class SafenetScheduler {
       })
       this.logger.debug('Safenet Transaction:', safenetTx)
     }
+
+    return txs.length
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
+  async settleProcessingSafenetTransactions(): Promise<number> {
+    this.logger.debug('settleProcessingSafenetTransactions')
+
+    // Find all PROCESSING safenet txs
+    const txs = await this.transactionPersistence.getAllProcessing()
+    this.logger.debug(`Found ${txs.length} PROCESSING Safenet Transactions`)
+
+    if (txs.length === 0) {
+      return 0
+    }
+
+    // Run settlement flow
+    await this.safenetService.settleSafenetTransactions(txs)
 
     return txs.length
   }

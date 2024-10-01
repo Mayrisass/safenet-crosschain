@@ -26,6 +26,17 @@ export class TransactionPersistence {
     return entity
   }
 
+  async markAsSettled(id: string, settlementHash: Hash): Promise<SafenetTransactionEntity> {
+    if (!(await this.repository.existsBy({ id }))) {
+      throw new TransactionNotFoundException({ id })
+    }
+
+    await this.repository.update(id, { settlementHash, status: 'SETTLED' })
+
+    const txUpdated = await this.repository.findOneBy({ id })
+    return txUpdated as SafenetTransactionEntity
+  }
+
   async getById(id: string): Promise<SafenetTransactionEntity> {
     const tx = await this.repository.findOneBy({ id })
     if (!tx) {
@@ -44,6 +55,11 @@ export class TransactionPersistence {
 
   async getProcessingBySafeAndToken(safe: Address, token: SupportedToken): Promise<SafenetTransactionEntity[]> {
     const txs = await this.repository.findBy({ safe, fundsReqToken: token, status: 'PROCESSING' })
+    return txs
+  }
+
+  async getAllProcessing(): Promise<SafenetTransactionEntity[]> {
+    const txs = await this.repository.findBy({ status: 'PROCESSING' })
     return txs
   }
 }

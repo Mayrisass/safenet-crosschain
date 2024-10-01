@@ -105,4 +105,20 @@ export class EthereumERC20Service {
       args: [recipient, amount]
     })
   }
+
+  static encodeERC20TransferFrom({
+    sender,
+    recipient,
+    amount
+  }: {
+    sender: Address
+    recipient: Address
+    amount: bigint
+  }): Hex {
+    return encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'transferFrom',
+      args: [sender, recipient, amount]
+    })
+  }
 }

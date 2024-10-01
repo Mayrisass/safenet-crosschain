@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Inject, Param, ParseIntPipe, Post, UsePipes } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  ParseIntPipe,
+  Post,
+  UsePipes
+} from '@nestjs/common'
 import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 import { SafenetService } from './safenet.service'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
@@ -49,9 +60,16 @@ export class SafenetController {
    * This is an endpoint to facilitate e2e tests and trigger the scheduler
    * TODO: Should be using a `DevOnlyGuard` (see https://github.com/nestjs/nest/issues/10700#issuecomment-1346823401)
    */
-  @Post('/run')
-  async executePendingTxs(): Promise<{ count: number }> {
-    const count = await this.safenetScheduler.onSafenetScheduler()
+  @Post('/findAndExecutePendingMultisigTransactions')
+  @HttpCode(HttpStatus.OK)
+  async findAndExecutePendingMultisigTransactions(): Promise<{ count: number }> {
+    const count = await this.safenetScheduler.findAndExecutePendingMultisigTransactions()
+    return { count }
+  }
+  @Post('/settleProcessingSafenetTransactions')
+  @HttpCode(HttpStatus.OK)
+  async settleProcessingSafenetTransactions(): Promise<{ count: number }> {
+    const count = await this.safenetScheduler.settleProcessingSafenetTransactions()
     return { count }
   }
 }
