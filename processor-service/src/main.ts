@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core'
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'
 import { AppModule } from './app.module'
 import { Logger as PinoLogger } from 'nestjs-pino'
 import { ConfigService } from '@nestjs/config'
@@ -19,6 +20,15 @@ async function bootstrap() {
   app.enableCors({
     origin: configService.get<string[]>('CORS_ORIGINS')
   })
+
+  // Swagger
+  const config = new DocumentBuilder()
+    .setTitle('Safenet Processor Service')
+    .setVersion('0.0.1')
+    .addTag('safenet')
+    .build()
+  const document = SwaggerModule.createDocument(app, config)
+  SwaggerModule.setup('api', app, document)
 
   // Launch
   const port = configService.getOrThrow<number>('PORT')
