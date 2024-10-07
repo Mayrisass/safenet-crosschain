@@ -115,6 +115,26 @@ describe('SafenetController (e2e)', () => {
     await app.init()
   })
 
+  it('/safenet/config (GET)', async () => {
+    await request(app.getHttpServer())
+      .get(`/safenet/config`)
+      .expect(HttpStatus.OK)
+      .expect({
+        chains: { sources: [11155111], destinations: [84532, 11155420] },
+        guards: {
+          '84532': '0x865544E0599589BA604b0449858695937d571382',
+          '11155111': '0x865544E0599589BA604b0449858695937d571382'
+        },
+        tokens: {
+          USDC: {
+            '84532': '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+            '11155111': '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+            '11155420': '0x5fd84259d66Cd46123540766Be93DFE6D43130D7'
+          }
+        }
+      })
+  })
+
   it('/safenet/register (POST) & /safenet/safes/:chainId/:safe (GET)', async () => {
     await request(app.getHttpServer())
       .post('/safenet/register')

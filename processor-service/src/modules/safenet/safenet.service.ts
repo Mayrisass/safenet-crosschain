@@ -19,13 +19,15 @@ import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { BalanceDTO } from './dto/balance.dto'
 import { TOKENS } from '../../libs/config/config.static'
+import { ConfigDTOSchema } from './dto/config.dto'
 
 @Injectable()
 export class SafenetService {
   private readonly logger: Logger = new Logger(SafenetService.name)
   private readonly processorSafes: Record<number, Address>
-  private readonly guard: Record<number, Address>
+  private readonly guards: Record<number, Address>
   private readonly sourceChains: Array<number>
+  private readonly destinationChains: Array<number>
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
   private readonly relayerPKey: Hex
@@ -46,10 +48,22 @@ export class SafenetService {
   ) {
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
     this.relayerPKey = configService.getOrThrow<Hex>('relayer.signing_key')
-    this.guard = configService.getOrThrow<Address>('guards')
+    this.guards = configService.getOrThrow<Address>('guards')
     this.processorSafes = configService.getOrThrow<Address>('processors.safes')
     this.sourceChains = configService.getOrThrow<number[]>('chains.sources')
+    this.destinationChains = configService.getOrThrow<number[]>('chains.destinations')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
+  }
+
+  async getConfig(): Promise<ConfigDTOSchema> {
+    return {
+      chains: {
+        sources: this.sourceChains,
+        destinations: this.destinationChains
+      },
+      guards: this.guards,
+      tokens: this.tokens
+    }
   }
 
   /**
@@ -65,8 +79,8 @@ export class SafenetService {
     const chainId = request.chainId
     const safe = await this.safeTransactionService.loadSafe({ chainId, safeAddress: request.safe })
 
-    if (safe.guard !== this.guard[chainId]) {
-      throw new NoGuardError(safe.address, this.guard[chainId], chainId)
+    if (safe.guard !== this.guards[chainId]) {
+      throw new NoGuardError(safe.address, this.guards[chainId], chainId)
     }
 
     return this.safePersistence.store(chainId, safe.address, safe.guard)
@@ -100,8 +114,8 @@ export class SafenetService {
     })
 
     // TODO: this could be remove by safePersistence.getByChainIdAndSafeAddress()
-    if (userSafeSrcChain.guard !== this.guard[sourceChainId]) {
-      throw new NoGuardError(userSafeSrcChain.address, this.guard[sourceChainId], sourceChainId)
+    if (userSafeSrcChain.guard !== this.guards[sourceChainId]) {
+      throw new NoGuardError(userSafeSrcChain.address, this.guards[sourceChainId], sourceChainId)
     }
 
     const response: BalanceDTO = {}
@@ -195,8 +209,8 @@ export class SafenetService {
     }
 
     // TODO: this could be remove by safePersistence.getByChainIdAndSafeAddress()
-    if (userSafeSrcChain.guard !== this.guard[request.srcChainId]) {
-      throw new NoGuardError(userSafeSrcChain.address, this.guard[request.srcChainId], request.srcChainId)
+    if (userSafeSrcChain.guard !== this.guards[request.srcChainId]) {
+      throw new NoGuardError(userSafeSrcChain.address, this.guards[request.srcChainId], request.srcChainId)
     }
 
     if (allowance < request.fundsReqAmount) {

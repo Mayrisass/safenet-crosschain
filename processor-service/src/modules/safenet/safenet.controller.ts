@@ -7,6 +7,7 @@ import { Address } from 'viem'
 import { SafenetScheduler } from './safenet.scheduler'
 import { zc } from '../../libs/validation/zod.custom'
 import { BalanceDTO } from './dto/balance.dto'
+import { ConfigDTOSchema } from './dto/config.dto'
 
 @Controller('/safenet')
 export class SafenetController {
@@ -16,6 +17,11 @@ export class SafenetController {
     @Inject(SafenetScheduler)
     private readonly safenetScheduler: SafenetScheduler
   ) {}
+
+  @Get('/config')
+  async getConfig(): Promise<ConfigDTOSchema> {
+    return this.safenetService.getConfig()
+  }
 
   @Post('/register')
   @UsePipes(new ZodValidationPipe(registerSafeDTOSchema))

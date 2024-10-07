@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
+import { ConfigModule, ConfigService } from '@nestjs/config'
 import { SafenetController } from './safenet.controller'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
@@ -34,6 +34,7 @@ describe('SafenetController', () => {
   let safeTransactionService: SafeTransactionService
   let transactionPersistence: TransactionPersistence
   let ethereumERC20Service: EthereumERC20Service
+  let configService: ConfigService
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
@@ -77,6 +78,18 @@ describe('SafenetController', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
+    configService = app.get<ConfigService>(ConfigService)
+  })
+
+  describe('safenet config', () => {
+    it('should return the safenet config according to the global config', async () => {
+      const result = await safenetController.getConfig()
+      expect(result).toEqual({
+        chains: configService.get('chains'),
+        guards: configService.get('guards'),
+        tokens: configService.get('tokens')
+      })
+    })
   })
 
   describe('register a Safenet-enabled Safe', () => {
