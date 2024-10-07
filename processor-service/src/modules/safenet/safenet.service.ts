@@ -2,12 +2,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
 import { ConfigService } from '@nestjs/config'
 import { Address, Hex } from 'viem'
-import {
-  SUPPORTED_CHAINS,
-  SUPPORTED_SOURCE_CHAINS,
-  SUPPORTED_TOKENS,
-  SupportedToken
-} from '../../libs/config/config.static'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
 import {
   InsufficientAllowanceError,
@@ -24,18 +18,21 @@ import { RegisterSafeDTO } from './dto/registersafe.dto'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { BalanceDTO } from './dto/balance.dto'
+import { TOKENS } from '../../libs/config/config.static'
 
 @Injectable()
 export class SafenetService {
   private readonly logger: Logger = new Logger(SafenetService.name)
-  private readonly processorSafes: { [chainId: number]: Address }
+  private readonly processorSafes: Record<number, Address>
+  private readonly guard: Record<number, Address>
+  private readonly sourceChains: Array<number>
+  private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
   private readonly relayerPKey: Hex
-  private readonly guard: Address
 
   constructor(
     @Inject(ConfigService)
-    readonly configService: ConfigService,
+    private readonly configService: ConfigService,
     @Inject(EthereumERC20Service)
     private readonly ethereumERC20Service: EthereumERC20Service,
     @Inject(SafeService)
@@ -47,14 +44,12 @@ export class SafenetService {
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence
   ) {
-    this.processorPKey = configService.getOrThrow<Hex>('PROCESSOR_SIGNING_PRIVATE_KEY')
-    this.relayerPKey = configService.getOrThrow<Hex>('RELAYER_PRIVATE_KEY')
-    this.guard = configService.getOrThrow<Address>('GUARD_ADDRESS_SEPOLIA')
-    this.processorSafes = {
-      [SUPPORTED_CHAINS.SEPOLIA]: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_SEPOLIA'),
-      [SUPPORTED_CHAINS.BASE_SEPOLIA]: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_BASE_SEPOLIA'),
-      [SUPPORTED_CHAINS.OP_SEPOLIA]: configService.getOrThrow<Address>('PROCESSOR_ADDRESS_OP_SEPOLIA')
-    }
+    this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
+    this.relayerPKey = configService.getOrThrow<Hex>('relayer.signing_key')
+    this.guard = configService.getOrThrow<Address>('guards')
+    this.processorSafes = configService.getOrThrow<Address>('processors.safes')
+    this.sourceChains = configService.getOrThrow<number[]>('chains.sources')
+    this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   }
 
   /**
@@ -70,8 +65,8 @@ export class SafenetService {
     const chainId = request.chainId
     const safe = await this.safeTransactionService.loadSafe({ chainId, safeAddress: request.safe })
 
-    if (safe.guard !== this.guard) {
-      throw new NoGuardError(safe.address, this.guard, chainId)
+    if (safe.guard !== this.guard[chainId]) {
+      throw new NoGuardError(safe.address, this.guard[chainId], chainId)
     }
 
     return this.safePersistence.store(chainId, safe.address, safe.guard)
@@ -96,7 +91,7 @@ export class SafenetService {
    */
   async getBalance(chainId: number, safe: Address): Promise<BalanceDTO> {
     // TODO: hardcoded source chain is fine in 1:many but not in many:many
-    const sourceChainId = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+    const sourceChainId = this.sourceChains[0]
 
     // Load user-safe on source & destination chains
     const userSafeSrcChain = await this.safeTransactionService.loadSafe({
@@ -105,25 +100,25 @@ export class SafenetService {
     })
 
     // TODO: this could be remove by safePersistence.getByChainIdAndSafeAddress()
-    if (userSafeSrcChain.guard !== this.guard) {
-      throw new NoGuardError(userSafeSrcChain.address, this.guard, sourceChainId)
+    if (userSafeSrcChain.guard !== this.guard[sourceChainId]) {
+      throw new NoGuardError(userSafeSrcChain.address, this.guard[sourceChainId], sourceChainId)
     }
 
     const response: BalanceDTO = {}
-    for (const token of Object.keys(SUPPORTED_TOKENS)) {
+    for (const token of Object.keys(TOKENS)) {
       //TODO: Handle the case when srcChain = destChain
       const balanceSrc = await this.ethereumERC20Service.getBalance({
         chainId: sourceChainId,
-        token: SUPPORTED_TOKENS[token][sourceChainId],
+        token: this.tokens[token][sourceChainId],
         account: safe
       })
       const balanceDest = await this.ethereumERC20Service.getBalance({
         chainId: chainId,
-        token: SUPPORTED_TOKENS[token][chainId],
+        token: this.tokens[token][chainId],
         account: safe
       })
 
-      const processingTxs = await this.transactionPersistence.getProcessingBySafeAndToken(safe, token as SupportedToken)
+      const processingTxs = await this.transactionPersistence.getProcessingBySafeAndToken(safe, token)
       const pendingPayment = processingTxs.reduce((prev, curr) => prev + curr.fundsReqAmount, 0n)
 
       // Availabe Safenet balance corresponds to
@@ -149,8 +144,8 @@ export class SafenetService {
     this.logger.log('execSafenetTransaction', request)
 
     // Tokens on source and destination chains
-    const tokenDestAddress = SUPPORTED_TOKENS[request.fundsReqToken][request.destChainId]
-    const tokenSrcAddress = SUPPORTED_TOKENS[request.fundsReqToken][request.srcChainId]
+    const tokenDestAddress = this.tokens[request.fundsReqToken][request.destChainId]
+    const tokenSrcAddress = this.tokens[request.fundsReqToken][request.srcChainId]
 
     // Load processor-safe (liquidity pool)
     const processorSafe = await this.safeTransactionService.loadSafe({
@@ -200,8 +195,8 @@ export class SafenetService {
     }
 
     // TODO: this could be remove by safePersistence.getByChainIdAndSafeAddress()
-    if (userSafeSrcChain.guard !== this.guard) {
-      throw new NoGuardError(userSafeSrcChain.address, this.guard, request.srcChainId)
+    if (userSafeSrcChain.guard !== this.guard[request.srcChainId]) {
+      throw new NoGuardError(userSafeSrcChain.address, this.guard[request.srcChainId], request.srcChainId)
     }
 
     if (allowance < request.fundsReqAmount) {
@@ -273,7 +268,7 @@ export class SafenetService {
   }
 
   async settleSafenetTransactions(safenetTransactions: SafenetTransactionEntity[]): Promise<void> {
-    const settlementChainId = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+    const settlementChainId = this.sourceChains[0]
     const processor = this.processorSafes[settlementChainId]
 
     // Bundle all settlement txs into a large MultiSend transaction
@@ -281,7 +276,7 @@ export class SafenetService {
     const txs: MetaTransactionData[] = []
     for (const safenetTx of safenetTransactions) {
       txs.push({
-        to: SUPPORTED_TOKENS[safenetTx.fundsReqToken][safenetTx.srcChainId],
+        to: this.tokens[safenetTx.fundsReqToken][safenetTx.srcChainId],
         value: '0',
         data: EthereumERC20Service.encodeERC20TransferFrom({
           sender: safenetTx.safe,

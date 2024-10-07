@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
+import { CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
 import { ConfigModule } from '@nestjs/config'
 import { SafenetController } from './safenet.controller'
 import { SafenetService } from './safenet.service'
@@ -11,12 +11,11 @@ import { PersistenceModule } from '../persistence/persistence.module'
 import { NoGuardError } from './safenet.error'
 import { SafeAlreadyExistException, SafeNotFoundException } from '../persistence/persistence.error'
 import { SafeNotDeployedError } from '../../libs/safe/safe.error'
-import { SUPPORTED_SOURCE_CHAINS } from '../../libs/config/config.static'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 
-const CHAIN_ID = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+const CHAIN_ID = CHAIN_ID_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 

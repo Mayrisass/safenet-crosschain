@@ -4,7 +4,6 @@ import { Cron, CronExpression } from '@nestjs/schedule'
 import { SafePersistence } from '../persistence/safe.persistence'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetService } from './safenet.service'
-import { SUPPORTED_DESTINATION_CHAINS, SUPPORTED_SOURCE_CHAINS } from '../../libs/config/config.static'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { Address, Hash, Hex } from 'viem'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -15,7 +14,7 @@ export class SafenetScheduler {
 
   constructor(
     @Inject(ConfigService)
-    private readonly ConfigService: ConfigService,
+    private readonly configService: ConfigService,
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence,
     @Inject(TransactionPersistence)
@@ -30,17 +29,18 @@ export class SafenetScheduler {
   async findAndExecutePendingMultisigTransactions(): Promise<number> {
     this.logger.debug('findAndExecutePendingMultisigTransaction')
 
-    const chainId = SUPPORTED_SOURCE_CHAINS.SEPOLIA
+    const sourceChain = this.configService.getOrThrow<number[]>('chains.sources')!.at(0)! // single source chain
+    const destinationChains = this.configService.getOrThrow<number[]>('chains.destinations')
 
     // Read all Safenet-enabled Safe from DB
-    const safes = await this.safePersistence.getByChainId(chainId)
+    const safes = await this.safePersistence.getByChainId(sourceChain)
 
     // For each Safenet-enabled Safe: Find pending multisig transaction on all destination chains
     const txs: SafeMultisigTransactionResponse[] = []
     for (const safe of safes) {
       txs.push(
         ...(await this.safeTransactionService.getPendingMultisigTransactions({
-          chainId: SUPPORTED_DESTINATION_CHAINS.BASE_SEPOLIA,
+          chainId: destinationChains![0], // TODO: single destination chains
           safeAddress: safe.safe
         }))
       )
@@ -58,8 +58,8 @@ export class SafenetScheduler {
       // TODO: Find a better way to map objects (with zod?)
       const safenetTx = await this.safenetService.execSafenetTransaction({
         safe: tx.safe,
-        srcChainId: chainId,
-        destChainId: SUPPORTED_DESTINATION_CHAINS.BASE_SEPOLIA,
+        srcChainId: sourceChain,
+        destChainId: destinationChains![0],
         safeTxHash: tx.safeTxHash as Hash,
         to: tx.to as Address,
         value: BigInt(tx.value),

@@ -16,21 +16,23 @@ services:
       dockerfile: Dockerfile
     container_name: processor-api
     environment:
-      - NODE_ENV=development
-      - PORT=3000
-      - DB_TYPE=postgresql
-      - DB_HOST=processor-db
-      - B_PORT=5432
-      - DB_USERNAME=postgres
-      - DB_PASSWORD=postgres
-      - DB_NAME=postgres
-      - DB_LOGGING=
-      - PROCESSOR_ADDRESS_SEPOLIA=0xe126b356879d351A97FC6fb93fcb49A7F0e43675
-      - PROCESSOR_ADDRESS_BASE_SEPOLIA=0xe126b356879d351A97FC6fb93fcb49A7F0e43675
-      - PROCESSOR_ADDRESS_OP_SEPOLIA=0xe126b356879d351A97FC6fb93fcb49A7F0e43675
-      - PROCESSOR_SIGNING_PRIVATE_KEY=
-      - GUARD_ADDRESS_SEPOLIA=0x865544E0599589BA604b0449858695937d571382
-      - RELAYER_PRIVATE_KEY=
+      NODE_ENV: production
+      CONFIG_YAML: |
+        node_env: production
+        port: 3000
+        db:
+          type: postgresql
+          logging: []
+          postgresql:
+            host: processor-db
+            port: 5432
+            username: postgres
+            password: postgres
+            name: postgres
+        processors:
+          signing_key: '0x0000'
+        relayer:
+          signing_key: '0x0000'
     ports:
       - '3000:3000'
     depends_on:

@@ -18,7 +18,7 @@
 
 ```shell
 npm install
-cp .env.sample .env
+cp .env.sample.yaml .env.yaml
 ```
 
 ### Running the app

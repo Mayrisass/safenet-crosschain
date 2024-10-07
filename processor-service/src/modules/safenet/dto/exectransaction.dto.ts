@@ -1,17 +1,12 @@
 import { zc } from '../../../libs/validation/zod.custom'
-import { zeroAddress } from 'viem'
 import { z } from 'zod'
-import {
-  supportedDestinationChains,
-  supportedSourceChains,
-  supportedTokenSchema
-} from '../../../libs/config/config.static'
+import { zeroAddress } from 'viem'
 
 export const execTransactionDTOSchema = z
   .object({
     safe: zc.address(),
-    srcChainId: supportedSourceChains,
-    destChainId: supportedDestinationChains,
+    srcChainId: zc.chain(),
+    destChainId: zc.chain(),
     safeTxHash: zc.hash(),
     to: zc.address(),
     value: z.coerce.bigint().optional().default(0n),
@@ -23,7 +18,7 @@ export const execTransactionDTOSchema = z
     gasToken: zc.address().optional().default(zeroAddress),
     refundReceiver: zc.address().optional().default(zeroAddress),
     signatures: zc.hex(),
-    fundsReqToken: supportedTokenSchema,
+    fundsReqToken: zc.token(),
     fundsReqAmount: z.coerce.bigint()
   })
   .required()

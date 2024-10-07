@@ -10,6 +10,6 @@ import { SafenetScheduler } from './safenet.scheduler'
   imports: [PersistenceModule, EthereumModule, SafeModule],
   providers: [SafenetService, SafenetScheduler],
   controllers: [SafenetController],
-  exports: []
+  exports: [SafenetService]
 })
 export class SafenetModule {}

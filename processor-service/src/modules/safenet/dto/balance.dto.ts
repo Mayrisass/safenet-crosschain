@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { supportedTokenSchema } from '../../../libs/config/config.static'
+import { zc } from 'src/libs/validation/zod.custom'
 
-export const BalanceDTOSchema = z.record(supportedTokenSchema, z.bigint())
+export const BalanceDTOSchema = z.record(zc.token(), z.bigint())
 export type BalanceDTO = z.infer<typeof BalanceDTOSchema>

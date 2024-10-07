@@ -1,16 +1,20 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import { createPublicClient, http, PublicClient } from 'viem'
-import { RPC_ENDPOINTS, SUPPORTED_CHAINS } from '../config/config.static'
+import { CHAINS } from '../config/config.static'
+import { ConfigService } from '@nestjs/config'
 
 @Injectable()
 export class EthereumService {
   private logger: Logger = new Logger(EthereumService.name)
-  private readonly publicClients: { [chainId: number]: PublicClient } = {}
+  private readonly publicClients: Record<number, PublicClient> = {}
 
-  constructor() {
-    Object.values(SUPPORTED_CHAINS).forEach((chainId) => {
+  constructor(
+    @Inject(ConfigService)
+    private readonly configService: ConfigService
+  ) {
+    Object.values(CHAINS).forEach((chainId) => {
       this.publicClients[chainId] = createPublicClient({
-        transport: http(RPC_ENDPOINTS[chainId])
+        transport: http(configService.getOrThrow<string>(`rpc_endpoints.${chainId}`))
       })
     })
   }

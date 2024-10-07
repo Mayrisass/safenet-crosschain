@@ -10,7 +10,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true })
 
   const configService = app.get(ConfigService)
-  const nodeEnv = configService.getOrThrow<string>('NODE_ENV')
+  const nodeEnv = configService.getOrThrow<string>('node_env')
 
   // Configure logger
   const logger = nodeEnv === 'development' ? new NestLogger() : app.get<PinoLogger>(PinoLogger)
@@ -18,7 +18,7 @@ async function bootstrap() {
 
   // CORS
   app.enableCors({
-    origin: configService.get<string[]>('CORS_ORIGINS')
+    origin: configService.get<string[]>('cors.origins')
   })
 
   // Swagger
@@ -31,7 +31,7 @@ async function bootstrap() {
   SwaggerModule.setup('api', app, document)
 
   // Launch
-  const port = configService.getOrThrow<number>('PORT')
+  const port = configService.getOrThrow<number>('port')
   await app.listen(port)
 
   logger.log(`Server is ready on port ${port}`)

@@ -34,7 +34,7 @@ describe('SampleController', () => {
     })
 
     it('should return 3000"', () => {
-      expect(sampleController.getConfig('PORT')).toBe('3000')
+      expect(sampleController.getConfig('port')).toBe(3000)
     })
 
     it('should add a new message and read it', async () => {

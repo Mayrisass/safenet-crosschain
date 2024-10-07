@@ -1,22 +1,21 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { HttpStatus, INestApplication } from '@nestjs/common'
-import * as request from 'supertest'
+import request from 'supertest'
 import { AppModule } from '../src/app.module'
 import { ConfigModule } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../src/libs/safe/safe.service'
-import { SUPPORTED_DESTINATION_CHAINS, SUPPORTED_SOURCE_CHAINS } from '../src/libs/config/config.static'
 import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
 
-const SRC_CHAIN_ID = SUPPORTED_SOURCE_CHAINS.SEPOLIA
-const DEST_CHAIN_ID = SUPPORTED_DESTINATION_CHAINS.BASE_SEPOLIA
+const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
+const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const EXEC_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 
-describe('AppController (e2e)', () => {
+describe('SafenetController (e2e)', () => {
   let app: INestApplication
 
   beforeEach(async () => {

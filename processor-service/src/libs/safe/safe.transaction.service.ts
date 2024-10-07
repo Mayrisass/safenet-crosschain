@@ -4,9 +4,10 @@ import SafeApiKit from '@safe-global/api-kit'
 import { Safe } from './safe.type'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 
-const init = (chainId: number): SafeApiKit => {
+const init = (chainId: number, txServiceUrl?: string): SafeApiKit => {
   return new SafeApiKit({
-    chainId: BigInt(chainId)
+    chainId: BigInt(chainId),
+    txServiceUrl
   })
 }
 

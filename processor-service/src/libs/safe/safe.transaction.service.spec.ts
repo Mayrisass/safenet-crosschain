@@ -1,10 +1,10 @@
 import { SafeTransactionService } from './safe.transaction.service'
 import { Test, TestingModule } from '@nestjs/testing'
-import * as nock from 'nock'
+import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
-import { SUPPORTED_CHAINS } from '../config/config.static'
+import { CHAIN_ID_BASE_SEPOLIA } from '../test/test.utils'
 
-const CHAIN_ID = SUPPORTED_CHAINS.BASE_SEPOLIA
+const CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
 const SAFE_INFO_RESPONSE = {
   address: SAFE_ADDR,

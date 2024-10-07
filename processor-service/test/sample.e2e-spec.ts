@@ -1,13 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { HttpStatus, INestApplication } from '@nestjs/common'
-import * as request from 'supertest'
+import request from 'supertest'
 import { AppModule } from '../src/app.module'
 import { ConfigModule } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
 import { SampleModule } from '../src/modules/_sample/sample.module'
 
-describe('AppController (e2e)', () => {
+describe('SampleController (e2e)', () => {
   let app: INestApplication
 
   beforeEach(async () => {
@@ -28,8 +28,8 @@ describe('AppController (e2e)', () => {
     return request(app.getHttpServer()).get('/sample/log').query({ message }).expect(HttpStatus.OK).expect(message)
   })
 
-  it('/sample/config/PORT (GET)', () => {
-    return request(app.getHttpServer()).get('/sample/config/PORT').expect(HttpStatus.OK).expect('3000')
+  it('/sample/config/port (GET)', () => {
+    return request(app.getHttpServer()).get('/sample/config/port').expect(HttpStatus.OK).expect('3000')
   })
 
   it('/sample/message (GET)', () => {
@@ -64,7 +64,6 @@ describe('AppController (e2e)', () => {
       .expect(HttpStatus.BAD_REQUEST)
       .expect({
         message: 'Validation failed: message: Required',
-        error: 'Bad Request',
         statusCode: 400
       })
   })

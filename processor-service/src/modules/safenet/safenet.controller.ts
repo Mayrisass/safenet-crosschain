@@ -1,22 +1,10 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Inject,
-  Param,
-  ParseIntPipe,
-  Post,
-  UsePipes
-} from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, UsePipes } from '@nestjs/common'
 import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 import { SafenetService } from './safenet.service'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { RegisterSafeDTO, registerSafeDTOSchema } from './dto/registersafe.dto'
 import { Address } from 'viem'
 import { SafenetScheduler } from './safenet.scheduler'
-import { supportedDestinationChains, supportedSourceChains } from '../../libs/config/config.static'
 import { zc } from '../../libs/validation/zod.custom'
 import { BalanceDTO } from './dto/balance.dto'
 
@@ -38,9 +26,10 @@ export class SafenetController {
 
   @Get('/safes/:chainId/:safe')
   async get(
-    @Param('chainId', new ParseIntPipe(), new ZodValidationPipe(supportedSourceChains))
+    @Param('chainId', new ZodValidationPipe(zc.chain()))
     chainId: number,
-    @Param('safe', new ZodValidationPipe(zc.address())) safeAddress: Address
+    @Param('safe', new ZodValidationPipe(zc.address()))
+    safeAddress: Address
   ): Promise<SafenetSafeEntity> {
     const safe = await this.safenetService.getSafe(chainId, safeAddress)
     return safe
@@ -48,9 +37,10 @@ export class SafenetController {
 
   @Get('/balances/:chainId/:safe')
   async balances(
-    @Param('chainId', new ParseIntPipe(), new ZodValidationPipe(supportedDestinationChains))
+    @Param('chainId', new ZodValidationPipe(zc.chain()))
     chainId: number,
-    @Param('safe', new ZodValidationPipe(zc.address())) safeAddress: Address
+    @Param('safe', new ZodValidationPipe(zc.address()))
+    safeAddress: Address
   ): Promise<BalanceDTO> {
     const balance = await this.safenetService.getBalance(chainId, safeAddress)
     return balance

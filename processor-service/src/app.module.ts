@@ -2,12 +2,13 @@ import { Module } from '@nestjs/common'
 import { LoggerModule } from 'nestjs-pino'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { ConfigSchema } from './libs/config/config.schema'
 import { SafenetModule } from './modules/safenet/safenet.module'
 import { PersistenceModule } from './modules/persistence/persistence.module'
 import { EthereumModule } from './libs/ethereum/ethereum.module'
 import { SafeModule } from './libs/safe/safe.module'
 import { ScheduleModule } from '@nestjs/schedule'
+import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
+import { load } from './libs/config/config.loader'
 
 @Module({
   imports: [
@@ -15,33 +16,28 @@ import { ScheduleModule } from '@nestjs/schedule'
     LoggerModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: process.env.NODE_ENV !== 'test' ? '.env' : '.env.test',
-      validate: (env) => ConfigSchema.parse(env),
-      validationOptions: {
-        abortEarly: true
-      },
-      expandVariables: true
+      load: [load(process.env.NODE_ENV !== 'test' ? '.env.yaml' : '.env.test.yaml')]
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        ...(configService.get('DB_TYPE') === 'sqlite'
+        ...(configService.get('db.type') === 'sqlite'
           ? {
               type: 'sqlite',
-              database: configService.get('DB_PATH')
+              database: configService.get('db.sqlite.path')
             }
           : {
               type: 'postgres',
-              host: configService.get('DB_HOST'),
-              port: +configService.get('DB_PORT'),
-              username: configService.get('DB_USERNAME'),
-              password: configService.get('DB_PASSWORD'),
-              database: configService.get('DB_NAME')
+              host: configService.get('db.postgresql.host'),
+              port: +configService.get('db.postgresql.port'),
+              username: configService.get('db.postgresql.username'),
+              password: configService.get('db.postgresql.password'),
+              database: configService.get('db.postgresql.name')
             }),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: true,
-        logging: configService.get('DB_LOGGING')
+        logging: configService.get('db.logging')
       })
     }),
     ScheduleModule.forRoot(),
@@ -50,7 +46,8 @@ import { ScheduleModule } from '@nestjs/schedule'
     EthereumModule,
     SafeModule,
     SafenetModule,
-    PersistenceModule
+    PersistenceModule,
+    JSONRPCModule
   ]
 })
 export class AppModule {}

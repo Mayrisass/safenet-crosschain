@@ -2,31 +2,42 @@ import { z } from 'zod'
 import { zc } from '../validation/zod.custom'
 
 export const ConfigSchema = z.object({
-  // COMMON
-  NODE_ENV: z.enum(['development', 'production', 'test']).optional().default('development'),
-  PORT: z.coerce.number().optional().default(3000),
-  CORS_ORIGIN: z.coerce.string().transform((val) => val.split(',')),
-
-  // DB
-  DB_TYPE: z.enum(['sqlite', 'postgresql']).optional().default('sqlite'),
-  DB_PATH: z.coerce.string().optional().default(':memory:'),
-  DB_HOST: z.coerce.string().optional().default('localhost'),
-  DB_PORT: z.coerce.number().optional().default(5432),
-  DB_USERNAME: z.coerce.string().optional().default('postgres'),
-  DB_PASSWORD: z.coerce.string().optional().default('postgres'),
-  DB_NAME: z.coerce.string().optional().default('postgres'),
-  DB_LOGGING: z.coerce.string().transform((val) => val.split(',')),
-
-  // PROCESSOR
-  PROCESSOR_ADDRESS_SEPOLIA: zc.address(),
-  PROCESSOR_ADDRESS_BASE_SEPOLIA: zc.address(),
-  PROCESSOR_ADDRESS_OP_SEPOLIA: zc.address(),
-  PROCESSOR_SIGNING_PRIVATE_KEY: zc.hex(),
-
-  // RELAYER
-  RELAYER_PRIVATE_KEY: zc.hex(),
-
-  // GUARD
-  GUARD_ADDRESS_SEPOLIA: zc.address()
+  node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
+  port: z.coerce.number().positive().optional().default(3000),
+  cors: z.object({
+    origins: z.union([z.coerce.string(), z.coerce.string().array()]).default([])
+  }),
+  db: z.object({
+    type: z.enum(['sqlite', 'postgresql']).optional().default('sqlite'),
+    logging: z.coerce.string().array().default([]),
+    sqlite: z
+      .object({
+        path: z.coerce.string().optional().default(':memory:')
+      })
+      .optional(),
+    postgresql: z
+      .object({
+        host: z.coerce.string().optional().default('localhost'),
+        port: z.coerce.number().optional().default(5432),
+        username: z.coerce.string().optional().default('postgres'),
+        password: z.coerce.string().optional().default('postgres'),
+        name: z.coerce.string().optional().default('postgres')
+      })
+      .optional()
+  }),
+  chains: z.object({
+    sources: zc.chain().array(),
+    destinations: zc.chain().array()
+  }),
+  processors: z.object({
+    safes: z.record(z.coerce.number(), zc.address()),
+    signing_key: zc.hex()
+  }),
+  relayer: z.object({
+    signing_key: zc.hex()
+  }),
+  guards: z.record(zc.chain(), zc.address()),
+  rpc_endpoints: z.record(zc.chain(), z.string().url()),
+  tokens: z.record(zc.token(), z.record(zc.chain(), zc.address()))
 })
 export type Config = z.infer<typeof ConfigSchema>

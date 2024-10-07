@@ -5,7 +5,7 @@ import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
 import { Address, Hash } from 'viem'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 import { TransactionNotFoundException } from './persistence.error'
-import { SupportedToken } from 'src/libs/config/config.static'
+import { Token } from '../../libs/types'
 
 @Injectable()
 export class TransactionPersistence {
@@ -53,7 +53,7 @@ export class TransactionPersistence {
     return tx
   }
 
-  async getProcessingBySafeAndToken(safe: Address, token: SupportedToken): Promise<SafenetTransactionEntity[]> {
+  async getProcessingBySafeAndToken(safe: Address, token: Token): Promise<SafenetTransactionEntity[]> {
     const txs = await this.repository.findBy({ safe, fundsReqToken: token, status: 'PROCESSING' })
     return txs
   }

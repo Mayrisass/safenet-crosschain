@@ -1,25 +1,31 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import ProtocolKit from '@safe-global/protocol-kit'
-import { RPC_ENDPOINTS } from '../config/config.static'
 import { Address, encodeFunctionData, Hash, Hex } from 'viem'
 import { SafeNotDeployedError } from './safe.error'
 import { MetaTransactionData, safe_1_4_1_ContractArtifacts, SafeTransaction } from '@safe-global/safe-core-sdk-types'
-
-const init = async (chainId: number, safeAddress: Address, signer?: Hex): Promise<ProtocolKit> => {
-  try {
-    return ProtocolKit.init({
-      provider: RPC_ENDPOINTS[chainId],
-      safeAddress,
-      signer
-    })
-  } catch (_error) {
-    throw new SafeNotDeployedError(chainId, safeAddress)
-  }
-}
+import { ConfigService } from '@nestjs/config'
 
 @Injectable()
 export class SafeService {
   private logger: Logger = new Logger(SafeService.name)
+
+  constructor(
+    @Inject(ConfigService)
+    private readonly configService: ConfigService
+  ) {}
+
+  private init(chainId: number, safeAddress: Address, signer?: Hex): Promise<ProtocolKit> {
+    const rpcEndpoint = this.configService.getOrThrow<string>(`rpc_endpoints.${chainId}`)
+    try {
+      return ProtocolKit.init({
+        provider: rpcEndpoint,
+        safeAddress,
+        signer
+      })
+    } catch (_error) {
+      throw new SafeNotDeployedError(chainId, safeAddress)
+    }
+  }
 
   async createSafeTransaction({
     chainId,
@@ -30,7 +36,7 @@ export class SafeService {
     safeAddress: Address
     transactions: MetaTransactionData[]
   }): Promise<SafeTransaction> {
-    const protocolKit = await init(chainId, safeAddress)
+    const protocolKit = await this.init(chainId, safeAddress)
     const safeTransaction = await protocolKit.createTransaction({ transactions })
 
     return safeTransaction
@@ -47,7 +53,7 @@ export class SafeService {
     signerKey: Hex
     safeTransaction: SafeTransaction
   }): Promise<SafeTransaction> {
-    const protocolKit = await init(chainId, safeAddress, signerKey)
+    const protocolKit = await this.init(chainId, safeAddress, signerKey)
     const signedSafeTransaction = await protocolKit.signTransaction(safeTransaction)
 
     return signedSafeTransaction
@@ -64,7 +70,7 @@ export class SafeService {
     relayerKey: Hex
     safeTransaction: SafeTransaction
   }): Promise<Hash> {
-    const protocolKit = await init(chainId, safeAddress, relayerKey)
+    const protocolKit = await this.init(chainId, safeAddress, relayerKey)
     const transactionResponse = await protocolKit.executeTransaction(safeTransaction)
 
     return transactionResponse.hash as Hash

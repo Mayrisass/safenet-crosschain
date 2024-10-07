@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
 import { ConfigModule } from '@nestjs/config'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
@@ -13,15 +13,14 @@ import {
   ProcessorInsufficientBalanceError,
   UserInsufficientBalanceError
 } from './safenet.error'
-import { SUPPORTED_DESTINATION_CHAINS, SUPPORTED_SOURCE_CHAINS } from '../../libs/config/config.static'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { Repository } from 'typeorm'
 import { Hex } from 'viem'
 
-const SRC_CHAIN_ID = SUPPORTED_SOURCE_CHAINS.SEPOLIA
-const DEST_CHAIN_ID = SUPPORTED_DESTINATION_CHAINS.BASE_SEPOLIA
+const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
+const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'

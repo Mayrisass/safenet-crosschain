@@ -1,5 +1,6 @@
 import { getAddress, isAddress, isHash, isHex, Hex, Hash } from 'viem'
 import { z } from 'zod'
+import { CHAINS, TOKENS } from '../config/config.static'
 
 const zc = {
   address: () =>
@@ -7,17 +8,31 @@ const zc = {
       .string()
       .refine(isAddress, 'Invalid Address')
       .transform((val) => getAddress(val)),
+
   hex: () =>
     z
       .string()
       .refine(isHex, 'Invalid Hex')
       .transform((val) => <Hex>val),
+
   hash: () =>
     z
       .string()
       .length(66)
       .refine(isHash, 'Invalid Hash')
-      .transform((val) => <Hash>val)
+      .transform((val) => <Hash>val),
+
+  chain: () =>
+    z.coerce
+      .number()
+      .refine((c) => Object.values(CHAINS).includes(c), 'Invalid Chain ID')
+      .transform((c) => {
+        const entry = Object.values(CHAINS).find((x) => x === c)
+        if (!entry) throw new Error('Invalid Chain ID')
+        return entry
+      }),
+
+  token: () => z.nativeEnum(TOKENS)
 }
 
 export { zc }
