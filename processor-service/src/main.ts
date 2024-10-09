@@ -4,6 +4,7 @@ import { AppModule } from './app.module'
 import { Logger as PinoLogger } from 'nestjs-pino'
 import { ConfigService } from '@nestjs/config'
 import { Logger as NestLogger } from '@nestjs/common'
+// Keep this import so the patch to BigInt is applied (JS "executes" the file when imported)
 import './libs/utils'
 
 async function bootstrap() {
