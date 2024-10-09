@@ -19,7 +19,7 @@ import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { BalanceDTO } from './dto/balance.dto'
 import { TOKENS } from '../../libs/config/config.static'
-import { ConfigDTOSchema } from './dto/config.dto'
+import { ConfigDTO } from './dto/config.dto'
 
 @Injectable()
 export class SafenetService {
@@ -55,7 +55,7 @@ export class SafenetService {
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   }
 
-  async getConfig(): Promise<ConfigDTOSchema> {
+  async getConfig(): Promise<ConfigDTO> {
     return {
       chains: {
         sources: this.sourceChains,

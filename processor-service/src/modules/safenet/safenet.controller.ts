@@ -7,7 +7,7 @@ import { Address } from 'viem'
 import { SafenetScheduler } from './safenet.scheduler'
 import { zc } from '../../libs/validation/zod.custom'
 import { BalanceDTO } from './dto/balance.dto'
-import { ConfigDTOSchema } from './dto/config.dto'
+import { ConfigDTO } from './dto/config.dto'
 
 @Controller('/safenet')
 export class SafenetController {
@@ -19,7 +19,7 @@ export class SafenetController {
   ) {}
 
   @Get('/config')
-  async getConfig(): Promise<ConfigDTOSchema> {
+  async getConfig(): Promise<ConfigDTO> {
     return this.safenetService.getConfig()
   }
 

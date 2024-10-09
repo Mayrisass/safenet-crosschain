@@ -4,6 +4,7 @@ import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
 import { CHAIN_ID_BASE_SEPOLIA, TEST_CONFIG } from '../test/test.utils'
 import { ConfigModule } from '@nestjs/config'
+import { SafeNotDeployedError } from './safe.error'
 
 const CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
@@ -116,6 +117,21 @@ describe('SafeTransactionService', () => {
         version: SAFE_INFO_RESPONSE.version,
         guard: SAFE_INFO_RESPONSE.guard
       })
+    })
+
+    it('should return a SafeNotDeployedError', async () => {
+      const nonExistingSafe = '0x0000000000000000000000000000000000000002'
+
+      nock('https://safe-transaction-base-sepolia.safe.global/')
+        .get(`/api/v1/safes/${nonExistingSafe}/`)
+        .reply(HttpStatus.NOT_FOUND)
+
+      await expect(
+        safeTransactionService.loadSafe({
+          chainId: CHAIN_ID,
+          safeAddress: nonExistingSafe
+        })
+      ).rejects.toThrow(SafeNotDeployedError)
     })
   })
 

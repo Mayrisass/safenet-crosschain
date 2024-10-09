@@ -9,4 +9,4 @@ export const ConfigDTOSchema = z.object({
   guards: z.record(zc.chain(), zc.address()),
   tokens: z.record(zc.token(), z.record(zc.chain(), zc.address()))
 })
-export type ConfigDTOSchema = z.infer<typeof ConfigDTOSchema>
+export type ConfigDTO = z.infer<typeof ConfigDTOSchema>

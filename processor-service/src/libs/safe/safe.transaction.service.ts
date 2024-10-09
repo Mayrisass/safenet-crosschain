@@ -4,6 +4,7 @@ import SafeApiKit from '@safe-global/api-kit'
 import { Safe } from './safe.type'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { ConfigService } from '@nestjs/config'
+import { SafeNotDeployedError } from './safe.error'
 
 @Injectable()
 export class SafeTransactionService {
@@ -35,8 +36,15 @@ export class SafeTransactionService {
    */
   async loadSafe({ chainId, safeAddress }: { chainId: number; safeAddress: Address }): Promise<Safe> {
     const apiKit = this.init(chainId)
-    const { owners, threshold, nonce, version, guard } = await apiKit.getSafeInfo(safeAddress)
-    return { chainId, address: safeAddress, owners, threshold, nonce, version, guard }
+    try {
+      const { owners, threshold, nonce, version, guard } = await apiKit.getSafeInfo(safeAddress)
+      return { chainId, address: safeAddress, owners, threshold, nonce, version, guard }
+    } catch (error: unknown) {
+      if (error instanceof Error && error.message === 'Not Found') {
+        throw new SafeNotDeployedError(chainId, safeAddress)
+      }
+      throw error
+    }
   }
 
   /**
@@ -54,7 +62,15 @@ export class SafeTransactionService {
     safeAddress: Address
   }): Promise<SafeMultisigTransactionResponse[]> {
     const apiKit = this.init(chainId)
-    const txs = await apiKit.getPendingTransactions(safeAddress)
-    return txs.results.filter((tx) => tx.confirmations && tx.confirmations?.length >= tx.confirmationsRequired)
+    try {
+      const safe = await this.loadSafe({ chainId, safeAddress })
+      const txs = await apiKit.getPendingTransactions(safe.address)
+      return txs.results.filter((tx) => tx.confirmations && tx.confirmations?.length >= tx.confirmationsRequired)
+    } catch (error) {
+      if (error instanceof SafeNotDeployedError) {
+        return []
+      }
+      throw error
+    }
   }
 }
