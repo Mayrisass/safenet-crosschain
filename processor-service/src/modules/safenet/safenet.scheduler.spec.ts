@@ -18,6 +18,7 @@ import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { Repository } from 'typeorm'
 import { Hex } from 'viem'
+import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -114,6 +115,7 @@ describe('SafenetScheduler', () => {
       providers: [
         SafenetScheduler,
         SafenetService,
+        SafenetMultisigTxParser,
         // Stub services
         {
           provide: EthereumERC20Service,

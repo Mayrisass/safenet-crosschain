@@ -8,9 +8,14 @@ import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } 
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../src/libs/safe/safe.service'
 import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
+import { CHAINS } from '../src/libs/config/config.static'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
+const USDC_ADDRESS_SEPOLIA = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+const USDC_ADDRESS_BASE_SEPOLIA = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
+const DAI_ADDRESS_SEPOLIA = '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D'
+const DAI_ADDRESS_BASE_SEPOLIA = '0xE6F6e27c0BF1a4841E3F09d03D7D31Da8eAd0a27'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const EXEC_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
@@ -24,13 +29,32 @@ describe('SafenetController (e2e)', () => {
     })
       .overrideProvider(EthereumERC20Service)
       .useValue({
-        getToken: ({ token }) => ({
-          address: token,
-          name: 'USDC',
-          symbol: 'USDC',
-          decimals: 6
-        }),
-        getBalance: ({}) => 1000000000n, // 1000.000000 USDC
+        getToken: ({ token }) => {
+          if ([DAI_ADDRESS_SEPOLIA, DAI_ADDRESS_BASE_SEPOLIA].includes(token)) {
+            return {
+              address: token,
+              name: 'DAI',
+              symbol: 'DAI',
+              decimals: 6
+            }
+          } else if ([USDC_ADDRESS_SEPOLIA, USDC_ADDRESS_BASE_SEPOLIA].includes(token)) {
+            return {
+              address: token,
+              name: 'USDC',
+              symbol: 'USDC',
+              decimals: 6
+            }
+          }
+          throw new Error('Undefined token')
+        },
+        getBalance: ({ token }) => {
+          if ([DAI_ADDRESS_SEPOLIA, DAI_ADDRESS_BASE_SEPOLIA].includes(token)) {
+            return 500000000000000000000n // 500.000000 DAI
+          } else if ([USDC_ADDRESS_SEPOLIA, USDC_ADDRESS_BASE_SEPOLIA].includes(token)) {
+            return 1000000000n // 1000.000000 USDC
+          }
+          return 0n
+        },
         getAllowance: ({}) => 1000000000n // 1000.000000 USDC
       })
       .overrideProvider(SafeService)
@@ -49,65 +73,70 @@ describe('SafenetController (e2e)', () => {
           version: '1.3.0',
           guard: GUARD_ADDR
         }),
-        getPendingMultisigTransactions: () => [
-          {
-            safe: SAFE_ADDR,
-            to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
-            value: '0',
-            data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
-            operation: 0,
-            gasToken: '0x0000000000000000000000000000000000000000',
-            safeTxGas: 0,
-            baseGas: 0,
-            gasPrice: '0',
-            refundReceiver: '0x0000000000000000000000000000000000000000',
-            nonce: 5,
-            executionDate: null,
-            submissionDate: '2024-09-24T13:56:30.241579Z',
-            modified: '2024-09-24T13:56:30.287748Z',
-            blockNumber: null,
-            transactionHash: null,
-            safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
-            proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
-            executor: null,
-            isExecuted: false,
-            isSuccessful: null,
-            ethGasPrice: null,
-            maxFeePerGas: null,
-            maxPriorityFeePerGas: null,
-            gasUsed: null,
-            fee: null,
-            origin: 'safenet',
-            dataDecoded: {
-              method: 'transfer',
-              parameters: [
-                {
-                  name: 'to',
-                  type: 'address',
-                  value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
-                },
-                {
-                  name: 'value',
-                  type: 'uint256',
-                  value: '10000'
-                }
-              ]
-            },
-            confirmationsRequired: 1,
-            confirmations: [
+        getPendingMultisigTransactions: ({ chainId }) => {
+          if (chainId === CHAINS.BASE_SEPOLIA) {
+            return [
               {
-                owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
-                submissionDate: '2024-09-24T13:56:30.287748Z',
+                safe: SAFE_ADDR,
+                to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+                value: '0',
+                data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
+                operation: 0,
+                gasToken: '0x0000000000000000000000000000000000000000',
+                safeTxGas: 0,
+                baseGas: 0,
+                gasPrice: '0',
+                refundReceiver: '0x0000000000000000000000000000000000000000',
+                nonce: 5,
+                executionDate: null,
+                submissionDate: '2024-09-24T13:56:30.241579Z',
+                modified: '2024-09-24T13:56:30.287748Z',
+                blockNumber: null,
                 transactionHash: null,
-                signature:
-                  '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
-                signatureType: 'ETH_SIGN'
+                safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
+                proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+                executor: null,
+                isExecuted: false,
+                isSuccessful: null,
+                ethGasPrice: null,
+                maxFeePerGas: null,
+                maxPriorityFeePerGas: null,
+                gasUsed: null,
+                fee: null,
+                origin: 'safenet',
+                dataDecoded: {
+                  method: 'transfer',
+                  parameters: [
+                    {
+                      name: 'to',
+                      type: 'address',
+                      value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
+                    },
+                    {
+                      name: 'value',
+                      type: 'uint256',
+                      value: '10000'
+                    }
+                  ]
+                },
+                confirmationsRequired: 1,
+                confirmations: [
+                  {
+                    owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+                    submissionDate: '2024-09-24T13:56:30.287748Z',
+                    transactionHash: null,
+                    signature:
+                      '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
+                    signatureType: 'ETH_SIGN'
+                  }
+                ],
+                trusted: true,
+                signatures: null
               }
-            ],
-            trusted: true,
-            signatures: null
+            ]
           }
-        ]
+          return []
+        }
       })
       .compile()
 
@@ -123,13 +152,19 @@ describe('SafenetController (e2e)', () => {
         chains: { sources: [11155111], destinations: [84532, 11155420] },
         guards: {
           '84532': '0x865544E0599589BA604b0449858695937d571382',
-          '11155111': '0x865544E0599589BA604b0449858695937d571382'
+          '11155111': '0x865544E0599589BA604b0449858695937d571382',
+          '11155420': '0x865544E0599589BA604b0449858695937d571382'
         },
         tokens: {
           USDC: {
             '84532': '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
             '11155111': '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
             '11155420': '0x5fd84259d66Cd46123540766Be93DFE6D43130D7'
+          },
+          DAI: {
+            '84532': '0xE6F6e27c0BF1a4841E3F09d03D7D31Da8eAd0a27',
+            '11155111': '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D',
+            '11155420': '0x0091f4e75a03C11cB9be8E3717219005eb780D89'
           }
         }
       })
@@ -160,7 +195,7 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
-      .expect({ USDC: '2000000000' })
+      .expect({ USDC: '2000000000', DAI: '1000000000000000000000' })
 
     // Execute a job to find and create a processing safenet transaction
     await request(app.getHttpServer())
@@ -172,7 +207,7 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
-      .expect({ USDC: '1999990000' })
+      .expect({ USDC: '1999990000', DAI: '1000000000000000000000' })
   })
 
   it('Safenet lifecycle', async () => {

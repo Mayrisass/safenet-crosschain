@@ -38,6 +38,7 @@ export const ConfigSchema = z.object({
   }),
   guards: z.record(zc.chain(), zc.address()),
   rpc_endpoints: z.record(zc.chain(), z.string().url()),
+  txs_services: z.record(zc.chain(), z.string().url()).optional(),
   tokens: z.record(zc.token(), z.record(zc.chain(), zc.address()))
 })
 export type Config = z.infer<typeof ConfigSchema>

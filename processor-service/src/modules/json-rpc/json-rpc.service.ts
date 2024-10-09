@@ -17,7 +17,7 @@ import { JSONRPCResponse } from './dto/json-rpc.response.dto'
 import fetch from 'node-fetch'
 import { ConfigService } from '@nestjs/config'
 import { Token } from '../../libs/types'
-import { CHAINS } from '../../libs/config/config.static'
+import { CHAINS, CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 
 @Injectable()
 export class JSONRPCService {
@@ -44,8 +44,14 @@ export class JSONRPCService {
           functions: ['balanceOf'],
           override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'USDC')
         },
+        // DAI
+        [tokens.DAI[CHAINS.SEPOLIA]]: {
+          abi: erc20Abi,
+          functions: ['balanceOf'],
+          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'DAI')
+        },
         //MultiCall3
-        '0xcA11bde05977b3631167028862bE2a173976CA11': {
+        [CONTRACT_ADDRESS_BOOK[CHAINS.SEPOLIA]['MultisCall3']]: {
           abi: MultiCallAbi,
           functions: ['tryAggregate'],
           override: this.overrideTryAggregate
@@ -57,6 +63,12 @@ export class JSONRPCService {
           abi: erc20Abi,
           functions: ['balanceOf'],
           override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'USDC')
+        },
+        // DAI
+        [tokens.DAI[CHAINS.BASE_SEPOLIA]]: {
+          abi: erc20Abi,
+          functions: ['balanceOf'],
+          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'DAI')
         }
       }
     }

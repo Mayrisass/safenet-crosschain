@@ -1,21 +1,30 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Address } from 'viem'
 import SafeApiKit from '@safe-global/api-kit'
 import { Safe } from './safe.type'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-
-const init = (chainId: number, txServiceUrl?: string): SafeApiKit => {
-  return new SafeApiKit({
-    chainId: BigInt(chainId),
-    txServiceUrl
-  })
-}
+import { ConfigService } from '@nestjs/config'
 
 @Injectable()
 export class SafeTransactionService {
   private logger: Logger = new Logger(SafeTransactionService.name)
 
-  constructor() {}
+  constructor(
+    @Inject(ConfigService)
+    private readonly configService: ConfigService
+  ) {}
+
+  /**
+   * Initialize Safe APIKit
+   * @param chainId Chain ID
+   * @returns SafeApiKit
+   */
+  private init(chainId: number): SafeApiKit {
+    return new SafeApiKit({
+      chainId: BigInt(chainId),
+      txServiceUrl: this.configService.get<string>(`txs_services.${chainId}`)
+    })
+  }
 
   /**
    * Fetch information about a Safe
@@ -25,7 +34,7 @@ export class SafeTransactionService {
    * @returns Safe { chainId, address: safeAddress, owners, threshold, nonce, version, guard }
    */
   async loadSafe({ chainId, safeAddress }: { chainId: number; safeAddress: Address }): Promise<Safe> {
-    const apiKit = init(chainId)
+    const apiKit = this.init(chainId)
     const { owners, threshold, nonce, version, guard } = await apiKit.getSafeInfo(safeAddress)
     return { chainId, address: safeAddress, owners, threshold, nonce, version, guard }
   }
@@ -44,7 +53,7 @@ export class SafeTransactionService {
     chainId: number
     safeAddress: Address
   }): Promise<SafeMultisigTransactionResponse[]> {
-    const apiKit = init(chainId)
+    const apiKit = this.init(chainId)
     const txs = await apiKit.getPendingTransactions(safeAddress)
     return txs.results.filter((tx) => tx.confirmations && tx.confirmations?.length >= tx.confirmationsRequired)
   }

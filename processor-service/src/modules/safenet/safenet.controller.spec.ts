@@ -14,6 +14,7 @@ import { SafeNotDeployedError } from '../../libs/safe/safe.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
@@ -48,6 +49,7 @@ describe('SafenetController', () => {
       providers: [
         SafenetService,
         SafenetScheduler,
+        SafenetMultisigTxParser,
         // Stub services
         {
           provide: EthereumERC20Service,

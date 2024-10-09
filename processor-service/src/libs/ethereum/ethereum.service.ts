@@ -13,9 +13,12 @@ export class EthereumService {
     private readonly configService: ConfigService
   ) {
     Object.values(CHAINS).forEach((chainId) => {
-      this.publicClients[chainId] = createPublicClient({
-        transport: http(configService.getOrThrow<string>(`rpc_endpoints.${chainId}`))
-      })
+      const endpoint = configService.get<string>(`rpc_endpoints.${chainId}`)
+      if (endpoint) {
+        this.publicClients[chainId] = createPublicClient({
+          transport: http(endpoint)
+        })
+      }
     })
   }
 

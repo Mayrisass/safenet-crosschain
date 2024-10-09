@@ -5,8 +5,8 @@ import { SafePersistence } from '../persistence/safe.persistence'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetService } from './safenet.service'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-import { Address, Hash, Hex } from 'viem'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 
 @Injectable()
 export class SafenetScheduler {
@@ -22,7 +22,9 @@ export class SafenetScheduler {
     @Inject(SafeTransactionService)
     private readonly safeTransactionService: SafeTransactionService,
     @Inject(SafenetService)
-    private readonly safenetService: SafenetService
+    private readonly safenetService: SafenetService,
+    @Inject(SafenetMultisigTxParser)
+    private readonly safenetMultisigTxParser: SafenetMultisigTxParser
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
@@ -36,14 +38,15 @@ export class SafenetScheduler {
     const safes = await this.safePersistence.getByChainId(sourceChain)
 
     // For each Safenet-enabled Safe: Find pending multisig transaction on all destination chains
-    const txs: SafeMultisigTransactionResponse[] = []
+    const txs: { chainId: number; tx: SafeMultisigTransactionResponse }[] = []
     for (const safe of safes) {
-      txs.push(
-        ...(await this.safeTransactionService.getPendingMultisigTransactions({
-          chainId: destinationChains![0], // TODO: single destination chains
+      for (const destinationChain of destinationChains) {
+        const multisigTxs = await this.safeTransactionService.getPendingMultisigTransactions({
+          chainId: destinationChain,
           safeAddress: safe.safe
-        }))
-      )
+        })
+        txs.push(...multisigTxs.map((tx) => ({ tx, chainId: destinationChain })))
+      }
     }
     this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
 
@@ -52,29 +55,10 @@ export class SafenetScheduler {
     }
 
     // For each Pending multisig transactions: execute Transaction through Safenet
-    for (const tx of txs) {
+    for (const { tx, chainId } of txs) {
       // TODO: Check if not already executed (race condition with the txs-service)
-
-      // TODO: Find a better way to map objects (with zod?)
-      const safenetTx = await this.safenetService.execSafenetTransaction({
-        safe: tx.safe,
-        srcChainId: sourceChain,
-        destChainId: destinationChains![0],
-        safeTxHash: tx.safeTxHash as Hash,
-        to: tx.to as Address,
-        value: BigInt(tx.value),
-        data: tx.data as Hex,
-        operation: tx.operation === 0 ? '0' : '1',
-        safeTxGas: BigInt(tx.safeTxGas),
-        baseGas: BigInt(tx.baseGas),
-        gasPrice: BigInt(tx.gasPrice),
-        gasToken: tx.gasToken as Address,
-        refundReceiver: tx.refundReceiver as Address,
-        signatures: tx.confirmations && tx.confirmations?.length > 0 ? (tx.confirmations[0].signature as Hex) : '0x',
-        fundsReqToken: 'USDC',
-        // TODO: We should deduct the amount already available on the destination chain
-        fundsReqAmount: tx.dataDecoded ? tx.dataDecoded['parameters'][1].value : 0
-      })
+      const data = await this.safenetMultisigTxParser.parse({ srcChainId: sourceChain, destChainId: chainId, tx })
+      const safenetTx = await this.safenetService.execSafenetTransaction(data)
       this.logger.debug('Safenet Transaction:', safenetTx)
     }
 
