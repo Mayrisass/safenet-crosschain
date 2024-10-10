@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { SafenetController } from './safenet.controller'
 import { SafenetService } from './safenet.service'
@@ -16,12 +16,11 @@ import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 
-const CHAIN_ID = CHAIN_ID_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 
 const SAFE = {
-  chainId: CHAIN_ID,
+  chainId: CHAIN_ID_SEPOLIA,
   address: SAFE_ADDR,
   owners: ['0x0000000000000000000000000000000000000001'],
   threshold: 1,
@@ -98,7 +97,7 @@ describe('SafenetController', () => {
   describe('register a Safenet-enabled Safe', () => {
     it('should fail if the Safe does not exist or is not deployed - NotDeployedError', async () => {
       jest.spyOn(safeTransactionService, 'loadSafe').mockRejectedValueOnce(new SafeNotDeployedError(1, SAFE_ADDR))
-      await expect(safenetController.register({ chainId: CHAIN_ID, safe: SAFE_ADDR })).rejects.toThrow(
+      await expect(safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
         SafeNotDeployedError
       )
     })
@@ -108,29 +107,31 @@ describe('SafenetController', () => {
         ...SAFE,
         guard: '0x0000000000000000000000000000000000000000'
       })
-      await expect(safenetController.register({ chainId: CHAIN_ID, safe: SAFE_ADDR })).rejects.toThrow(NoGuardError)
+      await expect(safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
+        NoGuardError
+      )
     })
 
     it('should fail if the Safe is already registered - AlreadyRegisteredError', async () => {
-      await safenetController.register({ chainId: CHAIN_ID, safe: SAFE_ADDR })
-      await expect(safenetController.register({ chainId: CHAIN_ID, safe: SAFE_ADDR })).rejects.toThrow(
+      await safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
+      await expect(safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
         SafeAlreadyExistException
       )
     })
 
     it('should fail if the Safe is not found - SafeNotFoundException', async () => {
-      await expect(safenetController.get(CHAIN_ID, 'invalid')).rejects.toThrow(SafeNotFoundException)
+      await expect(safenetController.get(CHAIN_ID_SEPOLIA, 'invalid')).rejects.toThrow(SafeNotFoundException)
     })
 
     it('should register sucessfully a Safenet-enabled Safe', async () => {
-      expect(await safenetController.register({ chainId: CHAIN_ID, safe: SAFE_ADDR })).toEqual({
-        chainId: CHAIN_ID,
+      expect(await safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).toEqual({
+        chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
         guard: GUARD_ADDR
       })
 
-      expect(await safenetController.get(CHAIN_ID, SAFE_ADDR)).toEqual({
-        chainId: CHAIN_ID,
+      expect(await safenetController.get(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
+        chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
         guard: GUARD_ADDR
       })
@@ -140,7 +141,7 @@ describe('SafenetController', () => {
   describe('return a Safenet Balance', () => {
     it('should fail if the Safe is not deployed', async () => {
       jest.spyOn(safeTransactionService, 'loadSafe').mockRejectedValueOnce(new SafeNotDeployedError(1, SAFE_ADDR))
-      await expect(safenetController.balances(CHAIN_ID, SAFE_ADDR)).rejects.toThrow(SafeNotDeployedError)
+      await expect(safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotDeployedError)
     })
 
     it('should fail if the Safe has not enabled Safenet', async () => {
@@ -148,16 +149,25 @@ describe('SafenetController', () => {
         ...SAFE,
         guard: '0x0000000000000000000000000000000000000000'
       })
-      await expect(safenetController.balances(CHAIN_ID, SAFE_ADDR)).rejects.toThrow(NoGuardError)
+      await expect(safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)).rejects.toThrow(NoGuardError)
+    })
+
+    it('should return a Safenet Balance (same chain)', async () => {
+      jest
+        .spyOn(ethereumERC20Service, 'getBalance')
+        .mockResolvedValueOnce(1000000000n) // First call (source chain balance)
+        .mockResolvedValueOnce(1000000n) // second call (destination chain balance)
+      const balance = await safenetController.balances(CHAIN_ID_SEPOLIA, SAFE_ADDR)
+      expect(balance.USDC).toBe(1000000000n)
     })
 
     it('should return a Safenet Balance', async () => {
       jest
         .spyOn(ethereumERC20Service, 'getBalance')
         .mockResolvedValueOnce(1000000000n) // First call (source chain balance)
-        .mockResolvedValueOnce(0n) // second call (destination chain balance)
-      const balance = await safenetController.balances(CHAIN_ID, SAFE_ADDR)
-      expect(balance.USDC).toBe(1000000000n + 0n)
+        .mockResolvedValueOnce(1000000n) // second call (destination chain balance)
+      const balance = await safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)
+      expect(balance.USDC).toBe(1000000000n + 1000000n)
     })
 
     it('should return a Safenet Balance including processing safenet txs amount', async () => {
@@ -191,7 +201,7 @@ describe('SafenetController', () => {
           status: 'PROCESSING'
         }
       ])
-      const balance = await safenetController.balances(CHAIN_ID, SAFE_ADDR)
+      const balance = await safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)
       expect(balance.USDC).toBe(1000000000n + 1000000n - 1000n)
     })
   })

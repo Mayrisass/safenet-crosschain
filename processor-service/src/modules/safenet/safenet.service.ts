@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
 import { ConfigService } from '@nestjs/config'
-import { Address, Hex } from 'viem'
+import { Address, concat, Hex } from 'viem'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
 import {
   InsufficientAllowanceError,
@@ -20,6 +20,7 @@ import { SafeTransactionService } from '../../libs/safe/safe.transaction.service
 import { BalanceDTO } from './dto/balance.dto'
 import { TOKENS } from '../../libs/config/config.static'
 import { ConfigDTO } from './dto/config.dto'
+import * as ethers from 'ethers'
 
 @Injectable()
 export class SafenetService {
@@ -55,6 +56,10 @@ export class SafenetService {
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   }
 
+  /**
+   * Return the Safenet Config including chains, guards and tokens supported
+   * @returns ConfigDTO
+   */
   async getConfig(): Promise<ConfigDTO> {
     return {
       chains: {
@@ -121,17 +126,22 @@ export class SafenetService {
 
     const response: BalanceDTO = {}
     for (const token of Object.keys(TOKENS)) {
-      //TODO: Handle the case when srcChain = destChain
+      // Pull balance on the source chain
       const balanceSrc = await this.ethereumERC20Service.getBalance({
         chainId: sourceChainId,
         token: this.tokens[token][sourceChainId],
         account: safe
       })
-      const balanceDest = await this.ethereumERC20Service.getBalance({
-        chainId: chainId,
-        token: this.tokens[token][chainId],
-        account: safe
-      })
+
+      // Pull balance on the destination chain
+      let balanceDest = 0n
+      if (sourceChainId !== chainId) {
+        balanceDest = await this.ethereumERC20Service.getBalance({
+          chainId: chainId,
+          token: this.tokens[token][chainId],
+          account: safe
+        })
+      }
 
       const processingTxs = await this.transactionPersistence.getProcessingBySafeAndToken(safe, token)
       const pendingPayment = processingTxs.reduce((prev, curr) => prev + curr.fundsReqAmount, 0n)
@@ -235,6 +245,15 @@ export class SafenetService {
       })
     }
 
+    // Processor signature to pass the guard
+    // coSignerSignature = await signMessage({
+    //   message: { raw: request.safeTxHash },
+    //   privateKey: this.processorPKey
+    // })
+    // Non-EIP-191 signature required by Guard.sol:l113
+    const signer = new ethers.utils.SigningKey(this.processorPKey)
+    const processorSignature = ethers.utils.joinSignature(signer.signDigest(request.safeTxHash)) as Hex
+
     // Prepare user transaction
     const userTx: MetaTransactionData = {
       to: userSafeDestChain.address,
@@ -249,7 +268,7 @@ export class SafenetService {
         gasPrice: request.gasPrice,
         gasToken: request.gasToken,
         refundReceiver: request.refundReceiver,
-        signatures: request.signatures
+        signatures: concat([request.signatures, processorSignature]) // Inject the processor signature at the end
       })
     }
 
