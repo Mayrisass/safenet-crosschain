@@ -89,7 +89,8 @@ describe('SafenetController', () => {
       expect(result).toEqual({
         chains: configService.get('chains'),
         guards: configService.get('guards'),
-        tokens: configService.get('tokens')
+        tokens: configService.get('tokens'),
+        processors: configService.get('processors.safes')
       })
     })
   })

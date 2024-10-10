@@ -62,7 +62,8 @@ export class SafenetService {
         destinations: this.destinationChains
       },
       guards: this.guards,
-      tokens: this.tokens
+      tokens: this.tokens,
+      processors: this.processorSafes
     }
   }
 

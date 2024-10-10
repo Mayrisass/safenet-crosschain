@@ -166,6 +166,11 @@ describe('SafenetController (e2e)', () => {
             '11155111': '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D',
             '11155420': '0x0091f4e75a03C11cB9be8E3717219005eb780D89'
           }
+        },
+        processors: {
+          '84532': '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
+          '11155111': '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
+          '11155420': '0xe126b356879d351A97FC6fb93fcb49A7F0e43675'
         }
       })
   })
