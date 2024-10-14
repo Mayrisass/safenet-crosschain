@@ -1,11 +1,11 @@
 import { Hex, numberToHex, pad } from 'viem'
 import { EthereumERC20Service } from './ethereum.erc20.service'
-import { generateAddress, randomBigInt } from '../test/test.utils'
+import { generateAccount, randomBigInt } from '../test/test.utils'
 
 describe('Ethereum ERC20', () => {
   describe('encodeERC20Transfer', () => {
     it('should encode an ERC20 transfer into bytescode', () => {
-      const recipient = generateAddress<Hex>(true)
+      const { address: recipient } = generateAccount<Hex>(true)
       const amount = randomBigInt()
       expect(
         EthereumERC20Service.encodeERC20Transfer({
@@ -18,8 +18,8 @@ describe('Ethereum ERC20', () => {
 
   describe('encodeERC20TransferFrom', () => {
     it('should encode an ERC20 transferFrom into bytescode', () => {
-      const sender = generateAddress<Hex>(true)
-      const recipient = generateAddress<Hex>(true)
+      const { address: sender } = generateAccount<Hex>(true)
+      const { address: recipient } = generateAccount<Hex>(true)
       const amount = randomBigInt()
       expect(
         EthereumERC20Service.encodeERC20TransferFrom({

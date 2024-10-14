@@ -1,5 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
+import crypto from 'crypto'
+import {
+  CHAIN_ID_BASE_SEPOLIA,
+  CHAIN_ID_SEPOLIA,
+  generateAccount,
+  TEST_CONFIG,
+  TEST_DB_CONFIG
+} from '../../libs/test/test.utils'
 import { ConfigModule } from '@nestjs/config'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
@@ -7,18 +14,14 @@ import { SafeService } from '../../libs/safe/safe.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { PersistenceModule } from '../persistence/persistence.module'
-import {
-  InsufficientAllowanceError,
-  NoGuardError,
-  ProcessorInsufficientBalanceError,
-  UserInsufficientBalanceError
-} from './safenet.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { Repository } from 'typeorm'
 import { Hex } from 'viem'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
+import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { ConsoleLogger } from '@nestjs/common'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -37,7 +40,7 @@ const SAFE = {
   version: '1.3.0+L2'
 }
 
-const PENDING_MULTISIG_TX = {
+const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
   safe: SAFE_ADDR,
   to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   value: '0',
@@ -49,22 +52,27 @@ const PENDING_MULTISIG_TX = {
   gasPrice: '0',
   refundReceiver: '0x0000000000000000000000000000000000000000',
   nonce: 5,
-  executionDate: null,
   submissionDate: '2024-09-24T13:56:30.241579Z',
   modified: '2024-09-24T13:56:30.287748Z',
-  blockNumber: null,
-  transactionHash: null,
   safeTxHash: SAFE_TX_HASH,
   proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
-  executor: null,
   isExecuted: false,
-  isSuccessful: null,
-  ethGasPrice: null,
-  maxFeePerGas: null,
-  maxPriorityFeePerGas: null,
-  gasUsed: null,
-  fee: null,
   origin: 'safenet',
+  confirmationsRequired: 1,
+  confirmations: [
+    {
+      owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+      submissionDate: '2024-09-24T13:56:30.287748Z',
+      signature:
+        '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
+      signatureType: 'ETH_SIGN'
+    }
+  ],
+  trusted: true,
+  // BAD TYPES: those are optional but are marked required in the type definition
+  executionDate: '',
+  transactionHash: '',
+  // @ts-expect-error bad types
   dataDecoded: {
     method: 'transfer',
     parameters: [
@@ -79,27 +87,13 @@ const PENDING_MULTISIG_TX = {
         value: '10000'
       }
     ]
-  },
-  confirmationsRequired: 1,
-  confirmations: [
-    {
-      owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
-      submissionDate: '2024-09-24T13:56:30.287748Z',
-      transactionHash: null,
-      signature:
-        '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
-      signatureType: 'ETH_SIGN'
-    }
-  ],
-  trusted: true,
-  signatures: null
+  }
 }
 
 describe('SafenetScheduler', () => {
   let safenetService: SafenetService
   let safenetScheduler: SafenetScheduler
   let safeTransactionService: SafeTransactionService
-  let ethereumERC20Service: EthereumERC20Service
   let transactionPersistence: TransactionPersistence
   let txRepository: Repository<SafenetTransactionEntity>
 
@@ -147,12 +141,13 @@ describe('SafenetScheduler', () => {
           }
         }
       ]
-    }).compile()
+    })
+      .setLogger(new ConsoleLogger())
+      .compile()
 
     safenetService = app.get<SafenetService>(SafenetService)
     safenetScheduler = app.get<SafenetScheduler>(SafenetScheduler)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
-    ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     txRepository = app.get<Repository<SafenetTransactionEntity>>(getRepositoryToken(SafenetTransactionEntity))
   })
@@ -162,38 +157,6 @@ describe('SafenetScheduler', () => {
   })
 
   describe('findAndExecutePendingMultisigTransactions', () => {
-    it('should fail due to a low USDC balance of the processor safe (liquidity pool)', async () => {
-      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
-      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(
-        ProcessorInsufficientBalanceError
-      )
-    })
-
-    it('should fail if the guard is not enabled on user-safe', async () => {
-      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue({
-        ...SAFE,
-        guard: '0x0000000000000000000000000000000000000000'
-      })
-      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(NoGuardError)
-    })
-
-    it('should fail if user-safe has an insufficient balance', async () => {
-      jest
-        .spyOn(ethereumERC20Service, 'getBalance')
-        .mockResolvedValueOnce(1000000000n) // First call (processor balance)
-        .mockResolvedValueOnce(0n) // second call (user balance)
-      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(
-        UserInsufficientBalanceError
-      )
-    })
-
-    it('should fail if user-safe has an insufficient allowance', async () => {
-      jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValue(0n)
-      await expect(safenetScheduler.findAndExecutePendingMultisigTransactions()).rejects.toThrow(
-        InsufficientAllowanceError
-      )
-    })
-
     it('should find a pending Multisig transaction and execute a Safenet transaction', async () => {
       await safenetScheduler.findAndExecutePendingMultisigTransactions()
 
@@ -224,6 +187,48 @@ describe('SafenetScheduler', () => {
         settlementHash: null,
         status: 'PROCESSING'
       })
+    })
+
+    it('should skip bad transactions', async () => {
+      const { address: secondSafe } = generateAccount()
+      const loadSafeMock = jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => {
+        return { ...SAFE, address: safe.safeAddress }
+      })
+      const pendingTxsMock = jest
+        .spyOn(safeTransactionService, 'getPendingMultisigTransactions')
+        .mockImplementation(async (params) => {
+          if (params.chainId !== DEST_CHAIN_ID) {
+            return []
+          }
+          if (params.safeAddress === secondSafe) {
+            return [
+              {
+                ...PENDING_MULTISIG_TX,
+                safe: secondSafe,
+                safeTxHash: '0x' + crypto.randomBytes(32).toString('hex'),
+                nonce: 0
+              }
+            ]
+          }
+
+          return [PENDING_MULTISIG_TX]
+        })
+      const ogExec = safenetService.execSafenetTransaction.bind(safenetService)
+      const execSafeTransactionMock = jest
+        .spyOn(safenetService, 'execSafenetTransaction')
+        .mockImplementation(async (params) => {
+          if (params.safe.toLowerCase() === secondSafe.toLowerCase()) {
+            throw new Error('Bad Safe')
+          }
+
+          return ogExec(params)
+        })
+
+      expect(await safenetScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
+
+      loadSafeMock.mockRestore()
+      pendingTxsMock.mockRestore()
+      execSafeTransactionMock.mockRestore()
     })
   })
 

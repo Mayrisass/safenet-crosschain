@@ -26,12 +26,15 @@ export const TEST_CONFIG: ConfigModuleOptions = {
   load: [load('.env.test.yaml')]
 }
 
-export const generateAddress = <T extends Hex | Address = Address>(toLowerCase = false): T => {
-  const { address } = privateKeyToAccount(generatePrivateKey())
-  if (toLowerCase) {
-    return address.toLowerCase() as T
+export const generateAccount = <T extends Hex | Address = Address>(
+  toLowerCase = false
+): { address: T; privateKey: string } => {
+  const privateKey = generatePrivateKey()
+  const { address } = privateKeyToAccount(privateKey)
+  return {
+    address: (toLowerCase ? address.toLowerCase() : address) as T,
+    privateKey
   }
-  return address as T
 }
 
 export const randomBigInt = (max = 1000000000): bigint => {

@@ -48,6 +48,7 @@ export class SafenetScheduler {
         txs.push(...multisigTxs.map((tx) => ({ tx, chainId: destinationChain })))
       }
     }
+    this.logger.debug({ txs })
     this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
 
     if (txs.length === 0) {
@@ -55,14 +56,20 @@ export class SafenetScheduler {
     }
 
     // For each Pending multisig transactions: execute Transaction through Safenet
+    let executedTransactionsCount = 0
     for (const { tx, chainId } of txs) {
-      // TODO: Check if not already executed (race condition with the txs-service)
-      const data = await this.safenetMultisigTxParser.parse({ srcChainId: sourceChain, destChainId: chainId, tx })
-      const safenetTx = await this.safenetService.execSafenetTransaction(data)
-      this.logger.debug('Safenet Transaction:', safenetTx)
+      try {
+        // TODO: Check if not already executed (race condition with the txs-service)
+        const data = await this.safenetMultisigTxParser.parse({ srcChainId: sourceChain, destChainId: chainId, tx })
+        const safenetTx = await this.safenetService.execSafenetTransaction(data)
+        executedTransactionsCount++
+        this.logger.debug('Safenet Transaction:', safenetTx)
+      } catch (e) {
+        this.logger.error('Error executing Safenet Transaction:', e, tx, chainId)
+      }
     }
 
-    return txs.length
+    return executedTransactionsCount
   }
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
