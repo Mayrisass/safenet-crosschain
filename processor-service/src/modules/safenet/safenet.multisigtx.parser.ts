@@ -60,7 +60,7 @@ export class SafenetMultisigTxParser {
       // Extract value from a ERC20.transfer()
       if (dataDecoded['method'] === 'transfer') {
         const { symbol } = await this.ethereumERC20Service.getToken({ chainId, token: to })
-        const amount = dataDecoded['parameters'].find((param) => param.name === 'value').value
+        const amount = dataDecoded['parameters'][1].value
         return {
           token: symbol,
           amount

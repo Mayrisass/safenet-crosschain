@@ -45,7 +45,11 @@ export class SafenetScheduler {
           chainId: destinationChain,
           safeAddress: safe.safe
         })
-        txs.push(...multisigTxs.map((tx) => ({ tx, chainId: destinationChain })))
+        txs.push(
+          ...multisigTxs
+            .sort((tx1, tx2) => (tx1.nonce < tx2.nonce ? -1 : 1))
+            .map((tx) => ({ tx, chainId: destinationChain }))
+        )
       }
     }
     this.logger.debug({ txs })
@@ -64,8 +68,8 @@ export class SafenetScheduler {
         const safenetTx = await this.safenetService.execSafenetTransaction(data)
         executedTransactionsCount++
         this.logger.debug('Safenet Transaction:', safenetTx)
-      } catch (e) {
-        this.logger.error('Error executing Safenet Transaction:', e, tx, chainId)
+      } catch (error) {
+        this.logger.error({ message: 'Error executing Safenet Transaction:', tx, chainId, error })
       }
     }
 
