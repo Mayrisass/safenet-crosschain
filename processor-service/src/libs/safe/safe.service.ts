@@ -30,14 +30,16 @@ export class SafeService {
   async createSafeTransaction({
     chainId,
     safeAddress,
-    transactions
+    transactions,
+    nonce
   }: {
     chainId: number
     safeAddress: Address
     transactions: MetaTransactionData[]
+    nonce?: number
   }): Promise<SafeTransaction> {
     const protocolKit = await this.init(chainId, safeAddress)
-    const safeTransaction = await protocolKit.createTransaction({ transactions })
+    const safeTransaction = await protocolKit.createTransaction({ transactions, options: { nonce } })
 
     return safeTransaction
   }

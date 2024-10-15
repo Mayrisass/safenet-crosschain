@@ -65,7 +65,7 @@ export class SafenetScheduler {
       try {
         // TODO: Check if not already executed (race condition with the txs-service)
         const data = await this.safenetMultisigTxParser.parse({ srcChainId: sourceChain, destChainId: chainId, tx })
-        const safenetTx = await this.safenetService.execSafenetTransaction(data)
+        const safenetTx = await this.safenetService.execSafenetTransaction(data, executedTransactionsCount)
         executedTransactionsCount++
         this.logger.debug('Safenet Transaction:', safenetTx)
       } catch (error) {

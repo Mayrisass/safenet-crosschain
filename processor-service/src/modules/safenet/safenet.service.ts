@@ -159,13 +159,17 @@ export class SafenetService {
   /**
    * Execute a Safenet transaction.
    * @param request ExecTransactionDTO
+   * @param nonceIncrement Increment to apply to the processor-safe nonce
    * @returns SafenetTransactionEntity
    * @throws ProcessorInsufficientBalanceError
    * @throws UserInsufficientBalanceError
    * @throws NoGuardError
    * @throws InsufficientAllowanceError
    */
-  async execSafenetTransaction(request: ExecTransactionDTO): Promise<SafenetTransactionEntity> {
+  async execSafenetTransaction(
+    request: ExecTransactionDTO,
+    nonceIncrement: number = 0
+  ): Promise<SafenetTransactionEntity> {
     this.logger.log('execSafenetTransaction', request)
 
     // Tokens on source and destination chains
@@ -276,7 +280,8 @@ export class SafenetService {
     const safeTransaction = await this.safeService.createSafeTransaction({
       chainId: request.destChainId,
       safeAddress: processorSafe.address,
-      transactions: [provisioningTx, userTx]
+      transactions: [provisioningTx, userTx],
+      nonce: processorSafe.nonce + nonceIncrement
     })
 
     // Sign the transaction
