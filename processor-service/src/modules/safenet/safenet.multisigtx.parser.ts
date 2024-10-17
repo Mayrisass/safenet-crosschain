@@ -60,7 +60,7 @@ export class SafenetMultisigTxParser {
       // Extract value from a ERC20.transfer()
       if (dataDecoded['method'] === 'transfer') {
         const { symbol } = await this.ethereumERC20Service.getToken({ chainId, token: to })
-        const amount = dataDecoded['parameters'][1].value
+        const amount = BigInt(dataDecoded['parameters'][1].value)
         return {
           token: symbol,
           amount
@@ -94,7 +94,7 @@ export class SafenetMultisigTxParser {
     destChainId: number
     tx: any //TODO: Type SafeMultisigTransactionResponse isn't compatible with all TransactionService responses unfortunately (especially pending ones)
   }): Promise<ExecTransactionDTO> {
-    const fundRequested = await this.extractFundsRequestedFromTx(destChainId, tx.to, tx.dataDecoded)
+    const fundsRequested = await this.extractFundsRequestedFromTx(destChainId, tx.to, tx.dataDecoded)
 
     const execTransactionData: ExecTransactionDTO = {
       safe: tx.safe,
@@ -114,9 +114,8 @@ export class SafenetMultisigTxParser {
         (acc: Hex, confirmation) => concat([acc, confirmation.signature as Hex]),
         '0x'
       ),
-      fundsReqToken: fundRequested?.token || 'USDC',
-      // TODO: We should deduct the amount already available on the destination chain
-      fundsReqAmount: fundRequested?.amount || 0n,
+      fundsReqToken: fundsRequested?.token || 'USDC',
+      fundsReqAmount: fundsRequested?.amount || 0n,
       dataDecoded: tx.dataDecoded
     }
 
