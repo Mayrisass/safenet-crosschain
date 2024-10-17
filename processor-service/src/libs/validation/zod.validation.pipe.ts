@@ -6,11 +6,10 @@ export class ZodValidationPipe implements PipeTransform {
   constructor(private schema: ZodSchema) {}
 
   transform(value: unknown) {
-    try {
-      const parsedValue = this.schema.parse(value)
-      return parsedValue
-    } catch (error) {
+    const { error, data, success } = this.schema.safeParse(value)
+    if (!success) {
       throw new ZodValidationError(error as ZodError)
     }
+    return data
   }
 }

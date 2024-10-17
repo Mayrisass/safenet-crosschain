@@ -2,7 +2,7 @@ import { SafeTransactionService } from './safe.transaction.service'
 import { Test, TestingModule } from '@nestjs/testing'
 import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
-import { CHAIN_ID_BASE_SEPOLIA, TEST_CONFIG } from '../test/test.utils'
+import { CHAIN_ID_BASE_SEPOLIA, generateAccount, TEST_CONFIG } from '../test/test.utils'
 import { ConfigModule } from '@nestjs/config'
 import { SafeNotDeployedError } from './safe.error'
 
@@ -190,6 +190,39 @@ describe('SafeTransactionService', () => {
           }
         ])
       )
+    })
+  })
+
+  describe('getKnownContracts', () => {
+    it('should query the known contracts endpoint', async () => {
+      const { address } = generateAccount()
+
+      nock('https://safe-transaction-base-sepolia.safe.global/')
+        .get(`/api/v1/contracts/${address}/`)
+        .reply(HttpStatus.OK, {
+          address: address,
+          name: 'MultiSend',
+          displayName: 'Safe: MultiSend 1.3.0',
+          logoUri: 'https://logo.net/img.png',
+          contractAbi: null,
+          trustedForDelegateCall: true
+        })
+
+      const knownContract = await safeTransactionService.getKnownContracts(CHAIN_ID, address)
+      expect(knownContract!.address).toEqual(address)
+      expect(knownContract!.trustedForDelegateCall).toEqual(true)
+    })
+
+    it('should throw a TransactionServiceError expection', async () => {
+      const { address } = generateAccount()
+
+      nock('https://safe-transaction-base-sepolia.safe.global/')
+        .get(`/api/v1/contracts/${address}/`)
+        .reply(HttpStatus.NOT_FOUND, {
+          detail: 'No Contract matches the given query.'
+        })
+
+      expect(await safeTransactionService.getKnownContracts(CHAIN_ID, address)).not.toBeDefined()
     })
   })
 })

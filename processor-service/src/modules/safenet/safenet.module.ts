@@ -6,10 +6,20 @@ import { EthereumModule } from '../../libs/ethereum/ethereum.module'
 import { SafeModule } from '../../libs/safe/safe.module'
 import { SafenetScheduler } from './safenet.scheduler'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
 
 @Module({
   imports: [PersistenceModule, EthereumModule, SafeModule],
-  providers: [SafenetService, SafenetScheduler, SafenetMultisigTxParser],
+  providers: [
+    SafenetService,
+    SafenetScheduler,
+    SafenetMultisigTxParser,
+    NoContractRecipientGuaranteeCheck,
+    NoDelegateCallGuaranteeCheck,
+    RecipientSignatureGuaranteeCheck
+  ],
   controllers: [SafenetController],
   exports: [SafenetService]
 })

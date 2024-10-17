@@ -16,7 +16,9 @@ export const TEST_DB_CONFIG: TypeOrmModuleOptions = {
   type: 'sqlite',
   database: ':memory:',
   autoLoadEntities: true,
-  synchronize: true,
+  entities: ['src/**/*.entity{.ts,.js}'],
+  migrationsRun: true,
+  migrations: ['src/libs/db/migrations/*{.ts,.js}'],
   dropSchema: true,
   logging: false
 }

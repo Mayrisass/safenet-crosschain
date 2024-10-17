@@ -9,17 +9,18 @@ export const execTransactionDTOSchema = z
     destChainId: zc.chain(),
     safeTxHash: zc.hash(),
     to: zc.address(),
-    value: z.coerce.bigint().optional().default(0n),
+    value: zc.bigint().optional().default(0n),
     data: zc.hex().optional().default('0x'),
     operation: z.enum(['0', '1']).optional().default('0'),
-    safeTxGas: z.coerce.bigint().optional().default(0n),
-    baseGas: z.coerce.bigint().optional().default(0n),
-    gasPrice: z.coerce.bigint().optional().default(0n),
+    safeTxGas: zc.bigint().optional().default(0n),
+    baseGas: zc.bigint().optional().default(0n),
+    gasPrice: zc.bigint().optional().default(0n),
     gasToken: zc.address().optional().default(zeroAddress),
     refundReceiver: zc.address().optional().default(zeroAddress),
     signatures: zc.hex(),
+    dataDecoded: z.any(),
     fundsReqToken: zc.token(),
-    fundsReqAmount: z.coerce.bigint()
+    fundsReqAmount: zc.bigint()
   })
   .required()
 

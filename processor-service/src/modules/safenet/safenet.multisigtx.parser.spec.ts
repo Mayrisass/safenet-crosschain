@@ -141,7 +141,7 @@ describe('SafenetMultisigTxParser', () => {
             value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
           },
           {
-            name: 'value',
+            name: 'amount',
             type: 'uint256',
             value: AMOUNT
           }

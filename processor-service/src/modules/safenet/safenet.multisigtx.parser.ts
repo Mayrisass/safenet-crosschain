@@ -1,7 +1,7 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Token } from 'src/libs/types'
-import { Address, Hash, Hex } from 'viem'
+import { Address, concat, Hash, Hex } from 'viem'
 import { ExecTransactionDTO, execTransactionDTOSchema } from './dto/exectransaction.dto'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { CHAINS, CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
@@ -110,10 +110,14 @@ export class SafenetMultisigTxParser {
       gasPrice: BigInt(tx.gasPrice),
       gasToken: tx.gasToken as Address,
       refundReceiver: tx.refundReceiver as Address,
-      signatures: tx.confirmations && tx.confirmations?.length > 0 ? (tx.confirmations[0].signature as Hex) : '0x',
+      signatures: (tx.confirmations || []).reduce(
+        (acc: Hex, confirmation) => concat([acc, confirmation.signature as Hex]),
+        '0x'
+      ),
       fundsReqToken: fundRequested?.token || 'USDC',
       // TODO: We should deduct the amount already available on the destination chain
-      fundsReqAmount: fundRequested?.amount || 0n
+      fundsReqAmount: fundRequested?.amount || 0n,
+      dataDecoded: tx.dataDecoded
     }
 
     return execTransactionDTOSchema.parse(execTransactionData)

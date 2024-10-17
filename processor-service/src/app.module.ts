@@ -36,7 +36,9 @@ import { load } from './libs/config/config.loader'
               database: configService.get('db.postgresql.name')
             }),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: true,
+        synchronize: false, // use migration instead
+        migrationsRun: true,
+        migrations: [__dirname + '/libs/db/migrations/*{.ts,.js}'],
         logging: configService.get('db.logging')
       })
     }),

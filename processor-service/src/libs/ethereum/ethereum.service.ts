@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { createPublicClient, http, PublicClient } from 'viem'
+import { createPublicClient, Hex, http, PublicClient } from 'viem'
 import { CHAINS } from '../config/config.static'
 import { ConfigService } from '@nestjs/config'
 
@@ -22,7 +22,22 @@ export class EthereumService {
     })
   }
 
+  /**
+   * Get the public client for a chain ID
+   * @param chainId - The chain ID
+   * @returns The public client
+   */
   getClient(chainId: number): PublicClient {
     return this.publicClients[chainId]
+  }
+
+  /**
+   * Get the code of an address
+   * @param chainId - The chain ID
+   * @param address - The address
+   * @returns The code of the address
+   */
+  async getCode(chainId: number, address: string): Promise<Hex | undefined> {
+    return this.getClient(chainId).getCode({ address })
   }
 }

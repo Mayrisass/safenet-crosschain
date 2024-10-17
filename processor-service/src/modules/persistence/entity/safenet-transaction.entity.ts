@@ -2,7 +2,7 @@ import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateCol
 import { Address, Hash, Hex } from 'viem'
 import { bigintTransformer } from '../../../libs/db/db.utils'
 
-@Entity()
+@Entity('safenet_transaction')
 export class SafenetTransactionEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string

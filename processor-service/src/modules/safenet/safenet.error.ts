@@ -30,3 +30,15 @@ export class InsufficientAllowanceError extends HttpException {
     )
   }
 }
+
+export class InvalidGuaranteeIdError extends HttpException {
+  constructor(guaranteeId: string) {
+    super(`No Guarantee implementation found for ID: ${guaranteeId}`, HttpStatus.UNPROCESSABLE_ENTITY)
+  }
+}
+
+export class GuaranteeCheckError extends HttpException {
+  constructor(guaranteeId: string, message?: string) {
+    super(`Guarantee check failed: ${guaranteeId} ${message || ''}`, HttpStatus.PRECONDITION_FAILED)
+  }
+}

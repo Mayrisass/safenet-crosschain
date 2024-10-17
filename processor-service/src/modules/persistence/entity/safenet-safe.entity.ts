@@ -1,7 +1,8 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm'
+import { Column, Entity, OneToMany, PrimaryColumn } from 'typeorm'
 import { Address } from 'viem'
+import { SafenetSafeGuaranteeEntity } from './safenet-guarantee.entity'
 
-@Entity()
+@Entity('safenet_safe')
 export class SafenetSafeEntity {
   @PrimaryColumn()
   safe!: Address
@@ -9,4 +10,9 @@ export class SafenetSafeEntity {
   chainId!: number
   @Column()
   guard!: Address
+  @OneToMany(() => SafenetSafeGuaranteeEntity, (guarantee) => guarantee.safe, {
+    cascade: ['insert', 'update', 'remove'],
+    onDelete: 'CASCADE'
+  })
+  guarantees!: SafenetSafeGuaranteeEntity[]
 }

@@ -21,14 +21,24 @@ export class SafePersistence {
    * @returns SafenetSafeEntity
    * @throws SafeAlreadyExistException
    */
-  async store(chainId: number, safeAddress: Address, guard: Address): Promise<SafenetSafeEntity> {
+  async store(
+    chainId: number,
+    safeAddress: Address,
+    guard: Address,
+    guarantees: string[] = []
+  ): Promise<SafenetSafeEntity> {
     if (await this.repository.exists({ where: { safe: safeAddress } })) {
       throw new SafeAlreadyExistException(safeAddress)
     }
+
     return this.repository.save({
       chainId,
       safe: safeAddress,
-      guard
+      guard,
+      // SafenetSafeGuaranteeEntity
+      guarantees: guarantees.map((guarantee) => ({
+        guarantee
+      }))
     })
   }
 
@@ -39,7 +49,11 @@ export class SafePersistence {
    * @throws SafeNotFoundException
    */
   async getByChainIdAndSafeAddress(chainId: number, safeAddress: Address): Promise<SafenetSafeEntity> {
-    const safe = await this.repository.findOneBy({ chainId, safe: safeAddress })
+    const safe = await this.repository.findOne({
+      where: { chainId, safe: safeAddress },
+      relations: { guarantees: true }
+    })
+
     if (!safe) {
       throw new SafeNotFoundException(safeAddress)
     }

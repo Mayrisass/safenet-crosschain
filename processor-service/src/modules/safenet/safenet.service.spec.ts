@@ -19,6 +19,10 @@ import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import { OperationType, SafeMultisigTransactionResponse, SafeTransaction } from '@safe-global/safe-core-sdk-types'
 import { ConsoleLogger } from '@nestjs/common'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
+import { EthereumService } from '../../libs/ethereum/ethereum.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -68,7 +72,23 @@ const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
   trusted: true,
   // BAD TYPES: those are optional but are marked required in the type definition
   executionDate: '',
-  transactionHash: ''
+  transactionHash: '',
+  // @ts-expect-error bad types
+  dataDecoded: {
+    method: 'transfer',
+    parameters: [
+      {
+        name: 'to',
+        type: 'address',
+        value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
+      },
+      {
+        name: 'amount',
+        type: 'uint256',
+        value: '10000'
+      }
+    ]
+  }
 }
 
 describe('SafenetService', () => {
@@ -94,7 +114,14 @@ describe('SafenetService', () => {
         SafenetMultisigTxParser,
         SafeService,
         TransactionPersistence,
+        NoContractRecipientGuaranteeCheck,
+        NoDelegateCallGuaranteeCheck,
+        RecipientSignatureGuaranteeCheck,
         // Stub services
+        {
+          provide: EthereumService,
+          useValue: {}
+        },
         {
           provide: EthereumERC20Service,
           useValue: {

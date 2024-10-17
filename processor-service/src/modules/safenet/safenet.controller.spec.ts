@@ -1,11 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
+import {
+  CHAIN_ID_BASE_SEPOLIA,
+  CHAIN_ID_SEPOLIA,
+  generateAccount,
+  TEST_CONFIG,
+  TEST_DB_CONFIG
+} from '../../libs/test/test.utils'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { SafenetController } from './safenet.controller'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
-import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { PersistenceModule } from '../persistence/persistence.module'
 import { NoGuardError } from './safenet.error'
@@ -14,7 +19,15 @@ import { SafeNotDeployedError } from '../../libs/safe/safe.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { Hex } from 'viem'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
+import { EthereumService } from '../../libs/ethereum/ethereum.service'
+import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { Address } from 'viem'
+import { signMessage } from 'viem/accounts'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -29,6 +42,56 @@ const SAFE = {
   guard: GUARD_ADDR
 }
 
+const makePendingMultisigTx = (address: Address): SafeMultisigTransactionResponse => ({
+  safe: SAFE_ADDR,
+  to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  value: '0',
+  data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
+  operation: 0,
+  gasToken: '0x0000000000000000000000000000000000000000',
+  safeTxGas: 0,
+  baseGas: 0,
+  gasPrice: '0',
+  refundReceiver: '0x0000000000000000000000000000000000000000',
+  nonce: 5,
+  submissionDate: '2024-09-24T13:56:30.241579Z',
+  modified: '2024-09-24T13:56:30.287748Z',
+  safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
+  proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+  isExecuted: false,
+  origin: 'safenet',
+  confirmationsRequired: 1,
+  confirmations: [
+    {
+      owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
+      submissionDate: '2024-09-24T13:56:30.287748Z',
+      signature:
+        '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
+      signatureType: 'ETH_SIGN'
+    }
+  ],
+  trusted: true,
+  // BAD TYPES: those are optional but are marked required in the type definition
+  executionDate: '',
+  transactionHash: '',
+  // @ts-expect-error bad types
+  dataDecoded: {
+    method: 'transfer',
+    parameters: [
+      {
+        name: 'to',
+        type: 'address',
+        value: address
+      },
+      {
+        name: 'amount',
+        type: 'uint256',
+        value: '10000'
+      }
+    ]
+  }
+})
+
 describe('SafenetController', () => {
   let safenetController: SafenetController
   let safeTransactionService: SafeTransactionService
@@ -41,7 +104,6 @@ describe('SafenetController', () => {
       imports: [
         ConfigModule.forRoot(TEST_CONFIG),
         TypeOrmModule.forRoot(TEST_DB_CONFIG),
-        TypeOrmModule.forFeature([SafenetTransactionEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
       controllers: [SafenetController],
@@ -49,7 +111,14 @@ describe('SafenetController', () => {
         SafenetService,
         SafenetScheduler,
         SafenetMultisigTxParser,
+        NoContractRecipientGuaranteeCheck,
+        NoDelegateCallGuaranteeCheck,
+        RecipientSignatureGuaranteeCheck,
         // Stub services
+        {
+          provide: EthereumService,
+          useValue: {}
+        },
         {
           provide: EthereumERC20Service,
           useValue: {
@@ -89,7 +158,8 @@ describe('SafenetController', () => {
         chains: configService.get('chains'),
         guards: configService.get('guards'),
         tokens: configService.get('tokens'),
-        processors: configService.get('processors.safes')
+        processors: configService.get('processors.safes'),
+        guarantees: configService.get('guarantees')
       })
     })
   })
@@ -127,13 +197,32 @@ describe('SafenetController', () => {
       expect(await safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).toEqual({
         chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
-        guard: GUARD_ADDR
+        guard: GUARD_ADDR,
+        guarantees: []
       })
 
       expect(await safenetController.get(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
         chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
-        guard: GUARD_ADDR
+        guard: GUARD_ADDR,
+        guarantees: []
+      })
+    })
+
+    it('should register sucessfully a Safenet-enabled Safe with some guarantees', async () => {
+      const guarantees = ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      expect(await safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guarantees })).toEqual({
+        chainId: CHAIN_ID_SEPOLIA,
+        safe: SAFE_ADDR,
+        guard: GUARD_ADDR,
+        guarantees
+      })
+
+      expect(await safenetController.get(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
+        chainId: CHAIN_ID_SEPOLIA,
+        safe: SAFE_ADDR,
+        guard: GUARD_ADDR,
+        guarantees
       })
     })
   })
@@ -203,6 +292,73 @@ describe('SafenetController', () => {
       ])
       const balance = await safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)
       expect(balance.USDC).toBe(1000000000n + 1000000n - 1000n)
+    })
+  })
+
+  describe('safenet tx simulation', () => {
+    it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
+      await safenetController.register({
+        chainId: CHAIN_ID_SEPOLIA,
+        safe: SAFE_ADDR,
+        guarantees: []
+      })
+
+      const result = await safenetController.simulate(
+        CHAIN_ID_BASE_SEPOLIA,
+        makePendingMultisigTx('0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb')
+      )
+      expect(result).toEqual({
+        hasError: false,
+        results: []
+      })
+    })
+
+    it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
+      await safenetController.register({
+        chainId: CHAIN_ID_SEPOLIA,
+        safe: SAFE_ADDR,
+        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      })
+
+      const { address, privateKey } = generateAccount()
+      const request = makePendingMultisigTx(address)
+
+      const recipientSignature = await signMessage({
+        message: { raw: request.safeTxHash as Hex },
+        privateKey: privateKey as Hex
+      })
+
+      const result = await safenetController.simulate(CHAIN_ID_BASE_SEPOLIA, {
+        ...request,
+        confirmations: [
+          ...(request.confirmations || []),
+          {
+            owner: address,
+            signature: recipientSignature,
+            signatureType: 'ETH_SIGN'
+          }
+        ]
+      })
+      expect(result).toEqual({
+        hasError: false,
+        results: [
+          {
+            guarantee: 'no_delegatecall',
+            message: '',
+            success: true
+          },
+          {
+            guarantee: 'recipient_signature',
+            message: '',
+            success: true
+          },
+          {
+            guarantee: 'no_contract_recipient',
+            message: '',
+            success: true
+          }
+        ]
+      })
     })
   })
 })

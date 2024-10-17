@@ -5,6 +5,20 @@ import { Safe } from './safe.type'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { ConfigService } from '@nestjs/config'
 import { SafeNotDeployedError } from './safe.error'
+import { z } from 'zod'
+import { zc } from '../validation/zod.custom'
+import { ZodValidationError } from '../validation/zod.error'
+import fetch from 'node-fetch'
+
+export const KnownContractResponseSchema = z.object({
+  address: zc.address(),
+  name: z.string(),
+  displayName: z.string(),
+  logoUri: z.string().url(),
+  contractAbi: z.string().nullable(),
+  trustedForDelegateCall: z.boolean()
+})
+export type KnownContractResponse = z.infer<typeof KnownContractResponseSchema>
 
 @Injectable()
 export class SafeTransactionService {
@@ -72,5 +86,19 @@ export class SafeTransactionService {
       }
       throw error
     }
+  }
+
+  async getKnownContracts(chainId: number, contractAddress: Address): Promise<KnownContractResponse | undefined> {
+    const txServiceUrl = this.configService.getOrThrow<string>(`txs_services.${chainId}`)
+    const response = await fetch(`${txServiceUrl}/v1/contracts/${contractAddress}/`)
+    if (!response.ok) {
+      return
+    }
+    const result = await response.json()
+    const { data, success, error } = KnownContractResponseSchema.safeParse(result)
+    if (!success) {
+      throw new ZodValidationError(error)
+    }
+    return data
   }
 }

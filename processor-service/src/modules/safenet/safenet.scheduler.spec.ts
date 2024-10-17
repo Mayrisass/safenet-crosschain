@@ -20,8 +20,12 @@ import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { Repository } from 'typeorm'
 import { Hex } from 'viem'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { ConsoleLogger } from '@nestjs/common'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
+import { EthereumService } from '../../libs/ethereum/ethereum.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -82,7 +86,7 @@ const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
         value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
       },
       {
-        name: 'value',
+        name: 'amount',
         type: 'uint256',
         value: '10000'
       }
@@ -102,7 +106,6 @@ describe('SafenetScheduler', () => {
       imports: [
         ConfigModule.forRoot(TEST_CONFIG),
         TypeOrmModule.forRoot(TEST_DB_CONFIG),
-        TypeOrmModule.forFeature([SafenetTransactionEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
       controllers: [],
@@ -110,7 +113,14 @@ describe('SafenetScheduler', () => {
         SafenetScheduler,
         SafenetService,
         SafenetMultisigTxParser,
+        NoContractRecipientGuaranteeCheck,
+        NoDelegateCallGuaranteeCheck,
+        RecipientSignatureGuaranteeCheck,
         // Stub services
+        {
+          provide: EthereumService,
+          useValue: {}
+        },
         {
           provide: EthereumERC20Service,
           useValue: {

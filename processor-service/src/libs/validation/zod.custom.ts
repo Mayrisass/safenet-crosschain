@@ -32,7 +32,32 @@ const zc = {
         return entry
       }),
 
-  token: () => z.nativeEnum(TOKENS)
+  token: () => z.nativeEnum(TOKENS),
+
+  bigint: () =>
+    z
+      .union([
+        z.bigint(),
+        z
+          .number()
+          .int()
+          .transform((n) => BigInt(n)),
+        z
+          .string()
+          .refine(
+            (s) => {
+              try {
+                BigInt(s)
+                return true
+              } catch {
+                return false
+              }
+            },
+            { message: 'Invalid BigInt string' }
+          )
+          .transform((s) => BigInt(s))
+      ])
+      .transform((val) => BigInt(val))
 }
 
 export { zc }
