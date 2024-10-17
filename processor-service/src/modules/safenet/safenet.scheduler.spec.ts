@@ -168,8 +168,24 @@ describe('SafenetScheduler', () => {
 
   describe('findAndExecutePendingMultisigTransactions', () => {
     it('should find a pending Multisig transaction and execute a Safenet transaction', async () => {
-      await safenetScheduler.findAndExecutePendingMultisigTransactions()
+      const pendingTxsMock = jest
+        .spyOn(safeTransactionService, 'getPendingMultisigTransactions')
+        .mockImplementation(async (params) => {
+          if (params.chainId !== DEST_CHAIN_ID) {
+            return []
+          }
 
+          return [PENDING_MULTISIG_TX]
+        })
+
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+        availableBalance: 10000n,
+        balanceDst: 0n,
+        balanceSrc: 10000n,
+        pendingPayment: 0n
+      })
+
+      await safenetScheduler.findAndExecutePendingMultisigTransactions()
       const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
 
       expect(tx).toEqual({
@@ -197,6 +213,8 @@ describe('SafenetScheduler', () => {
         settlementHash: null,
         status: 'PROCESSING'
       })
+
+      pendingTxsMock.mockRestore()
     })
 
     it('should skip bad transactions', async () => {
@@ -233,6 +251,12 @@ describe('SafenetScheduler', () => {
 
           return ogExec(params)
         })
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+        availableBalance: 10000n,
+        balanceDst: 0n,
+        balanceSrc: 10000n,
+        pendingPayment: 0n
+      })
 
       expect(await safenetScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
 

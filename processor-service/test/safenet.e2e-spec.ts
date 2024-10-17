@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import { AppModule } from '../src/app.module'
-import { ConfigModule } from '@nestjs/config'
+import { ConfigModule, ConfigService } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
@@ -80,6 +80,7 @@ const PENDING_MULTISIG_TX = {
 
 describe('SafenetController (e2e)', () => {
   let app: INestApplication
+  let configService: ConfigService
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -105,10 +106,14 @@ describe('SafenetController (e2e)', () => {
           }
           throw new Error('Undefined token')
         },
-        getBalance: ({ token }) => {
+        getBalance: ({ token, account, chainId }) => {
+          if (account.toLowerCase() === configService.get(`processors.safes.${chainId}`).toLowerCase()) {
+            return 10000000n ** 18n
+          }
+
           if ([DAI_ADDRESS_SEPOLIA, DAI_ADDRESS_BASE_SEPOLIA].includes(token)) {
             return 500000000000000000000n // 500.000000 DAI
-          } else if ([USDC_ADDRESS_SEPOLIA, USDC_ADDRESS_BASE_SEPOLIA].includes(token)) {
+          } else if ([USDC_ADDRESS_SEPOLIA].includes(token)) {
             return 1000000000n // 1000.000000 USDC
           }
           return 0n
@@ -123,8 +128,8 @@ describe('SafenetController (e2e)', () => {
       })
       .overrideProvider(SafeTransactionService)
       .useValue({
-        loadSafe: () => ({
-          address: SAFE_ADDR,
+        loadSafe: ({ safeAddress }) => ({
+          address: safeAddress,
           owners: ['0x0000000000000000000000000000000000000001'],
           threshold: 1,
           nonce: 0,
@@ -142,6 +147,8 @@ describe('SafenetController (e2e)', () => {
 
     app = moduleFixture.createNestApplication()
     await app.init()
+
+    configService = app.get<ConfigService>(ConfigService)
   })
 
   it('/safenet/config (GET)', async () => {
@@ -206,7 +213,7 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
-      .expect({ USDC: '2000000000', DAI: '1000000000000000000000' })
+      .expect({ USDC: '1000000000', DAI: '1000000000000000000000' })
 
     // Execute a job to find and create a processing safenet transaction
     await request(app.getHttpServer())
@@ -218,7 +225,7 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
-      .expect({ USDC: '1999990000', DAI: '1000000000000000000000' })
+      .expect({ USDC: '999990000', DAI: '1000000000000000000000' })
   })
 
   it('/safenet/tx/simulate/:chainId (GET)', async () => {

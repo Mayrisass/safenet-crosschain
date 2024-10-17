@@ -317,7 +317,7 @@ export class SafenetService {
 
     // Check user-safe setup (guard + allowance)
     const [{ availableBalance, balanceDst }, allowance] = await Promise.all([
-      this.getTokenBalanceBreakdown(request.srcChainId, request.safe, request.fundsReqToken),
+      this.getTokenBalanceBreakdown(request.destChainId, request.safe, request.fundsReqToken),
       this.ethereumERC20Service.getAllowance({
         chainId: request.srcChainId,
         token: tokenSrcAddress,
@@ -330,8 +330,12 @@ export class SafenetService {
       throw new UserInsufficientBalanceError(tokenSrcAddress, request.srcChainId)
     }
 
-    // Correct the requested balance to account for funds that are already available on the destination chain
-    request.fundsReqAmount -= balanceDst
+    if (balanceDst >= request.fundsReqAmount) {
+      request.fundsReqAmount = 0n
+    } else {
+      // Correct the requested balance to account for funds that are already available on the destination chain
+      request.fundsReqAmount -= balanceDst
+    }
 
     // TODO: this could be remove by safePersistence.getByChainIdAndSafeAddress()
     if (userSafeSrcChain.guard !== this.guards[request.srcChainId]) {

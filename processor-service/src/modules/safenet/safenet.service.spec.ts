@@ -220,6 +220,12 @@ describe('SafenetService', () => {
     })
 
     it('should fail if user-safe has an insufficient allowance', async () => {
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+        availableBalance: 10000n,
+        balanceDst: 0n,
+        balanceSrc: 10000n,
+        pendingPayment: 0n
+      })
       jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValueOnce(0n)
 
       // @ts-expect-error Mocking private method
@@ -238,6 +244,13 @@ describe('SafenetService', () => {
     })
 
     it('should execute a Safenet transaction', async () => {
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+        availableBalance: 10000n,
+        balanceDst: 0n,
+        balanceSrc: 10000n,
+        pendingPayment: 0n
+      })
+
       // @ts-expect-error Mocking private method
       jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
         token: 'USDC',
