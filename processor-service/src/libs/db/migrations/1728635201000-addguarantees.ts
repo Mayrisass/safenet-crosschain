@@ -12,12 +12,12 @@ export class AddGuarantess_1728635201000 implements MigrationInterface {
         columns: [
           {
             name: 'id',
-            type: 'string',
+            type: 'varchar',
             isPrimary: true
           },
           {
             name: 'safe',
-            type: 'string'
+            type: 'varchar'
           },
           {
             name: 'chainId',
@@ -25,7 +25,7 @@ export class AddGuarantess_1728635201000 implements MigrationInterface {
           },
           {
             name: 'guarantee',
-            type: 'string'
+            type: 'varchar'
           }
         ],
         foreignKeys: [

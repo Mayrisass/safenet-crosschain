@@ -12,7 +12,7 @@ export class Init_1728635200000 implements MigrationInterface {
         columns: [
           {
             name: 'safe',
-            type: 'string',
+            type: 'varchar',
             isPrimary: true
           },
           {
@@ -22,7 +22,7 @@ export class Init_1728635200000 implements MigrationInterface {
           },
           {
             name: 'guard',
-            type: 'string'
+            type: 'varchar'
           }
         ]
       })
@@ -35,18 +35,19 @@ export class Init_1728635200000 implements MigrationInterface {
         columns: [
           {
             name: 'id',
-            type: 'string',
-            isPrimary: true
+            type: 'varchar',
+            isPrimary: true,
+            default: 'uuid_generate_v4()'
           },
           {
             name: 'createdAt',
-            type: 'datetime',
+            type: 'timestamp',
             default: 'now()',
             isNullable: false
           },
           {
             name: 'updatedAt',
-            type: 'datetime',
+            type: 'timestamp',
             default: 'now()',
             isNullable: false
           },
