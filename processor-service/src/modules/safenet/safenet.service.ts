@@ -353,16 +353,6 @@ export class SafenetService {
     // TODO: Check there is no other allowance that could front-run the processor allowance
     // TODO: Check if there is no module that could front-run the processor allowance
 
-    // Prepare provisioning transaction
-    const provisioningTx: MetaTransactionData = {
-      to: tokenDestAddress,
-      value: '0',
-      data: EthereumERC20Service.encodeERC20Transfer({
-        recipient: userSafeDestChain.address,
-        amount: request.fundsReqAmount
-      })
-    }
-
     // Processor signature to pass the guard
     // coSignerSignature = await signMessage({
     //   message: { raw: request.safeTxHash },
@@ -371,22 +361,34 @@ export class SafenetService {
     // Non-EIP-191 signature required by Guard.sol:l113
     const signer = new ethers.utils.SigningKey(this.processorPKey)
     const processorSignature = ethers.utils.joinSignature(signer.signDigest(request.safeTxHash)) as Hex
-
     // Prepare user transaction
-    const userTx: MetaTransactionData = {
-      to: userSafeDestChain.address,
-      value: '0',
-      data: SafeService.encodeSafeExecTransaction({
-        to: request.to,
-        value: request.value,
-        data: request.data,
-        operation: parseInt(request.operation),
-        safeTxGas: request.safeTxGas,
-        baseGas: request.baseGas,
-        gasPrice: request.gasPrice,
-        gasToken: request.gasToken,
-        refundReceiver: request.refundReceiver,
-        signatures: concat([request.signatures, processorSignature]) // Inject the processor signature at the end
+    const transactions: MetaTransactionData[] = [
+      {
+        to: userSafeDestChain.address,
+        value: '0',
+        data: SafeService.encodeSafeExecTransaction({
+          to: request.to,
+          value: request.value,
+          data: request.data,
+          operation: parseInt(request.operation),
+          safeTxGas: request.safeTxGas,
+          baseGas: request.baseGas,
+          gasPrice: request.gasPrice,
+          gasToken: request.gasToken,
+          refundReceiver: request.refundReceiver,
+          signatures: concat([request.signatures, processorSignature]) // Inject the processor signature at the end
+        })
+      }
+    ]
+
+    if (request.fundsReqAmount > 0n) {
+      transactions.unshift({
+        to: tokenDestAddress,
+        value: '0',
+        data: EthereumERC20Service.encodeERC20Transfer({
+          recipient: userSafeDestChain.address,
+          amount: request.fundsReqAmount
+        })
       })
     }
 
@@ -394,7 +396,7 @@ export class SafenetService {
     const safeTransaction = await this.safeService.createSafeTransaction({
       chainId: request.destChainId,
       safeAddress: processorSafe.address,
-      transactions: [provisioningTx, userTx],
+      transactions,
       nonce: processorSafe.nonce + (options.nonceIncrement ?? 0)
     })
 
@@ -430,8 +432,17 @@ export class SafenetService {
 
     // Bundle all settlement txs into a large MultiSend transaction
     //TODO: Optimization - accumulate same-safe/same-token safenet-txs into one single tx
+    // TODO: This will fail with out of gas if we have too many txs to settle
     const txs: MetaTransactionData[] = []
     for (const safenetTx of safenetTransactions) {
+      // We do not want to create a 0 value transfer for the 0 funds request,
+      // We skip it to avoid unnecessary gas cost and later mark the tx as settled
+      // NOTE: This is not the same array which will be used to mark transactions as settled
+      // in the database. For that, the one passed as argument to this function will be used.
+      if (safenetTx.fundsReqAmount === 0n) {
+        continue
+      }
+
       txs.push({
         to: this.tokens[safenetTx.fundsReqToken][safenetTx.srcChainId],
         value: '0',

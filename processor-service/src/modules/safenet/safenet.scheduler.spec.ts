@@ -95,6 +95,7 @@ const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
 }
 
 describe('SafenetScheduler', () => {
+  let safeService: SafeService
   let safenetService: SafenetService
   let safenetScheduler: SafenetScheduler
   let safeTransactionService: SafeTransactionService
@@ -155,6 +156,7 @@ describe('SafenetScheduler', () => {
       .setLogger(new ConsoleLogger())
       .compile()
 
+    safeService = app.get<SafeService>(SafeService)
     safenetService = app.get<SafenetService>(SafenetService)
     safenetScheduler = app.get<SafenetScheduler>(SafenetScheduler)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
@@ -263,6 +265,37 @@ describe('SafenetScheduler', () => {
       loadSafeMock.mockRestore()
       pendingTxsMock.mockRestore()
       execSafeTransactionMock.mockRestore()
+    })
+
+    it('should execute transactions with 0 pre-fund, but without a 0 value pre-fund ERC20 transfer', async () => {
+      const loadSafeMock = jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => {
+        return { ...SAFE, address: safe.safeAddress }
+      })
+      const pendingTxsMock = jest
+        .spyOn(safeTransactionService, 'getPendingMultisigTransactions')
+        .mockImplementation(async (params) => {
+          if (params.chainId !== DEST_CHAIN_ID) {
+            return []
+          }
+
+          return [PENDING_MULTISIG_TX]
+        })
+
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+        availableBalance: 10000n,
+        balanceDst: 10000n,
+        balanceSrc: 0n,
+        pendingPayment: 0n
+      })
+      const createSafeTransactionMock = jest.spyOn(safeService, 'createSafeTransaction')
+
+      expect(await safenetScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
+
+      expect(createSafeTransactionMock.mock.calls[0][0].transactions).toHaveLength(1)
+
+      loadSafeMock.mockRestore()
+      pendingTxsMock.mockRestore()
+      createSafeTransactionMock.mockRestore()
     })
   })
 
