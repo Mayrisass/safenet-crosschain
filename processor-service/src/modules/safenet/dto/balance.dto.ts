@@ -3,8 +3,7 @@ import { zc } from 'src/libs/validation/zod.custom'
 
 export const TokenBalanceBreakdownDTOSchema = z.object({
   availableBalance: z.bigint(),
-  balanceSrc: z.bigint(),
-  balanceDst: z.bigint(),
+  breakdown: z.record(zc.chain(), z.bigint()),
   pendingPayment: z.bigint()
 })
 export type TokenBalanceBreakdownDTO = z.infer<typeof TokenBalanceBreakdownDTOSchema>

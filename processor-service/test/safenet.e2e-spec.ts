@@ -156,7 +156,10 @@ describe('SafenetController (e2e)', () => {
       .get(`/safenet/config`)
       .expect(HttpStatus.OK)
       .expect({
-        chains: { sources: [11155111], destinations: [11155111, 84532, 11155420] },
+        chains: {
+          sources: [11155111, 84532, 11155420],
+          destinations: [11155111, 84532, 11155420]
+        },
         guards: {
           '84532': '0x865544E0599589BA604b0449858695937d571382',
           '11155111': '0x865544E0599589BA604b0449858695937d571382',

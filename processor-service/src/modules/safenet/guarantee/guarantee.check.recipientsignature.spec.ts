@@ -22,8 +22,10 @@ const makeRequest = (address: Address): ExecTransactionDTO => ({
   refundReceiver: '0x0000000000000000000000000000000000000000',
   signatures:
     '0x0cc173554427673b68d9f25ee3c1460cb87057eb26cfa7f067e70f639b4f5fe20eeff7ac019be3ec4d1d9f53730a96a20856a95b7570e3d023391e0f85d11dd41b',
-  fundsReqToken: 'USDC',
-  fundsReqAmount: 10000n,
+  fundsRequested: {
+    token: 'USDC',
+    amount: 10000n
+  },
   dataDecoded: {
     method: 'transfer',
     parameters: [

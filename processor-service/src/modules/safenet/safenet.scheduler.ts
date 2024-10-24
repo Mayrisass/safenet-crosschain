@@ -11,10 +11,12 @@ import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 @Injectable()
 export class SafenetScheduler {
   private readonly logger = new Logger(SafenetScheduler.name)
+  private destinationChains: number[]
+  private sourceChains: number[]
 
   constructor(
     @Inject(ConfigService)
-    private readonly configService: ConfigService,
+    readonly configService: ConfigService,
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence,
     @Inject(TransactionPersistence)
@@ -25,25 +27,25 @@ export class SafenetScheduler {
     private readonly safenetService: SafenetService,
     @Inject(SafenetMultisigTxParser)
     private readonly safenetMultisigTxParser: SafenetMultisigTxParser
-  ) {}
+  ) {
+    this.destinationChains = configService.getOrThrow<number[]>('chains.destinations')
+    this.sourceChains = configService.getOrThrow<number[]>('chains.sources')
+  }
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
   async findAndExecutePendingMultisigTransactions(): Promise<number> {
     this.logger.debug('findAndExecutePendingMultisigTransaction')
 
-    const sourceChain = this.configService.getOrThrow<number[]>('chains.sources')!.at(0)! // single source chain
-    const destinationChains = this.configService.getOrThrow<number[]>('chains.destinations')
-
     // Read all Safenet-enabled Safe from DB
-    const safes = await this.safePersistence.getByChainId(sourceChain)
+    const safeAddresses = await this.safePersistence.getUniqueAddresses()
 
     // For each Safenet-enabled Safe: Find pending multisig transaction on all destination chains
     const txs: { chainId: number; tx: SafeMultisigTransactionResponse }[] = []
-    for (const safe of safes) {
-      for (const destinationChain of destinationChains) {
+    for (const safeAddress of safeAddresses) {
+      for (const destinationChain of this.destinationChains) {
         const multisigTxs = await this.safeTransactionService.getPendingMultisigTransactions({
           chainId: destinationChain,
-          safeAddress: safe.safe
+          safeAddress
         })
         txs.push(
           ...multisigTxs
@@ -52,7 +54,6 @@ export class SafenetScheduler {
         )
       }
     }
-    this.logger.debug({ txs })
     this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
 
     if (txs.length === 0) {
@@ -64,7 +65,7 @@ export class SafenetScheduler {
     for (const { tx, chainId } of txs) {
       try {
         // TODO: Check if not already executed (race condition with the txs-service)
-        const data = await this.safenetMultisigTxParser.parse({ srcChainId: sourceChain, destChainId: chainId, tx })
+        const data = await this.safenetMultisigTxParser.parse({ safe: tx.safe, destChainId: chainId, tx })
         const safenetTx = await this.safenetService.execSafenetTransaction(data, {
           nonceIncrement: executedTransactionsCount
         })
@@ -82,17 +83,19 @@ export class SafenetScheduler {
   async settleProcessingSafenetTransactions(): Promise<number> {
     this.logger.debug('settleProcessingSafenetTransactions')
 
-    // Find all PROCESSING safenet txs
-    const txs = await this.transactionPersistence.getAllProcessing()
-    this.logger.debug(`Found ${txs.length} PROCESSING Safenet Transactions`)
+    let txsProcessed = 0
+    // Settle on all supported source chains
+    for (const srcChainId of this.sourceChains) {
+      // Find all PROCESSING safenet txs
+      const txs = await this.transactionPersistence.getAllProcessingBySrcChainId(srcChainId)
+      this.logger.debug(`Found ${txs.length} PROCESSING Safenet Transactions on chain ${srcChainId}`)
 
-    if (txs.length === 0) {
-      return 0
+      // Run settlement flow
+      await this.safenetService.settleSafenetTransactions(srcChainId, txs)
+
+      txsProcessed += txs.length
     }
 
-    // Run settlement flow
-    await this.safenetService.settleSafenetTransactions(txs)
-
-    return txs.length
+    return txsProcessed
   }
 }

@@ -128,7 +128,7 @@ describe('SafenetController', () => {
               symbol: 'USDC',
               decimals: 6
             }),
-            getBalance: ({}) => 1000000000n // 1000.000000 USDC
+            getBalance: jest.fn().mockResolvedValue(1000000000n) // 1000.000000 USDC
           }
         },
         {
@@ -228,17 +228,12 @@ describe('SafenetController', () => {
   })
 
   describe('return a Safenet Balance', () => {
-    it('should fail if the Safe is not deployed', async () => {
-      jest.spyOn(safeTransactionService, 'loadSafe').mockRejectedValueOnce(new SafeNotDeployedError(1, SAFE_ADDR))
-      await expect(safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotDeployedError)
-    })
-
-    it('should fail if the Safe has not enabled Safenet', async () => {
-      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue({
-        ...SAFE,
-        guard: '0x0000000000000000000000000000000000000000'
+    beforeEach(async () => {
+      await safenetController.register({
+        chainId: CHAIN_ID_SEPOLIA,
+        safe: SAFE_ADDR,
+        guarantees: []
       })
-      await expect(safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)).rejects.toThrow(NoGuardError)
     })
 
     it('should return a Safenet Balance (same chain)', async () => {
@@ -291,11 +286,18 @@ describe('SafenetController', () => {
         }
       ])
       const balance = await safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)
-      expect(balance.USDC).toBe(1000000000n + 1000000n - 1000n)
+      expect(balance.USDC).toEqual(1000000000n + 1000000n - 1000n)
     })
   })
 
   describe('safenet tx simulation', () => {
+    beforeEach(() => {
+      jest
+        .spyOn(ethereumERC20Service, 'getBalance')
+        .mockResolvedValueOnce(1000000000n) // balance on Sepolia
+        .mockResolvedValueOnce(0n) // balance on Base Sepolia
+    })
+
     it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
       await safenetController.register({
         chainId: CHAIN_ID_SEPOLIA,

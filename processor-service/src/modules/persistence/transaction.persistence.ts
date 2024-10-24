@@ -19,6 +19,8 @@ export class TransactionPersistence {
   async store(request: ExecTransactionDTO, processor: Address, executionHash: Hash): Promise<SafenetTransactionEntity> {
     const entity = await this.repository.save({
       ...request,
+      fundsReqAmount: request.fundsRequested?.amount || 0n,
+      fundsReqToken: request.fundsRequested?.token || '',
       processor,
       executionHash,
       status: 'PROCESSING'
@@ -58,8 +60,8 @@ export class TransactionPersistence {
     return txs
   }
 
-  async getAllProcessing(): Promise<SafenetTransactionEntity[]> {
-    const txs = await this.repository.findBy({ status: 'PROCESSING' })
+  async getAllProcessingBySrcChainId(srcChainId: number): Promise<SafenetTransactionEntity[]> {
+    const txs = await this.repository.findBy({ status: 'PROCESSING', srcChainId })
     return txs
   }
 }

@@ -12,6 +12,9 @@ const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const SAFE_ADDR2 = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FF'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 
+const SAFE1 = { chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR }
+const SAFE2 = { chainId: CHAIN_ID, safe: SAFE_ADDR2, guard: GUARD_ADDR }
+
 describe('SafePersistence', () => {
   let safePersistence: SafePersistence
   let repository: Repository<SafenetSafeEntity>
@@ -44,12 +47,23 @@ describe('SafePersistence', () => {
       expect(await safePersistence.getByChainId(CHAIN_ID)).toEqual([])
     })
 
+    it('should return 2 elements', async () => {
+      await repository.save([SAFE1, SAFE2])
+      expect(await safePersistence.getByChainId(CHAIN_ID)).toEqual([SAFE1, SAFE2])
+    })
+  })
+
+  describe('getByAddress', () => {
     it('should return one element', async () => {
-      await repository.save([
-        { chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR },
-        { chainId: CHAIN_ID, safe: SAFE_ADDR2, guard: GUARD_ADDR }
-      ])
-      expect((await safePersistence.getByChainId(CHAIN_ID)).length).toEqual(2)
+      await repository.save([SAFE1, SAFE2])
+      expect(await safePersistence.getByAddress(SAFE1.safe)).toEqual([SAFE1])
+    })
+  })
+
+  describe('getUniqueAddresses', () => {
+    it('should return unique addresses', async () => {
+      await repository.save([SAFE1, SAFE2])
+      expect(await safePersistence.getUniqueAddresses()).toEqual([SAFE1.safe, SAFE2.safe])
     })
   })
 

@@ -24,8 +24,10 @@ const request: ExecTransactionDTO = {
   refundReceiver: '0x0000000000000000000000000000000000000000',
   signatures:
     '0x0378f727634c6512f9db7b1d98c25d09696ba46a1fb848e576f4094f3cb46301706487e65ddf47b6997d36990d6cda905ea4cdb1b63d99151ccc2fce7658bc141f',
-  fundsReqToken: 'USDC',
-  fundsReqAmount: 10000n
+  fundsRequested: {
+    token: 'USDC',
+    amount: 10000n
+  }
 }
 
 const makeKnownContractResponse = (trustedForDelegateCall: boolean) => ({

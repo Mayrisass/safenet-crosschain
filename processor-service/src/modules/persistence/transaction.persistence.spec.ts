@@ -8,13 +8,16 @@ import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
 import { Address, Hash } from 'viem'
 import { TransactionNotFoundException } from './persistence.error'
 import { Repository } from 'typeorm'
+import { CHAINS } from '../../libs/config/config.static'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
+const SRC_CHAIN_ID = CHAINS.OP_SEPOLIA
+const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
 
 const DTO: ExecTransactionDTO = {
   safe: SAFE_ADDR,
-  srcChainId: 11155111,
-  destChainId: 84532,
+  srcChainId: SRC_CHAIN_ID,
+  destChainId: DEST_CHAIN_ID,
   safeTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
   to: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
   value: 0n,
@@ -27,8 +30,10 @@ const DTO: ExecTransactionDTO = {
   refundReceiver: '0x0000000000000000000000000000000000000000',
   signatures:
     '0x0378f727634c6512f9db7b1d98c25d09696ba46a1fb848e576f4094f3cb46301706487e65ddf47b6997d36990d6cda905ea4cdb1b63d99151ccc2fce7658bc141f',
-  fundsReqToken: 'USDC',
-  fundsReqAmount: 10000n
+  fundsRequested: {
+    token: 'USDC',
+    amount: 10000n
+  }
 }
 const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 const EXECUTION_HASH: Hash = '0x04bbe8b588257a39966b17440bcf000ac3fc756435217f7764afcb148e736d59'
@@ -64,8 +69,23 @@ describe('TransactionPersistence', () => {
       const tx = await transactionPersistence.store(DTO, PROCESSOR_ADDR, EXECUTION_HASH)
       expect(tx.id).toEqual(expect.any(String))
 
-      const toMatch = {
-        ...DTO,
+      const entityToMatch = {
+        safe: DTO.safe,
+        srcChainId: DTO.srcChainId,
+        destChainId: DTO.destChainId,
+        safeTxHash: DTO.safeTxHash,
+        to: DTO.to,
+        value: DTO.value,
+        data: DTO.data,
+        operation: DTO.operation,
+        safeTxGas: DTO.safeTxGas,
+        baseGas: DTO.baseGas,
+        gasPrice: DTO.gasPrice,
+        gasToken: DTO.gasToken,
+        refundReceiver: DTO.refundReceiver,
+        signatures: DTO.signatures,
+        fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+        fundsReqToken: DTO.fundsRequested?.token || '',
         processor: PROCESSOR_ADDR,
         executionHash: EXECUTION_HASH,
         settlementHash: null,
@@ -74,8 +94,8 @@ describe('TransactionPersistence', () => {
         createdAt: expect.any(Date),
         updatedAt: expect.any(Date)
       }
-      expect(await transactionPersistence.getById(tx.id)).toMatchObject(toMatch)
-      expect(await transactionPersistence.getBySafeTxHash(DTO.destChainId, DTO.safeTxHash)).toMatchObject(toMatch)
+      expect(await transactionPersistence.getById(tx.id)).toMatchObject(entityToMatch)
+      expect(await transactionPersistence.getBySafeTxHash(DTO.destChainId, DTO.safeTxHash)).toMatchObject(entityToMatch)
     })
   })
 
@@ -83,7 +103,22 @@ describe('TransactionPersistence', () => {
     it('should find 2/3 processing txs by Safe and Token', async () => {
       await repository.save([
         {
-          ...DTO,
+          safe: DTO.safe,
+          srcChainId: DTO.srcChainId,
+          destChainId: DTO.destChainId,
+          safeTxHash: DTO.safeTxHash,
+          to: DTO.to,
+          value: DTO.value,
+          data: DTO.data,
+          operation: DTO.operation,
+          safeTxGas: DTO.safeTxGas,
+          baseGas: DTO.baseGas,
+          gasPrice: DTO.gasPrice,
+          gasToken: DTO.gasToken,
+          refundReceiver: DTO.refundReceiver,
+          signatures: DTO.signatures,
+          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+          fundsReqToken: DTO.fundsRequested?.token || '',
           processor: PROCESSOR_ADDR,
           executionHash: EXECUTION_HASH,
           status: 'PROCESSING',
@@ -92,7 +127,22 @@ describe('TransactionPersistence', () => {
           updatedAt: new Date()
         },
         {
-          ...DTO,
+          safe: DTO.safe,
+          srcChainId: DTO.srcChainId,
+          destChainId: DTO.destChainId,
+          safeTxHash: DTO.safeTxHash,
+          to: DTO.to,
+          value: DTO.value,
+          data: DTO.data,
+          operation: DTO.operation,
+          safeTxGas: DTO.safeTxGas,
+          baseGas: DTO.baseGas,
+          gasPrice: DTO.gasPrice,
+          gasToken: DTO.gasToken,
+          refundReceiver: DTO.refundReceiver,
+          signatures: DTO.signatures,
+          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+          fundsReqToken: DTO.fundsRequested?.token || '',
           processor: PROCESSOR_ADDR,
           executionHash: EXECUTION_HASH,
           status: 'PROCESSING',
@@ -101,7 +151,22 @@ describe('TransactionPersistence', () => {
           updatedAt: new Date()
         },
         {
-          ...DTO,
+          safe: DTO.safe,
+          srcChainId: DTO.srcChainId,
+          destChainId: DTO.destChainId,
+          safeTxHash: DTO.safeTxHash,
+          to: DTO.to,
+          value: DTO.value,
+          data: DTO.data,
+          operation: DTO.operation,
+          safeTxGas: DTO.safeTxGas,
+          baseGas: DTO.baseGas,
+          gasPrice: DTO.gasPrice,
+          gasToken: DTO.gasToken,
+          refundReceiver: DTO.refundReceiver,
+          signatures: DTO.signatures,
+          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+          fundsReqToken: DTO.fundsRequested?.token || '',
           processor: PROCESSOR_ADDR,
           executionHash: EXECUTION_HASH,
           status: 'SETTLED',
@@ -120,7 +185,22 @@ describe('TransactionPersistence', () => {
     it('should find all processing txs (2/3)', async () => {
       await repository.save([
         {
-          ...DTO,
+          safe: DTO.safe,
+          srcChainId: DTO.srcChainId,
+          destChainId: DTO.destChainId,
+          safeTxHash: DTO.safeTxHash,
+          to: DTO.to,
+          value: DTO.value,
+          data: DTO.data,
+          operation: DTO.operation,
+          safeTxGas: DTO.safeTxGas,
+          baseGas: DTO.baseGas,
+          gasPrice: DTO.gasPrice,
+          gasToken: DTO.gasToken,
+          refundReceiver: DTO.refundReceiver,
+          signatures: DTO.signatures,
+          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+          fundsReqToken: DTO.fundsRequested?.token || '',
           processor: PROCESSOR_ADDR,
           executionHash: EXECUTION_HASH,
           status: 'PROCESSING',
@@ -129,7 +209,22 @@ describe('TransactionPersistence', () => {
           updatedAt: new Date()
         },
         {
-          ...DTO,
+          safe: DTO.safe,
+          srcChainId: DTO.srcChainId,
+          destChainId: DTO.destChainId,
+          safeTxHash: DTO.safeTxHash,
+          to: DTO.to,
+          value: DTO.value,
+          data: DTO.data,
+          operation: DTO.operation,
+          safeTxGas: DTO.safeTxGas,
+          baseGas: DTO.baseGas,
+          gasPrice: DTO.gasPrice,
+          gasToken: DTO.gasToken,
+          refundReceiver: DTO.refundReceiver,
+          signatures: DTO.signatures,
+          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+          fundsReqToken: DTO.fundsRequested?.token || '',
           processor: PROCESSOR_ADDR,
           executionHash: EXECUTION_HASH,
           status: 'PROCESSING',
@@ -138,7 +233,22 @@ describe('TransactionPersistence', () => {
           updatedAt: new Date()
         },
         {
-          ...DTO,
+          safe: DTO.safe,
+          srcChainId: DTO.srcChainId,
+          destChainId: DTO.destChainId,
+          safeTxHash: DTO.safeTxHash,
+          to: DTO.to,
+          value: DTO.value,
+          data: DTO.data,
+          operation: DTO.operation,
+          safeTxGas: DTO.safeTxGas,
+          baseGas: DTO.baseGas,
+          gasPrice: DTO.gasPrice,
+          gasToken: DTO.gasToken,
+          refundReceiver: DTO.refundReceiver,
+          signatures: DTO.signatures,
+          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+          fundsReqToken: DTO.fundsRequested?.token || '',
           processor: PROCESSOR_ADDR,
           executionHash: EXECUTION_HASH,
           status: 'SETTLED',
@@ -148,7 +258,7 @@ describe('TransactionPersistence', () => {
         }
       ])
 
-      const txs = await transactionPersistence.getAllProcessing()
+      const txs = await transactionPersistence.getAllProcessingBySrcChainId(SRC_CHAIN_ID)
       expect(txs.length).toBe(2)
     })
   })
@@ -163,7 +273,22 @@ describe('TransactionPersistence', () => {
     it('should mark a transaction as SETTLED', async () => {
       const id = '64191ab7-ec81-43af-a514-000000000000'
       await repository.save({
-        ...DTO,
+        safe: DTO.safe,
+        srcChainId: DTO.srcChainId,
+        destChainId: DTO.destChainId,
+        safeTxHash: DTO.safeTxHash,
+        to: DTO.to,
+        value: DTO.value,
+        data: DTO.data,
+        operation: DTO.operation,
+        safeTxGas: DTO.safeTxGas,
+        baseGas: DTO.baseGas,
+        gasPrice: DTO.gasPrice,
+        gasToken: DTO.gasToken,
+        refundReceiver: DTO.refundReceiver,
+        signatures: DTO.signatures,
+        fundsReqAmount: DTO.fundsRequested?.amount || 0n,
+        fundsReqToken: DTO.fundsRequested?.token || '',
         processor: PROCESSOR_ADDR,
         executionHash: EXECUTION_HASH,
         status: 'PROCESSING',

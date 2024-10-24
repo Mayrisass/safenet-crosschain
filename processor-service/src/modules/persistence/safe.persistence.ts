@@ -60,8 +60,36 @@ export class SafePersistence {
     return safe
   }
 
+  /**
+   * Get all Safenet-enabled Safes for a given chain
+   * @param chainId Chain ID
+   * @returns Array of SafenetSafeEntity
+   */
   async getByChainId(chainId: number): Promise<SafenetSafeEntity[]> {
     const safes = await this.repository.findBy({ chainId })
     return safes
+  }
+
+  /**
+   * Get all Safenet-enabled Safes for a given address
+   * @param address Address
+   * @returns Array of SafenetSafeEntity
+   */
+  async getByAddress(address: Address): Promise<SafenetSafeEntity[]> {
+    const safes = await this.repository.findBy({ safe: address })
+    return safes
+  }
+
+  /**
+   * Get all unique Safenet-enabled Safes
+   * @returns Array of Address
+   */
+  async getUniqueAddresses(): Promise<Address[]> {
+    const uniqueAddresses = await this.repository
+      .createQueryBuilder('s')
+      .select('s.safe')
+      .distinctOn(['s.safe'])
+      .getMany()
+    return uniqueAddresses.map(({ safe }) => safe)
   }
 }

@@ -180,10 +180,12 @@ describe('SafenetScheduler', () => {
           return [PENDING_MULTISIG_TX]
         })
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 10000n,
-        balanceDst: 0n,
-        balanceSrc: 10000n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 10000n,
+          [DEST_CHAIN_ID]: 0n
+        },
         pendingPayment: 0n
       })
 
@@ -255,8 +257,10 @@ describe('SafenetScheduler', () => {
         })
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
-        balanceDst: 0n,
-        balanceSrc: 10000n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 10000n,
+          [DEST_CHAIN_ID]: 0n
+        },
         pendingPayment: 0n
       })
 
@@ -283,8 +287,10 @@ describe('SafenetScheduler', () => {
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
-        balanceDst: 10000n,
-        balanceSrc: 0n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 0n,
+          [DEST_CHAIN_ID]: 10000n
+        },
         pendingPayment: 0n
       })
       const createSafeTransactionMock = jest.spyOn(safeService, 'createSafeTransaction')

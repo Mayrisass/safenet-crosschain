@@ -2,6 +2,12 @@ import { zc } from '../../../libs/validation/zod.custom'
 import { z } from 'zod'
 import { zeroAddress } from 'viem'
 
+export const FundsRequestedSchema = z.object({
+  token: zc.token(),
+  amount: zc.bigint()
+})
+export type FundsRequested = z.infer<typeof FundsRequestedSchema>
+
 export const execTransactionDTOSchema = z
   .object({
     safe: zc.address(),
@@ -19,8 +25,7 @@ export const execTransactionDTOSchema = z
     refundReceiver: zc.address().optional().default(zeroAddress),
     signatures: zc.hex(),
     dataDecoded: z.any(),
-    fundsReqToken: zc.token(),
-    fundsReqAmount: zc.bigint()
+    fundsRequested: z.union([FundsRequestedSchema, z.undefined()]).optional()
   })
   .required()
 

@@ -68,8 +68,7 @@ export class SafenetController {
     @Body()
     body: any /* change me */
   ): Promise<SimulationResultDTO> {
-    const srcChainId = this.configService.getOrThrow<number[]>('chains.sources')!.at(0)! // single source chain
-    const data = await this.safenetMultisigTxParser.parse({ srcChainId, destChainId: chainId, tx: body })
+    const data = await this.safenetMultisigTxParser.parse({ safe: body.safe, destChainId: chainId, tx: body })
     return this.safenetService.runGuaranteeChecks(data)
   }
 

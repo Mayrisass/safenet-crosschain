@@ -5,9 +5,9 @@ import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import nock from 'nock'
 import { getAddress } from 'viem'
+import { SafenetService } from './safenet.service'
+import { NoFundsAvailableOnSourceChainsError } from './safenet.error'
 
-const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
-const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const USDC_TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
 const DAI_TOKEN = '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D'
@@ -62,6 +62,7 @@ const makePendingMultisigTx = (to, dataDecoded) => ({
 
 describe('SafenetMultisigTxParser', () => {
   let safenetMultisigTxParser: SafenetMultisigTxParser
+  let safenetService: SafenetService
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
@@ -90,11 +91,18 @@ describe('SafenetMultisigTxParser', () => {
               }
             }
           }
+        },
+        {
+          provide: SafenetService,
+          useValue: {
+            getTokenBalanceBreakdown: jest.fn()
+          }
         }
       ]
     }).compile()
 
     safenetMultisigTxParser = app.get<SafenetMultisigTxParser>(SafenetMultisigTxParser)
+    safenetService = app.get<SafenetService>(SafenetService)
   })
 
   afterAll(() => {
@@ -102,19 +110,63 @@ describe('SafenetMultisigTxParser', () => {
   })
 
   describe('parse', () => {
+    it('should fails if there is no available funds on source chains', async () => {
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
+        method: 'transfer',
+        parameters: [
+          {
+            name: 'to',
+            type: 'address',
+            value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
+          },
+          {
+            name: 'amount',
+            type: 'uint256',
+            value: AMOUNT
+          }
+        ]
+      })
+
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+        availableBalance: 0n,
+        breakdown: {
+          [CHAIN_ID_SEPOLIA]: 0n,
+          [CHAIN_ID_BASE_SEPOLIA]: 0n
+        },
+        pendingPayment: 0n
+      })
+
+      await expect(
+        safenetMultisigTxParser.parse({
+          safe: SAFE_ADDR,
+          destChainId: CHAIN_ID_BASE_SEPOLIA,
+          tx: pendingTx
+        })
+      ).rejects.toThrow(NoFundsAvailableOnSourceChainsError)
+    })
+
     it('should succesfully parse a tx with no dataDecoded', async () => {
       const pendingTx = makePendingMultisigTx(USDC_TOKEN, {})
 
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+        availableBalance: 0n,
+        breakdown: {
+          [CHAIN_ID_SEPOLIA]: 0n,
+          [CHAIN_ID_BASE_SEPOLIA]: 0n
+        },
+        pendingPayment: 0n
+      })
+
       const result = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
+        safe: SAFE_ADDR,
+        destChainId: CHAIN_ID_BASE_SEPOLIA,
         tx: pendingTx
       })
 
       expect(result).toMatchObject({
         safe: SAFE_ADDR,
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
+        srcChainId: CHAIN_ID_BASE_SEPOLIA,
+        destChainId: CHAIN_ID_BASE_SEPOLIA,
         safeTxHash: pendingTx.safeTxHash,
         to: pendingTx.to,
         value: BigInt(pendingTx.value),
@@ -125,9 +177,7 @@ describe('SafenetMultisigTxParser', () => {
         gasPrice: BigInt(pendingTx.gasPrice),
         gasToken: pendingTx.gasToken,
         refundReceiver: pendingTx.refundReceiver,
-        signatures: pendingTx.signatures,
-        fundsReqToken: 'USDC',
-        fundsReqAmount: 0n
+        signatures: pendingTx.signatures
       })
     })
 
@@ -148,16 +198,25 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+        availableBalance: 0n,
+        breakdown: {
+          [CHAIN_ID_SEPOLIA]: BigInt(AMOUNT), // Enough funds on the source chain
+          [CHAIN_ID_BASE_SEPOLIA]: 0n
+        },
+        pendingPayment: 0n
+      })
+
       const result = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
+        safe: SAFE_ADDR,
+        destChainId: CHAIN_ID_BASE_SEPOLIA,
         tx: pendingTx
       })
 
       expect(result).toMatchObject({
         safe: SAFE_ADDR,
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
+        srcChainId: CHAIN_ID_SEPOLIA,
+        destChainId: CHAIN_ID_BASE_SEPOLIA,
         safeTxHash: pendingTx.safeTxHash,
         to: pendingTx.to,
         value: BigInt(pendingTx.value),
@@ -169,13 +228,24 @@ describe('SafenetMultisigTxParser', () => {
         gasToken: pendingTx.gasToken,
         refundReceiver: pendingTx.refundReceiver,
         signatures: pendingTx.signatures,
-        fundsReqToken: 'USDC',
-        fundsReqAmount: BigInt(AMOUNT)
+        fundsRequested: {
+          token: 'USDC',
+          amount: BigInt(AMOUNT)
+        }
       })
     })
 
     it('should succesfully parse a MultiSend tx with CowSwap.setPreSignature', async () => {
       const AMOUNT_DAI = '100000000000000000000'
+
+      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+        availableBalance: 0n,
+        breakdown: {
+          [CHAIN_ID_SEPOLIA]: 0n,
+          [CHAIN_ID_BASE_SEPOLIA]: BigInt(AMOUNT_DAI) // Enough funds on the source chain
+        },
+        pendingPayment: 0n
+      })
 
       jest.spyOn(safenetMultisigTxParser as any, 'getCowSwapOrder').mockResolvedValue({
         creationDate: '2024-10-07T08:12:04.353524Z',
@@ -273,15 +343,15 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       const result = await safenetMultisigTxParser.parse({
-        srcChainId: DEST_CHAIN_ID, // Base Sepolia
-        destChainId: SRC_CHAIN_ID, // Sepolia
+        safe: SAFE_ADDR,
+        destChainId: CHAIN_ID_SEPOLIA, // Sepolia
         tx: pendingTx
       })
 
       expect(result).toMatchObject({
         safe: SAFE_ADDR,
-        srcChainId: DEST_CHAIN_ID,
-        destChainId: SRC_CHAIN_ID,
+        srcChainId: CHAIN_ID_BASE_SEPOLIA,
+        destChainId: CHAIN_ID_SEPOLIA,
         safeTxHash: pendingTx.safeTxHash,
         to: pendingTx.to,
         value: BigInt(pendingTx.value),
@@ -293,8 +363,10 @@ describe('SafenetMultisigTxParser', () => {
         gasToken: pendingTx.gasToken,
         refundReceiver: pendingTx.refundReceiver,
         signatures: pendingTx.signatures,
-        fundsReqToken: 'DAI',
-        fundsReqAmount: BigInt(AMOUNT_DAI)
+        fundsRequested: {
+          token: 'DAI',
+          amount: BigInt(AMOUNT_DAI)
+        }
       })
     })
   })

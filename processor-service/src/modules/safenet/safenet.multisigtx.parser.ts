@@ -1,10 +1,11 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { Token } from 'src/libs/types'
 import { Address, concat, Hash, Hex } from 'viem'
-import { ExecTransactionDTO, execTransactionDTOSchema } from './dto/exectransaction.dto'
+import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested } from './dto/exectransaction.dto'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { CHAINS, CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
+import { SafenetService } from './safenet.service'
+import { NoFundsAvailableOnSourceChainsError } from './safenet.error'
 
 @Injectable()
 export class SafenetMultisigTxParser {
@@ -12,7 +13,9 @@ export class SafenetMultisigTxParser {
 
   constructor(
     @Inject(EthereumERC20Service)
-    private readonly ethereumERC20Service: EthereumERC20Service
+    private readonly ethereumERC20Service: EthereumERC20Service,
+    @Inject(SafenetService)
+    private readonly safenetService: SafenetService
   ) {}
 
   /**
@@ -42,7 +45,7 @@ export class SafenetMultisigTxParser {
     chainId: number,
     to: Address,
     dataDecoded?: any
-  ): Promise<{ token: Token; amount: bigint } | undefined> {
+  ): Promise<FundsRequested | undefined> {
     if (dataDecoded) {
       // CowSwap GPv2Settlement
       //https://docs.cow.fi/cow-protocol/reference/contracts/core#deployments
@@ -81,24 +84,83 @@ export class SafenetMultisigTxParser {
   }
 
   /**
+   * Find the source chain for a given funds requested
+   * and adjust the funds requested if necessary
+   * @param safe Safe address
+   * @param destChainId Destination chain ID
+   * @param fundsRequested Funds requested
+   * @returns Source chain ID and funds requested
+   * @throws NoFundsAvailableOnSourceChainsError
+   */
+  async findSourceForFundRequested(
+    safe: Address,
+    destChainId: number,
+    fundsRequested: FundsRequested | undefined
+  ): Promise<{ sourceChainId: number; fundsRequested?: FundsRequested }> {
+    if (!fundsRequested) {
+      return {
+        sourceChainId: destChainId,
+        fundsRequested: undefined
+      }
+    }
+
+    // Grab the token balance on all chains
+    const balances = await this.safenetService.getTokenBalanceBreakdown(destChainId, safe, fundsRequested.token)
+
+    // Determine if the destination has already enough funds to cover the request
+    if (balances.breakdown[destChainId] >= fundsRequested.amount) {
+      // No need to source funds from another chain
+      return {
+        sourceChainId: destChainId,
+        fundsRequested: undefined
+      }
+    } else {
+      // Adjust the funds requested to account for the funds already available on the destination chain
+      fundsRequested.amount -= balances.breakdown[destChainId]
+    }
+
+    // Find the source chain with enough funds
+    for (const [chainId, balance] of Object.entries(balances.breakdown)) {
+      if (balance >= fundsRequested.amount) {
+        return {
+          sourceChainId: Number(chainId),
+          fundsRequested
+        }
+      }
+    }
+
+    // If no source chain is found, throw an error
+    throw new NoFundsAvailableOnSourceChainsError(safe)
+  }
+
+  /**
    * Parse a Transaction-Service `tx` and convert it into ExecTransactionDTO
    * @param {srcChainId, destChainId, tx}
    * @returns ExecTransactionDTO
    */
   async parse({
-    srcChainId,
+    safe,
     destChainId,
     tx
   }: {
-    srcChainId: number
+    safe: Address
     destChainId: number
     tx: any //TODO: Type SafeMultisigTransactionResponse isn't compatible with all TransactionService responses unfortunately (especially pending ones)
   }): Promise<ExecTransactionDTO> {
+    // Extract the funds requested from the transaction
     const fundsRequested = await this.extractFundsRequestedFromTx(destChainId, tx.to, tx.dataDecoded)
 
+    // Find the source chain with enough funds
+    const { sourceChainId, fundsRequested: fundsRequestedAdjusted } = await this.findSourceForFundRequested(
+      safe,
+      destChainId,
+      fundsRequested
+    )
+
+    // Build the ExecTransactionDTO
     const execTransactionData: ExecTransactionDTO = {
-      safe: tx.safe,
-      srcChainId,
+      safe,
+      srcChainId: sourceChainId,
       destChainId,
       safeTxHash: tx.safeTxHash as Hash,
       to: tx.to as Address,
@@ -110,12 +172,8 @@ export class SafenetMultisigTxParser {
       gasPrice: BigInt(tx.gasPrice),
       gasToken: tx.gasToken as Address,
       refundReceiver: tx.refundReceiver as Address,
-      signatures: (tx.confirmations || []).reduce(
-        (acc: Hex, confirmation) => concat([acc, confirmation.signature as Hex]),
-        '0x'
-      ),
-      fundsReqToken: fundsRequested?.token || 'USDC',
-      fundsReqAmount: fundsRequested?.amount || 0n,
+      signatures: (tx.confirmations || []).reduce((acc: Hex, { signature }) => concat([acc, signature as Hex]), '0x'),
+      fundsRequested: fundsRequestedAdjusted,
       dataDecoded: tx.dataDecoded
     }
 

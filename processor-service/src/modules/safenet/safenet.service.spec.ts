@@ -17,12 +17,13 @@ import { SafeTransactionService } from '../../libs/safe/safe.transaction.service
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import { OperationType, SafeMultisigTransactionResponse, SafeTransaction } from '@safe-global/safe-core-sdk-types'
+import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
 import { ConsoleLogger } from '@nestjs/common'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
 import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
+import { ExecTransactionDTO } from './dto/exectransaction.dto'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -41,39 +42,25 @@ const SAFE = {
   version: '1.3.0+L2'
 }
 
-const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
+const EXEC_TX: ExecTransactionDTO = {
   safe: SAFE_ADDR,
+  srcChainId: CHAIN_ID_SEPOLIA,
+  destChainId: CHAIN_ID_BASE_SEPOLIA,
+
   to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
-  value: '0',
+  value: 0n,
   data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
-  operation: 0,
+  operation: '0',
   gasToken: '0x0000000000000000000000000000000000000000',
-  safeTxGas: 0,
-  baseGas: 0,
-  gasPrice: '0',
+  safeTxGas: 0n,
+  baseGas: 0n,
+  gasPrice: 0n,
   refundReceiver: '0x0000000000000000000000000000000000000000',
-  nonce: 5,
-  submissionDate: '2024-09-24T13:56:30.241579Z',
-  modified: '2024-09-24T13:56:30.287748Z',
+  signatures:
+    '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
+
   safeTxHash: SAFE_TX_HASH,
-  proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
-  isExecuted: false,
-  origin: 'safenet',
-  confirmationsRequired: 1,
-  confirmations: [
-    {
-      owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
-      submissionDate: '2024-09-24T13:56:30.287748Z',
-      signature:
-        '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
-      signatureType: 'ETH_SIGN'
-    }
-  ],
-  trusted: true,
-  // BAD TYPES: those are optional but are marked required in the type definition
-  executionDate: '',
-  transactionHash: '',
-  // @ts-expect-error bad types
+
   dataDecoded: {
     method: 'transfer',
     parameters: [
@@ -88,6 +75,10 @@ const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
         value: '10000'
       }
     ]
+  },
+  fundsRequested: {
+    token: 'USDC',
+    amount: 10000n
   }
 }
 
@@ -96,7 +87,6 @@ describe('SafenetService', () => {
   let safeTransactionService: SafeTransactionService
   let ethereumERC20Service: EthereumERC20Service
   let transactionPersistence: TransactionPersistence
-  let safenetMultisigTxParser: SafenetMultisigTxParser
   let safeService: SafeService
 
   beforeEach(async () => {
@@ -131,15 +121,15 @@ describe('SafenetService', () => {
               symbol: 'USDC',
               decimals: 6
             }),
-            getBalance: ({}) => 1000000000n, // 1000.000000 USDC
-            getAllowance: ({}) => 1000000000n // 1000.000000 USDC
+            getBalance: jest.fn(),
+            getAllowance: jest.fn()
           }
         },
         {
           provide: SafeTransactionService,
           useValue: {
             loadSafe: () => SAFE,
-            getPendingMultisigTransactions: () => [PENDING_MULTISIG_TX]
+            getPendingMultisigTransactions: () => [EXEC_TX]
           }
         }
       ]
@@ -151,7 +141,6 @@ describe('SafenetService', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
-    safenetMultisigTxParser = app.get<SafenetMultisigTxParser>(SafenetMultisigTxParser)
     safeService = app.get<SafeService>(SafeService)
   })
 
@@ -162,118 +151,72 @@ describe('SafenetService', () => {
   describe('execSafenetTransaction', () => {
     it('should fail due to a low USDC balance of the processor safe (liquidity pool)', async () => {
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
-      // @ts-expect-error Mocking private method
-      jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
-        token: 'USDC',
-        amount: 10000n
-      })
-
-      const tx = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        tx: PENDING_MULTISIG_TX
-      })
-
-      await expect(safenetService.execSafenetTransaction(tx)).rejects.toThrow(ProcessorInsufficientBalanceError)
+      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(ProcessorInsufficientBalanceError)
     })
 
     it('should fail if the guard is not enabled on user-safe', async () => {
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(1000000000n)
+
       jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue({
         ...SAFE,
         guard: '0x0000000000000000000000000000000000000000'
       })
-      // @ts-expect-error Mocking private method
-      jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
-        token: 'USDC',
-        amount: 10000n
-      })
 
-      const tx = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        tx: PENDING_MULTISIG_TX
-      })
-
-      await expect(safenetService.execSafenetTransaction(tx)).rejects.toThrow(NoGuardError)
+      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(NoGuardError)
     })
 
     it('should fail if user-safe has an insufficient balance', async () => {
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(1000000000n)
+
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 0n,
-        balanceDst: 0n,
-        balanceSrc: 0n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 0n,
+          [DEST_CHAIN_ID]: 0n
+        },
         pendingPayment: 0n
       })
 
-      // @ts-expect-error Mocking private method
-      jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
-        token: 'USDC',
-        amount: 10000n
-      })
-
-      const tx = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        tx: PENDING_MULTISIG_TX
-      })
-      await expect(safenetService.execSafenetTransaction(tx)).rejects.toThrow(UserInsufficientBalanceError)
+      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(UserInsufficientBalanceError)
     })
 
     it('should fail if user-safe has an insufficient allowance', async () => {
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(1000000000n)
+
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
-        balanceDst: 0n,
-        balanceSrc: 10000n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 10000n,
+          [DEST_CHAIN_ID]: 0n
+        },
         pendingPayment: 0n
       })
       jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValueOnce(0n)
 
-      // @ts-expect-error Mocking private method
-      jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
-        token: 'USDC',
-        amount: 10000n
-      })
-
-      const tx = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        tx: PENDING_MULTISIG_TX
-      })
-
-      await expect(safenetService.execSafenetTransaction(tx)).rejects.toThrow(InsufficientAllowanceError)
+      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(InsufficientAllowanceError)
     })
 
     it('should execute a Safenet transaction', async () => {
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
-        balanceDst: 0n,
-        balanceSrc: 10000n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 10000n,
+          [DEST_CHAIN_ID]: 0n
+        },
         pendingPayment: 0n
-      })
-
-      // @ts-expect-error Mocking private method
-      jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
-        token: 'USDC',
-        amount: 10000n
-      })
-
-      const tx = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        tx: PENDING_MULTISIG_TX
       })
 
       jest.spyOn(safeService, 'executeSafeTransaction').mockResolvedValueOnce(EXECUTION_HASH)
 
       const mockSafeTransaction: SafeTransaction = {
         data: {
-          ...tx,
-          nonce: PENDING_MULTISIG_TX.nonce,
+          ...EXEC_TX,
+          nonce: 5,
           operation: OperationType.Call,
-          safeTxGas: tx.safeTxGas.toString(),
-          baseGas: tx.baseGas.toString(),
-          gasPrice: tx.gasPrice.toString(),
-          value: tx.value.toString()
+          safeTxGas: EXEC_TX.safeTxGas.toString(),
+          baseGas: EXEC_TX.baseGas.toString(),
+          gasPrice: EXEC_TX.gasPrice.toString(),
+          value: EXEC_TX.value.toString()
         },
         signatures: new Map(),
         getSignature: jest.fn(),
@@ -284,7 +227,7 @@ describe('SafenetService', () => {
       jest.spyOn(safeService, 'createSafeTransaction').mockResolvedValueOnce(mockSafeTransaction)
       jest.spyOn(safeService, 'signSafeTransaction').mockResolvedValueOnce(mockSafeTransaction)
 
-      await safenetService.execSafenetTransaction(tx)
+      await safenetService.execSafenetTransaction(EXEC_TX)
 
       const txFromPersistence = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
       expect(txFromPersistence).toEqual({
@@ -292,18 +235,18 @@ describe('SafenetService', () => {
         srcChainId: SRC_CHAIN_ID,
         destChainId: DEST_CHAIN_ID,
         safeTxHash: SAFE_TX_HASH,
-        to: PENDING_MULTISIG_TX.to,
-        value: BigInt(PENDING_MULTISIG_TX.value),
-        data: PENDING_MULTISIG_TX.data,
-        operation: PENDING_MULTISIG_TX.operation.toString(),
-        safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
-        baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
-        gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
-        gasToken: PENDING_MULTISIG_TX.gasToken,
-        refundReceiver: PENDING_MULTISIG_TX.refundReceiver,
+        to: EXEC_TX.to,
+        value: BigInt(EXEC_TX.value),
+        data: EXEC_TX.data,
+        operation: EXEC_TX.operation.toString(),
+        safeTxGas: BigInt(EXEC_TX.safeTxGas),
+        baseGas: BigInt(EXEC_TX.baseGas),
+        gasPrice: BigInt(EXEC_TX.gasPrice),
+        gasToken: EXEC_TX.gasToken,
+        refundReceiver: EXEC_TX.refundReceiver,
         signatures: expect.any(String),
-        fundsReqToken: 'USDC',
-        fundsReqAmount: 10000n,
+        fundsReqToken: EXEC_TX.fundsRequested?.token,
+        fundsReqAmount: EXEC_TX.fundsRequested?.amount,
         id: expect.any(String),
         createdAt: expect.any(Date),
         updatedAt: expect.any(Date),
@@ -315,36 +258,29 @@ describe('SafenetService', () => {
     })
 
     it('should take into account funds available at the destination chain', async () => {
-      // @ts-expect-error Mocking private method
-      jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
-        token: 'USDC',
-        amount: 10000n
-      })
-
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
-        balanceDst: 5000n,
-        balanceSrc: 5000n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 10000n,
+          [DEST_CHAIN_ID]: 0n
+        },
         pendingPayment: 0n
-      })
-
-      const tx = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        tx: PENDING_MULTISIG_TX
       })
 
       jest.spyOn(safeService, 'executeSafeTransaction').mockResolvedValueOnce(EXECUTION_HASH)
 
       const mockSafeTransaction: SafeTransaction = {
         data: {
-          ...tx,
-          nonce: PENDING_MULTISIG_TX.nonce,
-          operation: OperationType.Call,
-          safeTxGas: tx.safeTxGas.toString(),
-          baseGas: tx.baseGas.toString(),
-          gasPrice: tx.gasPrice.toString(),
-          value: tx.value.toString()
+          to: EXEC_TX.to,
+          value: EXEC_TX.value.toString(),
+          data: EXEC_TX.data,
+          operation: parseInt(EXEC_TX.operation),
+          safeTxGas: EXEC_TX.safeTxGas.toString(),
+          baseGas: EXEC_TX.baseGas.toString(),
+          gasPrice: EXEC_TX.gasPrice.toString(),
+          gasToken: EXEC_TX.gasToken,
+          refundReceiver: EXEC_TX.refundReceiver,
+          nonce: 5
         },
         signatures: new Map(),
         getSignature: jest.fn(),
@@ -355,26 +291,26 @@ describe('SafenetService', () => {
       jest.spyOn(safeService, 'createSafeTransaction').mockResolvedValueOnce(mockSafeTransaction)
       jest.spyOn(safeService, 'signSafeTransaction').mockResolvedValueOnce(mockSafeTransaction)
 
-      await safenetService.execSafenetTransaction(tx)
+      await safenetService.execSafenetTransaction(EXEC_TX)
 
       const txFromPersistence = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
-      expect(txFromPersistence).toEqual({
+      expect(txFromPersistence).toMatchObject({
         safe: SAFE_ADDR,
         srcChainId: SRC_CHAIN_ID,
         destChainId: DEST_CHAIN_ID,
         safeTxHash: SAFE_TX_HASH,
-        to: PENDING_MULTISIG_TX.to,
-        value: BigInt(PENDING_MULTISIG_TX.value),
-        data: PENDING_MULTISIG_TX.data,
-        operation: PENDING_MULTISIG_TX.operation.toString(),
-        safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
-        baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
-        gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
-        gasToken: PENDING_MULTISIG_TX.gasToken,
-        refundReceiver: PENDING_MULTISIG_TX.refundReceiver,
+        to: EXEC_TX.to,
+        value: EXEC_TX.value,
+        data: EXEC_TX.data,
+        operation: EXEC_TX.operation,
+        safeTxGas: EXEC_TX.safeTxGas,
+        baseGas: EXEC_TX.baseGas,
+        gasPrice: EXEC_TX.gasPrice,
+        gasToken: EXEC_TX.gasToken,
+        refundReceiver: EXEC_TX.refundReceiver,
         signatures: expect.any(String),
-        fundsReqToken: 'USDC',
-        fundsReqAmount: 5000n,
+        fundsReqToken: EXEC_TX.fundsRequested?.token,
+        fundsReqAmount: EXEC_TX.fundsRequested?.amount,
         id: expect.any(String),
         createdAt: expect.any(Date),
         updatedAt: expect.any(Date),
@@ -386,25 +322,18 @@ describe('SafenetService', () => {
     })
 
     it('should take into account pending payments', async () => {
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(1000000000n)
+
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 0n,
-        balanceDst: 5000n,
-        balanceSrc: 5000n,
+        breakdown: {
+          [SRC_CHAIN_ID]: 0n,
+          [DEST_CHAIN_ID]: 0n
+        },
         pendingPayment: 10000n
       })
 
-      // @ts-expect-error Mocking private method
-      jest.spyOn(safenetMultisigTxParser, 'extractFundsRequestedFromTx').mockResolvedValueOnce({
-        token: 'USDC',
-        amount: 10000n
-      })
-
-      const tx = await safenetMultisigTxParser.parse({
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        tx: PENDING_MULTISIG_TX
-      })
-      await expect(safenetService.execSafenetTransaction(tx)).rejects.toThrow(UserInsufficientBalanceError)
+      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(UserInsufficientBalanceError)
     })
   })
 })
