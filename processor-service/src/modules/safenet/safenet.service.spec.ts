@@ -146,6 +146,7 @@ describe('SafenetService', () => {
 
   beforeEach(async () => {
     await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+    await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
   })
 
   describe('execSafenetTransaction', () => {

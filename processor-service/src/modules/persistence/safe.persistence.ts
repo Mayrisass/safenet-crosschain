@@ -27,7 +27,7 @@ export class SafePersistence {
     guard: Address,
     guarantees: string[] = []
   ): Promise<SafenetSafeEntity> {
-    if (await this.repository.exists({ where: { safe: safeAddress } })) {
+    if (await this.repository.exists({ where: { safe: safeAddress, chainId } })) {
       throw new SafeAlreadyExistException(safeAddress)
     }
 
@@ -81,15 +81,10 @@ export class SafePersistence {
   }
 
   /**
-   * Get all unique Safenet-enabled Safes
+   * Get all Safenet-enabled Safes
    * @returns Array of Address
    */
-  async getUniqueAddresses(): Promise<Address[]> {
-    const uniqueAddresses = await this.repository
-      .createQueryBuilder('s')
-      .select('s.safe')
-      .distinctOn(['s.safe'])
-      .getMany()
-    return uniqueAddresses.map(({ safe }) => safe)
+  async getAll(): Promise<SafenetSafeEntity[]> {
+    return this.repository.find()
   }
 }

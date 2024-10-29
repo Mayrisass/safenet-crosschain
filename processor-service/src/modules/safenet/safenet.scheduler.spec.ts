@@ -166,6 +166,7 @@ describe('SafenetScheduler', () => {
 
   beforeEach(async () => {
     await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+    await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
   })
 
   describe('findAndExecutePendingMultisigTransactions', () => {
@@ -173,11 +174,10 @@ describe('SafenetScheduler', () => {
       const pendingTxsMock = jest
         .spyOn(safeTransactionService, 'getPendingMultisigTransactions')
         .mockImplementation(async (params) => {
-          if (params.chainId !== DEST_CHAIN_ID) {
-            return []
+          if (params.chainId === DEST_CHAIN_ID) {
+            return [PENDING_MULTISIG_TX]
           }
-
-          return [PENDING_MULTISIG_TX]
+          return []
         })
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({

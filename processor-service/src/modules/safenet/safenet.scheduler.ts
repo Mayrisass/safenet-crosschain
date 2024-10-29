@@ -11,8 +11,7 @@ import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 @Injectable()
 export class SafenetScheduler {
   private readonly logger = new Logger(SafenetScheduler.name)
-  private destinationChains: number[]
-  private sourceChains: number[]
+  private chainIds: Array<number>
 
   constructor(
     @Inject(ConfigService)
@@ -28,8 +27,7 @@ export class SafenetScheduler {
     @Inject(SafenetMultisigTxParser)
     private readonly safenetMultisigTxParser: SafenetMultisigTxParser
   ) {
-    this.destinationChains = configService.getOrThrow<number[]>('chains.destinations')
-    this.sourceChains = configService.getOrThrow<number[]>('chains.sources')
+    this.chainIds = configService.getOrThrow<number[]>('chains')
   }
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
@@ -37,22 +35,16 @@ export class SafenetScheduler {
     this.logger.debug('findAndExecutePendingMultisigTransaction')
 
     // Read all Safenet-enabled Safe from DB
-    const safeAddresses = await this.safePersistence.getUniqueAddresses()
+    const safes = await this.safePersistence.getAll()
 
     // For each Safenet-enabled Safe: Find pending multisig transaction on all destination chains
     const txs: { chainId: number; tx: SafeMultisigTransactionResponse }[] = []
-    for (const safeAddress of safeAddresses) {
-      for (const destinationChain of this.destinationChains) {
-        const multisigTxs = await this.safeTransactionService.getPendingMultisigTransactions({
-          chainId: destinationChain,
-          safeAddress
-        })
-        txs.push(
-          ...multisigTxs
-            .sort((tx1, tx2) => (tx1.nonce < tx2.nonce ? -1 : 1))
-            .map((tx) => ({ tx, chainId: destinationChain }))
-        )
-      }
+    for (const { safe, chainId } of safes) {
+      const multisigTxs = await this.safeTransactionService.getPendingMultisigTransactions({
+        chainId,
+        safeAddress: safe
+      })
+      txs.push(...multisigTxs.sort((tx1, tx2) => (tx1.nonce < tx2.nonce ? -1 : 1)).map((tx) => ({ tx, chainId })))
     }
     this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
 
@@ -85,13 +77,13 @@ export class SafenetScheduler {
 
     let txsProcessed = 0
     // Settle on all supported source chains
-    for (const srcChainId of this.sourceChains) {
+    for (const chainId of this.chainIds) {
       // Find all PROCESSING safenet txs
-      const txs = await this.transactionPersistence.getAllProcessingBySrcChainId(srcChainId)
-      this.logger.debug(`Found ${txs.length} PROCESSING Safenet Transactions on chain ${srcChainId}`)
+      const txs = await this.transactionPersistence.getAllProcessingBySrcChainId(chainId)
+      this.logger.debug(`Found ${txs.length} PROCESSING Safenet Transactions on chain ${chainId}`)
 
       // Run settlement flow
-      await this.safenetService.settleSafenetTransactions(srcChainId, txs)
+      await this.safenetService.settleSafenetTransactions(chainId, txs)
 
       txsProcessed += txs.length
     }

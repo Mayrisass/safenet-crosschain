@@ -27,15 +27,13 @@ import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodele
 import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
 import { SimulationResultDTO } from './dto/simulation.dto'
-import { SafeNotFoundException } from '../persistence/persistence.error'
 
 @Injectable()
 export class SafenetService {
   private readonly logger: Logger = new Logger(SafenetService.name)
   private readonly processorSafes: Record<number, Address>
   private readonly guards: Record<number, Address>
-  private readonly sourceChains: Array<number>
-  private readonly destinationChains: Array<number>
+  private readonly chainIds: Array<number>
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly guarantees: Array<string>
   private readonly processorPKey: Hex
@@ -66,8 +64,7 @@ export class SafenetService {
     this.relayerPKey = configService.getOrThrow<Hex>('relayer.signing_key')
     this.guards = configService.getOrThrow<Address>('guards')
     this.processorSafes = configService.getOrThrow<Address>('processors.safes')
-    this.sourceChains = configService.getOrThrow<number[]>('chains.sources')
-    this.destinationChains = configService.getOrThrow<number[]>('chains.destinations')
+    this.chainIds = configService.getOrThrow<number[]>('chains')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
     this.guarantees = configService.getOrThrow<Array<string>>('guarantees')
 
@@ -83,10 +80,7 @@ export class SafenetService {
    */
   async getConfig(): Promise<ConfigDTO> {
     return {
-      chains: {
-        sources: this.sourceChains,
-        destinations: this.destinationChains
-      },
+      chains: this.chainIds,
       guards: this.guards,
       tokens: this.tokens,
       processors: this.processorSafes,
@@ -220,17 +214,7 @@ export class SafenetService {
       results: []
     }
 
-    let safenetAccount: SafenetSafeDTO
-    try {
-      safenetAccount = await this.getSafe(request.srcChainId, request.safe)
-    } catch (error) {
-      // Skip if the safe is not registered in the processor DB (no guard == no guarantees)
-      // This happens when we use funds available on the destination chain
-      if (error instanceof SafeNotFoundException) {
-        return response
-      }
-      throw error
-    }
+    const safenetAccount = await this.getSafe(request.srcChainId, request.safe)
 
     for (const guarantee of safenetAccount.guarantees) {
       let success = false
@@ -266,7 +250,7 @@ export class SafenetService {
     request: ExecTransactionDTO,
     options: { nonceIncrement?: number } = { nonceIncrement: 0 }
   ): Promise<SafenetTransactionEntity> {
-    this.logger.log('execSafenetTransaction', request)
+    this.logger.log({ msg: 'execSafenetTransaction', request })
 
     const transactions: MetaTransactionData[] = []
 

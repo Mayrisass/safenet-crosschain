@@ -156,31 +156,32 @@ describe('SafenetController (e2e)', () => {
       .get(`/safenet/config`)
       .expect(HttpStatus.OK)
       .expect({
-        chains: {
-          sources: [11155111, 84532, 11155420],
-          destinations: [11155111, 84532, 11155420]
-        },
+        chains: [84532, 11155111, 11155420, 10200],
         guards: {
+          '10200': '0xe777Da45d25a39D2425736e71a8aC55842B5b508',
           '84532': '0x865544E0599589BA604b0449858695937d571382',
           '11155111': '0x865544E0599589BA604b0449858695937d571382',
           '11155420': '0x865544E0599589BA604b0449858695937d571382'
         },
         tokens: {
           USDC: {
+            '10200': '0x15b589aaF6Fb3f8F0DAB783F57a0e0B3AC31177a',
             '84532': '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
             '11155111': '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
             '11155420': '0x5fd84259d66Cd46123540766Be93DFE6D43130D7'
           },
           DAI: {
+            '10200': '0xA916c50a541510C5400EF71E5419C766851b9D44',
             '84532': '0xE6F6e27c0BF1a4841E3F09d03D7D31Da8eAd0a27',
             '11155111': '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D',
             '11155420': '0x0091f4e75a03C11cB9be8E3717219005eb780D89'
           }
         },
         processors: {
-          '84532': '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
-          '11155111': '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
-          '11155420': '0xe126b356879d351A97FC6fb93fcb49A7F0e43675'
+          '10200': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD',
+          '84532': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD',
+          '11155111': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD',
+          '11155420': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
         },
         guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
       })
@@ -211,6 +212,10 @@ describe('SafenetController (e2e)', () => {
       .post('/safenet/register')
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
+    await request(app.getHttpServer())
+      .post('/safenet/register')
+      .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+      .expect(HttpStatus.CREATED)
 
     // Get balance before having a processing safenet transaction
     await request(app.getHttpServer())
@@ -236,6 +241,10 @@ describe('SafenetController (e2e)', () => {
       .post('/safenet/register')
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
+    await request(app.getHttpServer())
+      .post('/safenet/register')
+      .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+      .expect(HttpStatus.CREATED)
 
     // Simulate a transaction
     await request(app.getHttpServer())
@@ -250,6 +259,10 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer())
       .post('/safenet/register')
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+      .expect(HttpStatus.CREATED)
+    await request(app.getHttpServer())
+      .post('/safenet/register')
+      .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
 
     // Find pending transaction and execute it through Safenet on the destination chain

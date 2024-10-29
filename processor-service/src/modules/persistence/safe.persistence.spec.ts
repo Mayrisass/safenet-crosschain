@@ -60,10 +60,10 @@ describe('SafePersistence', () => {
     })
   })
 
-  describe('getUniqueAddresses', () => {
-    it('should return unique addresses', async () => {
+  describe('getAll', () => {
+    it('should return all records', async () => {
       await repository.save([SAFE1, SAFE2])
-      expect(await safePersistence.getUniqueAddresses()).toEqual([SAFE1.safe, SAFE2.safe])
+      expect(await safePersistence.getAll()).toEqual([SAFE1, SAFE2])
     })
   })
 

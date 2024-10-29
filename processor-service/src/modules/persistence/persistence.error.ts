@@ -17,6 +17,6 @@ export class SafeNotFoundException extends HttpException {
 
 export class TransactionNotFoundException extends HttpException {
   constructor(criteria: FindOptionsWhere<SafenetTransactionEntity>) {
-    super(`Transaction ${criteria} not found`, HttpStatus.NOT_FOUND)
+    super(`Transaction ${JSON.stringify(criteria)} not found`, HttpStatus.NOT_FOUND)
   }
 }

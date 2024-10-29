@@ -25,10 +25,7 @@ export const ConfigSchema = z.object({
       })
       .optional()
   }),
-  chains: z.object({
-    sources: zc.chain().array(),
-    destinations: zc.chain().array()
-  }),
+  chains: zc.chain().array(),
   processors: z.object({
     safes: z.record(z.coerce.number(), zc.address()),
     signing_key: zc.hex()
