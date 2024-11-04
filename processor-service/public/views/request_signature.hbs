@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8" />
+  <title>Safenet - Request Signature</title>
+  <script src="https://c0f4f41c-2f55-4863-921b-sdk-docs.github.io/cdn/metamask-sdk.js"></script>
+</head>
+
+<body>
+  <div>
+    {{safe}} wants to send you {{amountFormatted}} {{token}}
+  </div>
+  <div>
+    Sign message {{message}} with your wallet {{recipient}} to confirm the transfer
+  </div>
+  <br />
+  <div>
+    <button id="signButton" onclick="sign()">Sign</button>
+  </div>
+  <div id="statusMessage"></div>
+
+  <script>
+    const id = "{{id}}"
+    const message = "{{message}}"
+    const submitUrl = "{{submitUrl}}"
+  </script>
+  <script>
+    let provider;
+    const sdk = new MetaMaskSDK.MetaMaskSDK();
+
+    async function sign() {
+      try {
+        document.getElementById('signButton').style.display = 'none';
+        document.getElementById('statusMessage').innerText = 'Processing...';
+
+        const accounts = await sdk.connect()
+        provider = sdk.getProvider();
+
+        const signature = await provider.request({
+          method: "personal_sign",
+          params: [message, accounts[0]],
+        })
+
+        const response = await fetch(submitUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ signature })
+        })
+
+        if (!response.ok) {
+          throw new Error('Failed to process signature');
+        }
+
+        document.getElementById('statusMessage').innerText = 'Success! Signature processed.';
+      } catch (error) {
+        document.getElementById('statusMessage').innerText = `Error: ${error.message}`;
+        document.getElementById('signButton').style.display = 'block';
+      }
+    }
+  </script>
+
+</body>
+
+</html>

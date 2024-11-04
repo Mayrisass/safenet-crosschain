@@ -1,12 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { NoDelegateCallGuaranteeCheck } from './guarantee.check.nodelegatecall'
-import { ExecTransactionDTO } from '../dto/exectransaction.dto'
-import { GuaranteeCheckError } from '../safenet.error'
+import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
-import { SafeTransactionService } from '../../../libs/safe/safe.transaction.service'
-import { TEST_CONFIG } from '../../../libs/test/test.utils'
+import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
+import { TEST_CONFIG } from '../../../../libs/test/test.utils'
 import { ConfigModule } from '@nestjs/config'
+import { SimulationResultStatus } from '../../dto/simulation.dto'
 
 const request: ExecTransactionDTO = {
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
@@ -56,12 +56,14 @@ describe('NoDelegateCallGuaranteeCheck', () => {
       .get(`/api/v1/contracts/${request.to}/`)
       .reply(HttpStatus.OK, makeKnownContractResponse(false))
 
-    await expect(service.check({ ...request, operation: '1' })).rejects.toThrow(GuaranteeCheckError)
+    const result = await service.check({ ...request, operation: '1' })
+    expect(result.status).toBe(SimulationResultStatus.failure)
+    expect(result.message).toBe(`Contract 0x036CbD53842c5426634e7929541eC2318f3dCF7e not trusted for delegate call`)
   })
 
   it('should succeed if the operation is not a delegatecall', async () => {
     const result = await service.check({ ...request, operation: '0' })
-    expect(result).toBe(true)
+    expect(result.status).toBe(SimulationResultStatus.success)
   })
 
   it('should succeed if the operation is delegatecall and the contract is trusted for delegatecall', async () => {
@@ -70,6 +72,6 @@ describe('NoDelegateCallGuaranteeCheck', () => {
       .reply(HttpStatus.OK, makeKnownContractResponse(true))
 
     const result = await service.check({ ...request, operation: '1' })
-    expect(result).toBe(true)
+    expect(result.status).toBe(SimulationResultStatus.success)
   })
 })

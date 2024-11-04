@@ -19,11 +19,12 @@ import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
 import { ConsoleLogger } from '@nestjs/common'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
+import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -94,7 +95,7 @@ describe('SafenetService', () => {
       imports: [
         ConfigModule.forRoot(TEST_CONFIG),
         TypeOrmModule.forRoot(TEST_DB_CONFIG),
-        TypeOrmModule.forFeature([SafenetTransactionEntity]),
+        TypeOrmModule.forFeature([SafenetTransactionEntity, RecipientSignatureRequestEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
       controllers: [],

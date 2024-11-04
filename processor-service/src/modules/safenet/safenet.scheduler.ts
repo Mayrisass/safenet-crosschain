@@ -63,8 +63,12 @@ export class SafenetScheduler {
         })
         executedTransactionsCount++
         this.logger.debug('Safenet Transaction:', safenetTx)
-      } catch (error) {
-        this.logger.error({ message: 'Error executing Safenet Transaction:', tx, chainId, error })
+      } catch (error: unknown) {
+        if (error instanceof Error) {
+          this.logger.error({ message: 'Error executing Safenet Transaction:', tx, chainId, error: error.message })
+        } else {
+          this.logger.error({ message: 'Error executing Safenet Transaction:', tx, chainId, error })
+        }
       }
     }
 

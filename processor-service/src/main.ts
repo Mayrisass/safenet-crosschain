@@ -4,11 +4,14 @@ import { AppModule } from './app.module'
 import { Logger as PinoLogger } from 'nestjs-pino'
 import { ConfigService } from '@nestjs/config'
 import { Logger as NestLogger } from '@nestjs/common'
+import { join } from 'path'
+import { NestExpressApplication } from '@nestjs/platform-express'
+
 // Keep this import so the patch to BigInt is applied (JS "executes" the file when imported)
 import './libs/utils'
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true })
+  const app = await NestFactory.create<NestExpressApplication>(AppModule)
 
   const configService = app.get(ConfigService)
   const nodeEnv = configService.getOrThrow<string>('node_env')
@@ -30,6 +33,11 @@ async function bootstrap() {
     .build()
   const document = SwaggerModule.createDocument(app, config)
   SwaggerModule.setup('api', app, document)
+
+  // MVC
+  app.useStaticAssets(join(__dirname, '..', 'public/assets'))
+  app.setBaseViewsDir(join(__dirname, '..', 'public/views'))
+  app.setViewEngine('hbs')
 
   // Launch
   const port = configService.getOrThrow<number>('port')

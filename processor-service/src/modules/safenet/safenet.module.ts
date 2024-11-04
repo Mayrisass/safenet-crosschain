@@ -6,12 +6,14 @@ import { EthereumModule } from '../../libs/ethereum/ethereum.module'
 import { SafeModule } from '../../libs/safe/safe.module'
 import { SafenetScheduler } from './safenet.scheduler'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
+import { TypeOrmModule } from '@nestjs/typeorm'
+import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 
 @Module({
-  imports: [PersistenceModule, EthereumModule, SafeModule],
+  imports: [PersistenceModule, EthereumModule, SafeModule, TypeOrmModule.forFeature([RecipientSignatureRequestEntity])],
   providers: [
     SafenetService,
     SafenetScheduler,
@@ -20,7 +22,7 @@ import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.n
     NoDelegateCallGuaranteeCheck,
     RecipientSignatureGuaranteeCheck
   ],
-  controllers: [SafenetController],
+  controllers: [SafenetController, RecipientSignatureGuaranteeCheck],
   exports: [SafenetService]
 })
 export class SafenetModule {}

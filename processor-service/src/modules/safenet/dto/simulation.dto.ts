@@ -1,16 +1,25 @@
 import { z } from 'zod'
 
+export enum SimulationResultStatus {
+  success = 'success',
+  failure = 'failure',
+  skipped = 'skipped',
+  pending = 'pending'
+}
+
+export const simulationResultSchema = z.object({
+  guarantee: z.string(),
+  status: z.nativeEnum(SimulationResultStatus),
+  message: z.string().optional(),
+  metadata: z.any().optional()
+})
+export type SimulationResult = z.infer<typeof simulationResultSchema>
+
 export const simulationResultDTOSchema = z
   .object({
     hasError: z.boolean(),
-    results: z
-      .object({
-        guarantee: z.string(),
-        success: z.boolean(),
-        message: z.string().optional()
-      })
-      .required()
-      .array()
+    hasPending: z.boolean(),
+    results: simulationResultSchema.array()
   })
   .required()
 

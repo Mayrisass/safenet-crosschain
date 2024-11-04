@@ -1,0 +1,166 @@
+import { Body, Controller, Get, Inject, Injectable, Param, Post, Render } from '@nestjs/common'
+import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
+import { GuaranteeCheck } from '../guarantee.check'
+import { Address, formatUnits, Hex, recoverMessageAddress } from 'viem'
+import { SimulationResult } from '../../dto/simulation.dto'
+import { InjectRepository } from '@nestjs/typeorm'
+import { RecipientSignatureRequestEntity } from './recipientsignature.request.entity'
+import { Repository } from 'typeorm'
+import { Token } from 'src/libs/types'
+import { EthereumERC20Service } from '../../../../libs/ethereum/ethereum.erc20.service'
+import { ConfigService } from '@nestjs/config'
+import {
+  InvalidRecipientSignatureError,
+  RecipientSignatureAlreadyStoredError,
+  RecipientSignatureRequestAlreadyExistsError,
+  RecipientSignatureRequestNotFoundError
+} from './guarantee.check.recipientsignature.error'
+
+@Injectable()
+@Controller('/safenet/recipient_signature')
+export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
+  constructor(
+    @Inject(ConfigService)
+    private readonly configService: ConfigService,
+    @InjectRepository(RecipientSignatureRequestEntity)
+    private repository: Repository<RecipientSignatureRequestEntity>,
+    @Inject(EthereumERC20Service)
+    private readonly ethereumERC20Service: EthereumERC20Service
+  ) {
+    super('recipient_signature')
+  }
+
+  ////////////////////////////////////////////
+  // Internal methods
+
+  private async createRequest({
+    safe,
+    chainId,
+    message,
+    recipient,
+    token,
+    amount
+  }: {
+    safe: Address
+    chainId: number
+    message: Hex
+    recipient: Address
+    token: Token
+    amount: bigint
+  }): Promise<RecipientSignatureRequestEntity> {
+    const existingRequest = await this.getRequestByMessage(message)
+    if (existingRequest) {
+      throw new RecipientSignatureRequestAlreadyExistsError(existingRequest.id)
+    }
+    const entity = await this.repository.save({
+      safe,
+      chainId,
+      message,
+      recipient,
+      token,
+      amount
+    })
+    return entity
+  }
+
+  private async getRequestById(id: string): Promise<RecipientSignatureRequestEntity> {
+    const request = await this.repository.findOne({ where: { id } })
+    if (!request) {
+      throw new RecipientSignatureRequestNotFoundError(id)
+    }
+    return request
+  }
+
+  private async getRequestByMessage(message: Hex): Promise<RecipientSignatureRequestEntity | undefined> {
+    const request = await this.repository.findOne({ where: { message } })
+    if (request) {
+      return request
+    }
+  }
+
+  private async addSignature(id: string, signature: Hex): Promise<RecipientSignatureRequestEntity> {
+    await this.repository.update(id, { signature })
+    return this.getRequestById(id)
+  }
+
+  ////////////////////////////////////////////
+  // Controllers endpoints
+
+  @Get('/:id')
+  @Render('request_signature')
+  async getRequest(@Param('id') id: string): Promise<any> {
+    // Get the request
+    const request = await this.getRequestById(id)
+
+    // Get the token info
+    const tokenAddress = this.configService.getOrThrow(`tokens.${request.token}.${request.chainId}`)
+    const { decimals } = await this.ethereumERC20Service.getToken({ chainId: request.chainId, token: tokenAddress })
+
+    // Return info for the template
+    return {
+      ...request,
+      amountFormatted: formatUnits(request.amount, decimals),
+      submitUrl: `${this.configService.getOrThrow('url')}/safenet/recipient_signature/${request.id}`
+    }
+  }
+
+  @Post('/:id')
+  async storeSignature(@Param('id') id: string, @Body() body: { signature: Hex }): Promise<void> {
+    // Get the request
+    const request = await this.getRequestById(id)
+
+    if (request.signature) {
+      throw new RecipientSignatureAlreadyStoredError(id)
+    }
+
+    // Recover the signer
+    const recoveredAddress = await recoverMessageAddress({
+      message: { raw: request.message },
+      signature: body.signature
+    })
+
+    // Check the signer against the expected recipient
+    if (recoveredAddress !== request.recipient) {
+      throw new InvalidRecipientSignatureError(recoveredAddress, request.recipient)
+    }
+
+    // Store the signature
+    await this.addSignature(id, body.signature)
+  }
+
+  ////////////////////////////////////////////
+  // Check
+
+  async check(request: ExecTransactionDTO): Promise<SimulationResult> {
+    const { safeTxHash, dataDecoded } = request
+
+    if (dataDecoded.method !== 'transfer') {
+      return this.skipped()
+    }
+
+    // Extract token, recipient & amount
+    const { symbol } = await this.ethereumERC20Service.getToken({ chainId: request.destChainId, token: request.to })
+    const recipient = dataDecoded.parameters[0].value
+    const amount = dataDecoded.parameters[1].value
+
+    // Get or Create a signature request
+    let signatureRequest = await this.getRequestByMessage(safeTxHash)
+    if (!signatureRequest) {
+      signatureRequest = await this.createRequest({
+        safe: request.safe,
+        chainId: request.destChainId,
+        recipient,
+        message: request.safeTxHash,
+        token: symbol,
+        amount
+      })
+    }
+
+    if (!signatureRequest.signature) {
+      const link = `${this.configService.getOrThrow('url')}/safenet/recipient_signature/${signatureRequest.id}`
+      return this.pending({ link, id: signatureRequest.id })
+    }
+
+    return this.success()
+  }
+}

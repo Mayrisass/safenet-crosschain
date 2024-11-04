@@ -20,12 +20,13 @@ import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { Repository } from 'typeorm'
 import { Hex } from 'viem'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { ConsoleLogger } from '@nestjs/common'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
+import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -107,6 +108,7 @@ describe('SafenetScheduler', () => {
       imports: [
         ConfigModule.forRoot(TEST_CONFIG),
         TypeOrmModule.forRoot(TEST_DB_CONFIG),
+        TypeOrmModule.forFeature([RecipientSignatureRequestEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
       controllers: [],

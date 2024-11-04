@@ -21,13 +21,15 @@ import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { Hex } from 'viem'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { Address } from 'viem'
 import { signMessage } from 'viem/accounts'
+import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
+import { SimulationResultStatus } from './dto/simulation.dto'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -104,6 +106,7 @@ describe('SafenetController', () => {
       imports: [
         ConfigModule.forRoot(TEST_CONFIG),
         TypeOrmModule.forRoot(TEST_DB_CONFIG),
+        TypeOrmModule.forFeature([RecipientSignatureRequestEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
       controllers: [SafenetController],
@@ -311,6 +314,7 @@ describe('SafenetController', () => {
       )
       expect(result).toEqual({
         hasError: false,
+        hasPending: false,
         results: []
       })
     })
@@ -341,23 +345,25 @@ describe('SafenetController', () => {
           }
         ]
       })
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         hasError: false,
+        hasPending: true,
         results: [
           {
             guarantee: 'no_delegatecall',
-            message: '',
-            success: true
+            status: SimulationResultStatus.success
           },
           {
             guarantee: 'recipient_signature',
-            message: '',
-            success: true
+            status: SimulationResultStatus.pending,
+            metadata: {
+              id: expect.any(String),
+              link: expect.any(String)
+            }
           },
           {
             guarantee: 'no_contract_recipient',
-            message: '',
-            success: true
+            status: SimulationResultStatus.success
           }
         ]
       })

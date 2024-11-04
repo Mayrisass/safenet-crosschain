@@ -251,7 +251,7 @@ describe('SafenetController (e2e)', () => {
       .post(`/safenet/tx/simulate/${DEST_CHAIN_ID}`)
       .send(PENDING_MULTISIG_TX)
       .expect(HttpStatus.OK)
-      .expect({ hasError: false, results: [] })
+      .expect({ hasError: false, hasPending: false, results: [] })
   })
 
   it('Safenet lifecycle', async () => {

@@ -8,6 +8,7 @@ import {
   InvalidGuaranteeIdError,
   NoGuardError,
   ProcessorInsufficientBalanceError,
+  SkipExecutionError,
   UserInsufficientBalanceError
 } from './safenet.error'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -23,10 +24,10 @@ import { ConfigDTO } from './dto/config.dto'
 import * as ethers from 'ethers'
 import { SafenetSafeDTO } from './dto/safenet-safe.dto'
 import { GuaranteeCheck } from './guarantee/guarantee.check'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/guarantee.check.nodelegatecall'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/guarantee.check.nocontractrecipient'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/guarantee.check.recipientsignature'
-import { SimulationResultDTO } from './dto/simulation.dto'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
+import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
 
 @Injectable()
 export class SafenetService {
@@ -211,26 +212,26 @@ export class SafenetService {
   async runGuaranteeChecks(request: ExecTransactionDTO): Promise<SimulationResultDTO> {
     const response: SimulationResultDTO = {
       hasError: false,
+      hasPending: false,
       results: []
     }
 
     const safenetAccount = await this.getSafe(request.srcChainId, request.safe)
 
     for (const guarantee of safenetAccount.guarantees) {
-      let success = false
-      let message = ''
-      try {
-        const guaranteeCheckService = this.guaranteesCheckServices.get(guarantee)
-        if (!guaranteeCheckService) {
-          throw new InvalidGuaranteeIdError(guarantee)
-        }
-        success = await guaranteeCheckService.check(request)
-      } catch (error: any) {
-        success = false
-        message = error.message || String(error)
+      const guaranteeCheckService = this.guaranteesCheckServices.get(guarantee)
+      if (!guaranteeCheckService) {
+        throw new InvalidGuaranteeIdError(guarantee)
+      }
+      const result = await guaranteeCheckService.check(request)
+      response.results.push(result)
+
+      if (result.status === SimulationResultStatus.failure) {
         response.hasError = true
       }
-      response.results.push({ guarantee, success, message })
+      if (result.status === SimulationResultStatus.pending) {
+        response.hasPending = true
+      }
     }
     return response
   }
@@ -256,8 +257,8 @@ export class SafenetService {
 
     // Run guarantee checks
     const result = await this.runGuaranteeChecks(request)
-    if (result.hasError) {
-      throw new Error(result.results.map(({ guarantee, message }) => `${guarantee}: ${message}`).join(' - '))
+    if (result.hasError || result.hasPending) {
+      throw new SkipExecutionError(result)
     }
 
     // Load processor-safe (liquidity pool)

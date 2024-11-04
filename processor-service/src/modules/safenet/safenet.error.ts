@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
 import { Address } from 'viem'
+import { SimulationResultDTO } from './dto/simulation.dto'
 
 export class ProcessorInsufficientBalanceError extends HttpException {
   constructor(token: Address, chaindId: number) {
@@ -43,8 +44,11 @@ export class InvalidGuaranteeIdError extends HttpException {
   }
 }
 
-export class GuaranteeCheckError extends HttpException {
-  constructor(guaranteeId: string, message?: string) {
-    super(`Guarantee check failed: ${guaranteeId} ${message || ''}`, HttpStatus.PRECONDITION_FAILED)
+export class SkipExecutionError extends HttpException {
+  constructor(simulation: SimulationResultDTO) {
+    super(
+      `Skipping execution due to a pending or failed guarantee: ${JSON.stringify(simulation)}`,
+      HttpStatus.UNPROCESSABLE_ENTITY
+    )
   }
 }
