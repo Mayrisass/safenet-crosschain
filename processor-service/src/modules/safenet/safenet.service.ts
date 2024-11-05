@@ -19,7 +19,6 @@ import { SafePersistence } from '../persistence/safe.persistence'
 import { RegisterSafeDTO } from './dto/registersafe.dto'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'
-import { TOKENS } from '../../libs/config/config.static'
 import { ConfigDTO } from './dto/config.dto'
 import * as ethers from 'ethers'
 import { SafenetSafeDTO } from './dto/safenet-safe.dto'
@@ -148,7 +147,7 @@ export class SafenetService {
    */
   async getBalance(destChainId: number, safe: Address): Promise<BalanceDTO> {
     const response: BalanceDTO = {}
-    for (const token of Object.keys(TOKENS)) {
+    for (const token of Object.keys(this.tokens)) {
       const { availableBalance } = await this.getTokenBalanceBreakdown(destChainId, safe, token)
       response[token] = availableBalance
     }

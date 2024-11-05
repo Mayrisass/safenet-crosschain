@@ -17,7 +17,7 @@ import { JSONRPCResponse } from './dto/json-rpc.response.dto'
 import fetch from 'node-fetch'
 import { ConfigService } from '@nestjs/config'
 import { Token } from '../../libs/types'
-import { CHAINS, CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
+import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 
 @Injectable()
 export class JSONRPCService {
@@ -33,42 +33,26 @@ export class JSONRPCService {
     this.overrideBalanceOf = this.overrideBalanceOf.bind(this)
     this.overrideTryAggregate = this.overrideTryAggregate.bind(this)
 
+    const chains = configService.getOrThrow<Array<number>>('chains')
     const tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
 
     // List of Chains/Contracts/Function to override a JSON-RPC call by a `onCall` method
-    this.supportedEthCallOverrides = {
-      [CHAINS.SEPOLIA]: {
-        // USDC
-        [tokens.USDC[CHAINS.SEPOLIA]]: {
+    for (const chainId of chains) {
+      // Add ERC20.balanceOf overrides
+      this.supportedEthCallOverrides[chainId] = {}
+      for (const token of Object.keys(tokens)) {
+        this.supportedEthCallOverrides[chainId][tokens[token][chainId]] = {
           abi: erc20Abi,
           functions: ['balanceOf'],
-          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'USDC')
-        },
-        // DAI
-        [tokens.DAI[CHAINS.SEPOLIA]]: {
-          abi: erc20Abi,
-          functions: ['balanceOf'],
-          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'DAI')
-        },
-        //MultiCall3
-        [CONTRACT_ADDRESS_BOOK[CHAINS.SEPOLIA]['MultisCall3']]: {
+          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, token)
+        }
+      }
+      // Add MultiCall3.tryAggregate overrides
+      if (CONTRACT_ADDRESS_BOOK[chainId]?.['MultisCall3']) {
+        this.supportedEthCallOverrides[chainId][CONTRACT_ADDRESS_BOOK[chainId]['MultisCall3']] = {
           abi: MultiCallAbi,
           functions: ['tryAggregate'],
           override: this.overrideTryAggregate
-        }
-      },
-      [CHAINS.BASE_SEPOLIA]: {
-        // USDC
-        [tokens.USDC[CHAINS.BASE_SEPOLIA]]: {
-          abi: erc20Abi,
-          functions: ['balanceOf'],
-          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'USDC')
-        },
-        // DAI
-        [tokens.DAI[CHAINS.BASE_SEPOLIA]]: {
-          abi: erc20Abi,
-          functions: ['balanceOf'],
-          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, 'DAI')
         }
       }
     }

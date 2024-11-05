@@ -11,7 +11,8 @@ export const CHAINS = {
 }
 export const TOKENS = {
   USDC: 'USDC',
-  DAI: 'DAI'
+  DAI: 'DAI',
+  USDT: 'USDT'
 }
 // *************************************
 // TODO Add contract addresses here
