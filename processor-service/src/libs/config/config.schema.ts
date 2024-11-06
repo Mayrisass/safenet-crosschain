@@ -27,8 +27,9 @@ export const ConfigSchema = z.object({
   }),
   url: z.string().url(),
   chains: zc.chain().array(),
+  short_names: z.record(zc.chain(), z.string()),
   processors: z.object({
-    safes: z.record(z.coerce.number(), zc.address()),
+    safes: z.record(zc.chain(), zc.address()),
     signing_key: zc.hex()
   }),
   relayer: z.object({

@@ -92,13 +92,16 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
     // Get the request
     const request = await this.getRequestById(id)
 
-    // Get the token info
+    // Get additional info
+    const chainShortName = this.configService.getOrThrow(`short_names.${request.chainId}`)
     const tokenAddress = this.configService.getOrThrow(`tokens.${request.token}.${request.chainId}`)
     const { decimals } = await this.ethereumERC20Service.getToken({ chainId: request.chainId, token: tokenAddress })
 
     // Return info for the template
     return {
       ...request,
+      chainShortName,
+      tokenAddress,
       amountFormatted: formatUnits(request.amount, decimals),
       submitUrl: `${this.configService.getOrThrow('url')}/safenet/recipient_signature/${request.id}`
     }
