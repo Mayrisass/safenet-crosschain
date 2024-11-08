@@ -22,7 +22,8 @@ jobs:
         with:
           version: nightly
 
-      - run: |
+      - working-directory: contracts
+        run: |
           forge build --sizes
           forge test -vvv
           forge fmt --check
