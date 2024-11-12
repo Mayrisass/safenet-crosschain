@@ -177,9 +177,15 @@ describe('SafenetScheduler', () => {
         .spyOn(safeTransactionService, 'getPendingMultisigTransactions')
         .mockImplementation(async (params) => {
           if (params.chainId === DEST_CHAIN_ID) {
-            return [PENDING_MULTISIG_TX]
+            return {
+              count: 1,
+              results: [PENDING_MULTISIG_TX]
+            }
           }
-          return []
+          return {
+            count: 0,
+            results: []
+          }
         })
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
@@ -232,20 +238,29 @@ describe('SafenetScheduler', () => {
         .spyOn(safeTransactionService, 'getPendingMultisigTransactions')
         .mockImplementation(async (params) => {
           if (params.chainId !== DEST_CHAIN_ID) {
-            return []
+            return {
+              count: 0,
+              results: []
+            }
           }
           if (params.safeAddress === secondSafe) {
-            return [
-              {
-                ...PENDING_MULTISIG_TX,
-                safe: secondSafe,
-                safeTxHash: '0x' + crypto.randomBytes(32).toString('hex'),
-                nonce: 0
-              }
-            ]
+            return {
+              count: 1,
+              results: [
+                {
+                  ...PENDING_MULTISIG_TX,
+                  safe: secondSafe,
+                  safeTxHash: '0x' + crypto.randomBytes(32).toString('hex'),
+                  nonce: 0
+                }
+              ]
+            }
           }
 
-          return [PENDING_MULTISIG_TX]
+          return {
+            count: 1,
+            results: [PENDING_MULTISIG_TX]
+          }
         })
       const ogExec = safenetService.execSafenetTransaction.bind(safenetService)
       const execSafeTransactionMock = jest
@@ -281,10 +296,16 @@ describe('SafenetScheduler', () => {
         .spyOn(safeTransactionService, 'getPendingMultisigTransactions')
         .mockImplementation(async (params) => {
           if (params.chainId !== DEST_CHAIN_ID) {
-            return []
+            return {
+              count: 0,
+              results: []
+            }
           }
 
-          return [PENDING_MULTISIG_TX]
+          return {
+            count: 1,
+            results: [PENDING_MULTISIG_TX]
+          }
         })
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({

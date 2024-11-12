@@ -1,8 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Address } from 'viem'
-import SafeApiKit from '@safe-global/api-kit'
+import SafeApiKit, { SafeMultisigTransactionListResponse } from '@safe-global/api-kit'
 import { Safe } from './safe.type'
-import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { ConfigService } from '@nestjs/config'
 import { SafeNotDeployedError } from './safe.error'
 import { z } from 'zod'
@@ -63,29 +62,23 @@ export class SafeTransactionService {
 
   /**
    * Find the pending (non-executed) and confirmed (enough signatures) transactions
-   * from the transactions-service
+   * from the transactions-service. Ordered by nonce.
    * @param chainId Chain ID
    * @param safeAddress Address of the Safe
-   * @returns List of SafeMultisigTransactionResponse
+   * @returns {SafeMultisigTransactionListResponse} List of SafeMultisigTransactionResponse
    */
   async getPendingMultisigTransactions({
     chainId,
-    safeAddress
+    safeAddress,
+    limit
   }: {
     chainId: number
     safeAddress: Address
-  }): Promise<SafeMultisigTransactionResponse[]> {
+    limit?: number
+  }): Promise<SafeMultisigTransactionListResponse> {
     const apiKit = this.init(chainId)
-    try {
-      const safe = await this.loadSafe({ chainId, safeAddress })
-      const txs = await apiKit.getPendingTransactions(safe.address)
-      return txs.results.filter((tx) => tx.confirmations && tx.confirmations?.length >= tx.confirmationsRequired)
-    } catch (error) {
-      if (error instanceof SafeNotDeployedError) {
-        return []
-      }
-      throw error
-    }
+    const txs = await apiKit.getPendingTransactions(safeAddress, { hasConfirmations: true, ordering: 'nonce', limit })
+    return txs
   }
 
   async getKnownContracts(chainId: number, contractAddress: Address): Promise<KnownContractResponse | undefined> {

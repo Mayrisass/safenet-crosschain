@@ -42,9 +42,12 @@ export class SafenetScheduler {
     for (const { safe, chainId } of safes) {
       const multisigTxs = await this.safeTransactionService.getPendingMultisigTransactions({
         chainId,
-        safeAddress: safe
+        safeAddress: safe,
+        // We process only one transaction in a batch to avoid race conditions with the txs-service or
+        // the sources we use for checks / guarantees
+        limit: 1
       })
-      txs.push(...multisigTxs.sort((tx1, tx2) => (tx1.nonce < tx2.nonce ? -1 : 1)).map((tx) => ({ tx, chainId })))
+      txs.push({ chainId, tx: multisigTxs.results[0] })
     }
     this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
 

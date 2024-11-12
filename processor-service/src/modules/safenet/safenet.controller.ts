@@ -82,6 +82,7 @@ export class SafenetController {
     const count = await this.safenetScheduler.findAndExecutePendingMultisigTransactions()
     return { count }
   }
+
   @Post('/settleProcessingSafenetTransactions')
   @HttpCode(HttpStatus.OK)
   async settleProcessingSafenetTransactions(): Promise<{ count: number }> {

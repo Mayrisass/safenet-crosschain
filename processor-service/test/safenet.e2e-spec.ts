@@ -138,9 +138,15 @@ describe('SafenetController (e2e)', () => {
         }),
         getPendingMultisigTransactions: ({ chainId }) => {
           if (chainId === CHAINS.BASE_SEPOLIA) {
-            return [PENDING_MULTISIG_TX]
+            return {
+              count: 1,
+              results: [PENDING_MULTISIG_TX]
+            }
           }
-          return []
+          return {
+            count: 0,
+            results: []
+          }
         }
       })
       .compile()

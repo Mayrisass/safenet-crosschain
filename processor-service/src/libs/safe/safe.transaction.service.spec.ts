@@ -140,6 +140,8 @@ describe('SafeTransactionService', () => {
       nock('https://safe-transaction-base-sepolia.safe.global/')
         .get(`/api/v1/safes/${SAFE_ADDR}/multisig-transactions/`)
         .query({
+          has_confirmations: true,
+          ordering: 'nonce',
           executed: false,
           nonce__gte: SAFE_INFO_RESPONSE.nonce
         })
@@ -151,8 +153,9 @@ describe('SafeTransactionService', () => {
         chainId: CHAIN_ID,
         safeAddress: SAFE_ADDR
       })
-      expect(txs.length).toEqual(1)
-      expect(txs).toEqual(
+      expect(txs.count).toEqual(1)
+      expect(txs.results.length).toEqual(1)
+      expect(txs.results).toEqual(
         expect.arrayContaining([
           {
             safe: SAFE_ADDR,
