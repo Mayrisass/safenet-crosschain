@@ -18,7 +18,7 @@ export class NoDelegateCallGuaranteeCheck extends GuaranteeCheck {
       return this.success()
     }
 
-    const knownContract = await this.safeTransactionService.getKnownContracts(request.destChainId, request.to)
+    const knownContract = await this.safeTransactionService.getKnownContracts(request.chainId, request.to)
     if (!knownContract || (knownContract && !knownContract.trustedForDelegateCall)) {
       return this.failure(`Contract ${request.to} not trusted for delegate call`)
     }

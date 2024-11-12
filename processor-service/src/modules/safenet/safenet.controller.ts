@@ -48,14 +48,12 @@ export class SafenetController {
     return safe
   }
 
-  @Get('/balances/:chainId/:safe')
+  @Get('/balances/:safe')
   async balances(
-    @Param('chainId', new ZodValidationPipe(zc.chain()))
-    chainId: number,
     @Param('safe', new ZodValidationPipe(zc.address()))
     safeAddress: Address
   ): Promise<BalanceDTO> {
-    const balance = await this.safenetService.getBalance(chainId, safeAddress)
+    const balance = await this.safenetService.getBalance(safeAddress)
     return balance
   }
 
@@ -68,7 +66,7 @@ export class SafenetController {
     @Body()
     body: any /* change me */
   ): Promise<SimulationResultDTO> {
-    const data = await this.safenetMultisigTxParser.parse({ safe: body.safe, destChainId: chainId, tx: body })
+    const data = await this.safenetMultisigTxParser.parse({ safe: body.safe, chainId, tx: body })
     return this.safenetService.runGuaranteeChecks(data)
   }
 
@@ -83,10 +81,10 @@ export class SafenetController {
     return { count }
   }
 
-  @Post('/settleProcessingSafenetTransactions')
+  @Post('/settleProcessingSafenetSettlements')
   @HttpCode(HttpStatus.OK)
-  async settleProcessingSafenetTransactions(): Promise<{ count: number }> {
-    const count = await this.safenetScheduler.settleProcessingSafenetTransactions()
+  async settleProcessingSafenetSettlements(): Promise<{ count: number }> {
+    const count = await this.safenetScheduler.settleProcessingSafenetSettlements()
     return { count }
   }
 }

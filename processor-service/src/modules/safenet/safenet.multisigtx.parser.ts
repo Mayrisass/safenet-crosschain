@@ -1,11 +1,11 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Address, Hash, Hex } from 'viem'
-import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested } from './dto/exectransaction.dto'
+import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested, FundsSource } from './dto/exectransaction.dto'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { CHAINS, CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 import { SafenetService } from './safenet.service'
-import { NoFundsAvailableOnSourceChainsError } from './safenet.error'
+import { FundsSourceNotFoundError } from './safenet.error'
 import { SafeService } from '../../libs/safe/safe.service'
 
 @Injectable()
@@ -90,81 +90,79 @@ export class SafenetMultisigTxParser {
    * Find the source chain for a given funds requested
    * and adjust the funds requested if necessary
    * @param safe Safe address
-   * @param destChainId Destination chain ID
+   * @param chainId Destination chain ID
    * @param fundsRequested Funds requested
    * @returns Source chain ID and funds requested
    * @throws NoFundsAvailableOnSourceChainsError
    */
-  async findSourceForFundRequested(
-    safe: Address,
-    destChainId: number,
-    fundsRequested: FundsRequested | undefined
-  ): Promise<{ sourceChainId: number; fundsRequested?: FundsRequested }> {
-    if (!fundsRequested) {
-      return {
-        sourceChainId: destChainId,
-        fundsRequested: undefined
-      }
+  async findSourcesForFundsRequested(safe: Address, fundsRequested: FundsRequested): Promise<FundsSource[]> {
+    if (fundsRequested.amount === 0n) {
+      return []
     }
 
     // Grab the token balance on all chains
-    const balances = await this.safenetService.getTokenBalanceBreakdown(destChainId, safe, fundsRequested.token)
+    const balances = await this.safenetService.getTokenBalanceBreakdown(safe, fundsRequested.token)
 
-    // Determine if the destination has already enough funds to cover the request
-    if (balances.breakdown[destChainId] >= fundsRequested.amount) {
-      // No need to source funds from another chain
-      return {
-        sourceChainId: destChainId,
-        fundsRequested: undefined
-      }
-    } else {
-      // Adjust the funds requested to account for the funds already available on the destination chain
-      fundsRequested.amount -= balances.breakdown[destChainId]
+    // Find the source chains with enough funds
+    const fundsSource: FundsSource[] = []
+    let outstandingFunds = fundsRequested.amount
+    if (balances.availableBalance < outstandingFunds) {
+      throw new FundsSourceNotFoundError(safe)
     }
 
-    // Find the source chain with enough funds
-    for (const [chainId, balance] of Object.entries(balances.breakdown)) {
-      if (balance >= fundsRequested.amount) {
-        return {
-          sourceChainId: Number(chainId),
-          fundsRequested
-        }
+    // Sort balances breakdown by balance (desc)
+    const sortedBalances = Object.entries(balances.breakdown).sort(([, balanceA], [, balanceB]) =>
+      balanceB > balanceA ? 1 : -1
+    )
+
+    for (const [chainId, balance] of sortedBalances) {
+      if (balance >= outstandingFunds) {
+        fundsSource.push({
+          chainId: Number(chainId),
+          amount: outstandingFunds
+        })
+        outstandingFunds = 0n
+        break
+      } else {
+        fundsSource.push({
+          chainId: Number(chainId),
+          amount: balance
+        })
+        outstandingFunds -= balance
       }
     }
 
-    // If no source chain is found, throw an error
-    throw new NoFundsAvailableOnSourceChainsError(safe)
+    if (outstandingFunds > 0n) {
+      throw new FundsSourceNotFoundError(safe)
+    }
+
+    return fundsSource
   }
 
   /**
    * Parse a Transaction-Service `tx` and convert it into ExecTransactionDTO
-   * @param {srcChainId, destChainId, tx}
+   * @param {srcChainId, chainId, tx}
    * @returns ExecTransactionDTO
    */
   async parse({
     safe,
-    destChainId,
+    chainId,
     tx
   }: {
     safe: Address
-    destChainId: number
+    chainId: number
     tx: any //TODO: Type SafeMultisigTransactionResponse isn't compatible with all TransactionService responses unfortunately (especially pending ones)
   }): Promise<ExecTransactionDTO> {
     // Extract the funds requested from the transaction
-    const fundsRequested = await this.extractFundsRequestedFromTx(destChainId, tx.to, tx.dataDecoded)
+    const fundsRequested = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
 
-    // Find the source chain with enough funds
-    const { sourceChainId, fundsRequested: fundsRequestedAdjusted } = await this.findSourceForFundRequested(
-      safe,
-      destChainId,
-      fundsRequested
-    )
+    // If there are funds requested, find the source for them
+    const fundsSources = fundsRequested ? await this.findSourcesForFundsRequested(safe, fundsRequested) : []
 
     // Build the ExecTransactionDTO
     const execTransactionData: ExecTransactionDTO = {
       safe,
-      srcChainId: sourceChainId,
-      destChainId,
+      chainId,
       safeTxHash: tx.safeTxHash as Hash,
       to: tx.to as Address,
       value: BigInt(tx.value),
@@ -175,8 +173,9 @@ export class SafenetMultisigTxParser {
       gasPrice: BigInt(tx.gasPrice),
       gasToken: tx.gasToken as Address,
       refundReceiver: tx.refundReceiver as Address,
+      fundsSources,
+      fundsRequested,
       signatures: SafeService.encodeSafeSignatureBytesFromConfirmations(tx.confirmations || []),
-      fundsRequested: fundsRequestedAdjusted,
       dataDecoded: tx.dataDecoded
     }
 

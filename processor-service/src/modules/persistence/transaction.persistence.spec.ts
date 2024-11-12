@@ -1,23 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
 import { ConfigModule } from '@nestjs/config'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { TransactionPersistence } from './transaction.persistence'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
 import { Address, Hash } from 'viem'
 import { TransactionNotFoundException } from './persistence.error'
-import { Repository } from 'typeorm'
 import { CHAINS } from '../../libs/config/config.static'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
-const SRC_CHAIN_ID = CHAINS.OP_SEPOLIA
-const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
 
 const DTO: ExecTransactionDTO = {
   safe: SAFE_ADDR,
-  srcChainId: SRC_CHAIN_ID,
-  destChainId: DEST_CHAIN_ID,
+  chainId: CHAINS.BASE_SEPOLIA,
   safeTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
   to: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
   value: 0n,
@@ -33,15 +29,23 @@ const DTO: ExecTransactionDTO = {
   fundsRequested: {
     token: 'USDC',
     amount: 10000n
-  }
+  },
+  fundsSources: [
+    {
+      chainId: CHAINS.CHIADO,
+      amount: 4950n
+    },
+    {
+      chainId: CHAINS.OP_SEPOLIA,
+      amount: 5050n
+    }
+  ]
 }
 const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 const EXECUTION_HASH: Hash = '0x04bbe8b588257a39966b17440bcf000ac3fc756435217f7764afcb148e736d59'
-const SETTLEMENT_HASH: Hash = '0x65863d1a34979746457bb6616de111723c23d8dcdcdc8e68f5aefe85c237c61a'
 
 describe('TransactionPersistence', () => {
   let transactionPersistence: TransactionPersistence
-  let repository: Repository<SafenetTransactionEntity>
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
@@ -55,7 +59,6 @@ describe('TransactionPersistence', () => {
     }).compile()
 
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
-    repository = app.get<Repository<SafenetTransactionEntity>>(getRepositoryToken(SafenetTransactionEntity))
   })
 
   describe('getById', () => {
@@ -69,10 +72,9 @@ describe('TransactionPersistence', () => {
       const tx = await transactionPersistence.store(DTO, PROCESSOR_ADDR, EXECUTION_HASH)
       expect(tx.id).toEqual(expect.any(String))
 
-      const entityToMatch = {
+      const entityToMatch: SafenetTransactionEntity = {
         safe: DTO.safe,
-        srcChainId: DTO.srcChainId,
-        destChainId: DTO.destChainId,
+        chainId: DTO.chainId,
         safeTxHash: DTO.safeTxHash,
         to: DTO.to,
         value: DTO.value,
@@ -88,218 +90,35 @@ describe('TransactionPersistence', () => {
         fundsReqToken: DTO.fundsRequested?.token || '',
         processor: PROCESSOR_ADDR,
         executionHash: EXECUTION_HASH,
-        settlementHash: null,
-        status: 'PROCESSING',
         id: expect.any(String),
         createdAt: expect.any(Date),
-        updatedAt: expect.any(Date)
+        updatedAt: expect.any(Date),
+        fundsSettlements: expect.arrayContaining([
+          {
+            chainId: DTO.fundsSources[0].chainId,
+            amount: DTO.fundsSources[0].amount,
+            token: DTO.fundsRequested?.token || '',
+            status: 'PROCESSING',
+            settlementHash: null,
+            id: expect.any(String),
+            createdAt: expect.any(Date),
+            updatedAt: expect.any(Date)
+          },
+          {
+            chainId: DTO.fundsSources[1].chainId,
+            amount: DTO.fundsSources[1].amount,
+            token: DTO.fundsRequested?.token || '',
+            status: 'PROCESSING',
+            settlementHash: null,
+            id: expect.any(String),
+            createdAt: expect.any(Date),
+            updatedAt: expect.any(Date)
+          }
+        ])
       }
+
       expect(await transactionPersistence.getById(tx.id)).toMatchObject(entityToMatch)
-      expect(await transactionPersistence.getBySafeTxHash(DTO.destChainId, DTO.safeTxHash)).toMatchObject(entityToMatch)
-    })
-  })
-
-  describe('getProcessingBySafeAndToken', () => {
-    it('should find 2/3 processing txs by Safe and Token', async () => {
-      await repository.save([
-        {
-          safe: DTO.safe,
-          srcChainId: DTO.srcChainId,
-          destChainId: DTO.destChainId,
-          safeTxHash: DTO.safeTxHash,
-          to: DTO.to,
-          value: DTO.value,
-          data: DTO.data,
-          operation: DTO.operation,
-          safeTxGas: DTO.safeTxGas,
-          baseGas: DTO.baseGas,
-          gasPrice: DTO.gasPrice,
-          gasToken: DTO.gasToken,
-          refundReceiver: DTO.refundReceiver,
-          signatures: DTO.signatures,
-          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
-          fundsReqToken: DTO.fundsRequested?.token || '',
-          processor: PROCESSOR_ADDR,
-          executionHash: EXECUTION_HASH,
-          status: 'PROCESSING',
-          id: '64191ab7-ec81-43af-a514-000000000000',
-          createdAt: new Date(),
-          updatedAt: new Date()
-        },
-        {
-          safe: DTO.safe,
-          srcChainId: DTO.srcChainId,
-          destChainId: DTO.destChainId,
-          safeTxHash: DTO.safeTxHash,
-          to: DTO.to,
-          value: DTO.value,
-          data: DTO.data,
-          operation: DTO.operation,
-          safeTxGas: DTO.safeTxGas,
-          baseGas: DTO.baseGas,
-          gasPrice: DTO.gasPrice,
-          gasToken: DTO.gasToken,
-          refundReceiver: DTO.refundReceiver,
-          signatures: DTO.signatures,
-          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
-          fundsReqToken: DTO.fundsRequested?.token || '',
-          processor: PROCESSOR_ADDR,
-          executionHash: EXECUTION_HASH,
-          status: 'PROCESSING',
-          id: '64191ab7-ec81-43af-a514-000000000001',
-          createdAt: new Date(),
-          updatedAt: new Date()
-        },
-        {
-          safe: DTO.safe,
-          srcChainId: DTO.srcChainId,
-          destChainId: DTO.destChainId,
-          safeTxHash: DTO.safeTxHash,
-          to: DTO.to,
-          value: DTO.value,
-          data: DTO.data,
-          operation: DTO.operation,
-          safeTxGas: DTO.safeTxGas,
-          baseGas: DTO.baseGas,
-          gasPrice: DTO.gasPrice,
-          gasToken: DTO.gasToken,
-          refundReceiver: DTO.refundReceiver,
-          signatures: DTO.signatures,
-          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
-          fundsReqToken: DTO.fundsRequested?.token || '',
-          processor: PROCESSOR_ADDR,
-          executionHash: EXECUTION_HASH,
-          status: 'SETTLED',
-          id: '64191ab7-ec81-43af-a514-000000000002',
-          createdAt: new Date(),
-          updatedAt: new Date()
-        }
-      ])
-
-      const txs = await transactionPersistence.getProcessingBySafeAndToken(SAFE_ADDR, 'USDC')
-      expect(txs.length).toBe(2)
-    })
-  })
-
-  describe('getAllProcessing', () => {
-    it('should find all processing txs (2/3)', async () => {
-      await repository.save([
-        {
-          safe: DTO.safe,
-          srcChainId: DTO.srcChainId,
-          destChainId: DTO.destChainId,
-          safeTxHash: DTO.safeTxHash,
-          to: DTO.to,
-          value: DTO.value,
-          data: DTO.data,
-          operation: DTO.operation,
-          safeTxGas: DTO.safeTxGas,
-          baseGas: DTO.baseGas,
-          gasPrice: DTO.gasPrice,
-          gasToken: DTO.gasToken,
-          refundReceiver: DTO.refundReceiver,
-          signatures: DTO.signatures,
-          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
-          fundsReqToken: DTO.fundsRequested?.token || '',
-          processor: PROCESSOR_ADDR,
-          executionHash: EXECUTION_HASH,
-          status: 'PROCESSING',
-          id: '64191ab7-ec81-43af-a514-000000000000',
-          createdAt: new Date(),
-          updatedAt: new Date()
-        },
-        {
-          safe: DTO.safe,
-          srcChainId: DTO.srcChainId,
-          destChainId: DTO.destChainId,
-          safeTxHash: DTO.safeTxHash,
-          to: DTO.to,
-          value: DTO.value,
-          data: DTO.data,
-          operation: DTO.operation,
-          safeTxGas: DTO.safeTxGas,
-          baseGas: DTO.baseGas,
-          gasPrice: DTO.gasPrice,
-          gasToken: DTO.gasToken,
-          refundReceiver: DTO.refundReceiver,
-          signatures: DTO.signatures,
-          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
-          fundsReqToken: DTO.fundsRequested?.token || '',
-          processor: PROCESSOR_ADDR,
-          executionHash: EXECUTION_HASH,
-          status: 'PROCESSING',
-          id: '64191ab7-ec81-43af-a514-000000000001',
-          createdAt: new Date(),
-          updatedAt: new Date()
-        },
-        {
-          safe: DTO.safe,
-          srcChainId: DTO.srcChainId,
-          destChainId: DTO.destChainId,
-          safeTxHash: DTO.safeTxHash,
-          to: DTO.to,
-          value: DTO.value,
-          data: DTO.data,
-          operation: DTO.operation,
-          safeTxGas: DTO.safeTxGas,
-          baseGas: DTO.baseGas,
-          gasPrice: DTO.gasPrice,
-          gasToken: DTO.gasToken,
-          refundReceiver: DTO.refundReceiver,
-          signatures: DTO.signatures,
-          fundsReqAmount: DTO.fundsRequested?.amount || 0n,
-          fundsReqToken: DTO.fundsRequested?.token || '',
-          processor: PROCESSOR_ADDR,
-          executionHash: EXECUTION_HASH,
-          status: 'SETTLED',
-          id: '64191ab7-ec81-43af-a514-000000000002',
-          createdAt: new Date(),
-          updatedAt: new Date()
-        }
-      ])
-
-      const txs = await transactionPersistence.getAllProcessingBySrcChainId(SRC_CHAIN_ID)
-      expect(txs.length).toBe(2)
-    })
-  })
-
-  describe('markAsSettled', () => {
-    it('should throw TransactionNotFoundException ', async () => {
-      await expect(
-        transactionPersistence.markAsSettled('64191ab7-ec81-43af-a514-000000000000', SETTLEMENT_HASH)
-      ).rejects.toThrow(TransactionNotFoundException)
-    })
-
-    it('should mark a transaction as SETTLED', async () => {
-      const id = '64191ab7-ec81-43af-a514-000000000000'
-      await repository.save({
-        safe: DTO.safe,
-        srcChainId: DTO.srcChainId,
-        destChainId: DTO.destChainId,
-        safeTxHash: DTO.safeTxHash,
-        to: DTO.to,
-        value: DTO.value,
-        data: DTO.data,
-        operation: DTO.operation,
-        safeTxGas: DTO.safeTxGas,
-        baseGas: DTO.baseGas,
-        gasPrice: DTO.gasPrice,
-        gasToken: DTO.gasToken,
-        refundReceiver: DTO.refundReceiver,
-        signatures: DTO.signatures,
-        fundsReqAmount: DTO.fundsRequested?.amount || 0n,
-        fundsReqToken: DTO.fundsRequested?.token || '',
-        processor: PROCESSOR_ADDR,
-        executionHash: EXECUTION_HASH,
-        status: 'PROCESSING',
-        id,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      })
-
-      const tx = await transactionPersistence.markAsSettled(id, SETTLEMENT_HASH)
-      expect(tx.status).toBe('SETTLED')
-      expect(tx.settlementHash).toBe(SETTLEMENT_HASH)
+      expect(await transactionPersistence.getBySafeTxHash(DTO.chainId, DTO.safeTxHash)).toMatchObject(entityToMatch)
     })
   })
 })

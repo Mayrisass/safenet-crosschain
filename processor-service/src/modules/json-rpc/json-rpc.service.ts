@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import {
+  Abi,
   Address,
   DecodeFunctionDataReturnType,
   encodeAbiParameters,
@@ -19,10 +20,19 @@ import { ConfigService } from '@nestjs/config'
 import { Token } from '../../libs/types'
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 
+type OverrideFunction = (chainId: number, decoded: any) => Promise<Hex | undefined>
+type EthCallOverride = {
+  abi: Abi
+  functions: string[]
+  override: OverrideFunction
+}
+
+type EthCallOverrides = Record<number, Record<Address, EthCallOverride>>
+
 @Injectable()
 export class JSONRPCService {
   private logger: Logger = new Logger(JSONRPCService.name)
-  private readonly supportedEthCallOverrides = {}
+  private readonly supportedEthCallOverrides: EthCallOverrides = {}
 
   constructor(
     @Inject(ConfigService)
@@ -44,7 +54,7 @@ export class JSONRPCService {
         this.supportedEthCallOverrides[chainId][tokens[token][chainId]] = {
           abi: erc20Abi,
           functions: ['balanceOf'],
-          override: (chainId, decoded) => this.overrideBalanceOf(chainId, decoded, token)
+          override: (_, decoded) => this.overrideBalanceOf(decoded, token)
         }
       }
       // Add MultiCall3.tryAggregate overrides
@@ -103,13 +113,12 @@ export class JSONRPCService {
    * @returns result in hex
    */
   private async overrideBalanceOf(
-    chainId: number,
     decoded: DecodeFunctionDataReturnType<typeof erc20Abi>,
     token: Token
   ): Promise<Hex | undefined> {
     try {
       const account = getAddress(decoded.args[0]!) // TODO: might want to check if the address is a safenet-enabled safe
-      const balance = await this.safenetService.getBalance(chainId, account)
+      const balance = await this.safenetService.getBalance(account)
       return numberToHex(balance[token]!, { size: 32 })
     } catch (e) {
       this.logger.error(`Error in overrideBalanceOf`, e)

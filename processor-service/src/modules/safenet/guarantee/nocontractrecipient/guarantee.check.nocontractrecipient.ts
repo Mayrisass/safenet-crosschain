@@ -18,7 +18,7 @@ export class NoContractRecipientGuaranteeCheck extends GuaranteeCheck {
   }
 
   async check(request: ExecTransactionDTO): Promise<SimulationResult> {
-    const { dataDecoded, destChainId: chainId } = request
+    const { dataDecoded, chainId } = request
 
     if (dataDecoded.method !== 'transfer') {
       return this.skipped()

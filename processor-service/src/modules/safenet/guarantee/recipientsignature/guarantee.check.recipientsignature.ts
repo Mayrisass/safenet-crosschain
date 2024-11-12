@@ -142,7 +142,7 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
     }
 
     // Extract token, recipient & amount
-    const { symbol } = await this.ethereumERC20Service.getToken({ chainId: request.destChainId, token: request.to })
+    const { symbol } = await this.ethereumERC20Service.getToken({ chainId: request.chainId, token: request.to })
     const recipient = dataDecoded.parameters[0].value
     const amount = dataDecoded.parameters[1].value
 
@@ -151,7 +151,7 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
     if (!signatureRequest) {
       signatureRequest = await this.createRequest({
         safe: request.safe,
-        chainId: request.destChainId,
+        chainId: request.chainId,
         recipient,
         message: request.safeTxHash,
         token: symbol,

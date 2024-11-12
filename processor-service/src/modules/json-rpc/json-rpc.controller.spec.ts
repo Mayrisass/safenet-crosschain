@@ -160,7 +160,7 @@ describe('JSONRPCController', () => {
     })
 
     describe('override balanceOf', () => {
-      it('should override a USDC.balanceOf eth_call by the safenet balance', async () => {
+      it('should override a USDC.balanceOf eth_call with the safenet balance', async () => {
         const spy = jest.spyOn(service, 'forward')
 
         const known_contract = USDC_ADDRESS

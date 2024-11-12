@@ -13,8 +13,7 @@ import { SimulationResultStatus } from '../../dto/simulation.dto'
 
 const makeRequest = (address: Address): ExecTransactionDTO => ({
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
-  srcChainId: 11155111,
-  destChainId: 84532,
+  chainId: 84532,
   safeTxHash: '0x8039657f8fb0de3352e2dfa0073f942a9baa61ef61e90e2b1bfc0f87c8ed0d65',
   to: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
   value: 0n,
@@ -45,7 +44,8 @@ const makeRequest = (address: Address): ExecTransactionDTO => ({
         value: '100000000'
       }
     ]
-  }
+  },
+  fundsSources: []
 })
 
 describe('RecipientSignatureGuaranteeCheck', () => {
@@ -103,7 +103,7 @@ describe('RecipientSignatureGuaranteeCheck', () => {
       createdAt: expect.any(Date),
       updatedAt: expect.any(Date),
       safe: request.safe,
-      chainId: request.destChainId,
+      chainId: request.chainId,
       message: request.safeTxHash,
       signature: null,
       recipient: address,

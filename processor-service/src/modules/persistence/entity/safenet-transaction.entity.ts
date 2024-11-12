@@ -1,6 +1,17 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm'
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn
+} from 'typeorm'
 import { Address, Hash, Hex } from 'viem'
 import { bigintTransformer } from '../../../libs/db/db.utils'
+import { Token } from 'src/libs/types'
 
 @Entity('safenet_transaction')
 export class SafenetTransactionEntity {
@@ -14,9 +25,7 @@ export class SafenetTransactionEntity {
   @Column()
   safe!: Address
   @Column()
-  srcChainId!: number
-  @Column()
-  destChainId!: number
+  chainId!: number
   @Column()
   safeTxHash!: Hash
   @Column()
@@ -40,15 +49,42 @@ export class SafenetTransactionEntity {
   @Column()
   signatures!: Hex
   @Column()
-  fundsReqToken!: Address
+  fundsReqToken!: Token
   @Column({ type: 'bigint', transformer: bigintTransformer })
   fundsReqAmount!: bigint
   @Column()
   processor!: Address
   @Column()
   executionHash?: Hash
+
+  @OneToMany(() => SafenetTransactionFundsSettlementEntity, (s) => s.transaction, {
+    cascade: ['insert', 'update', 'remove'],
+    nullable: true
+  })
+  fundsSettlements?: SafenetTransactionFundsSettlementEntity[]
+}
+
+@Entity('safenet_transaction_funds_settlement')
+export class SafenetTransactionFundsSettlementEntity {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string
+  @CreateDateColumn()
+  createdAt!: Date
+  @UpdateDateColumn()
+  updatedAt!: Date
+
+  @ManyToOne(() => SafenetTransactionEntity, (t) => t.fundsSettlements, { nullable: false })
+  @JoinColumn([{ name: 'transaction', referencedColumnName: 'id' }])
+  @Index()
+  transaction!: SafenetTransactionEntity
+  @Column()
+  token!: Token
+  @Column()
+  chainId!: number
+  @Column({ type: 'bigint', transformer: bigintTransformer })
+  amount!: bigint
   @Column({ nullable: true })
   settlementHash?: Hash
-  @Column()
+  @Column({ default: 'PROCESSING' })
   status!: 'PROCESSING' | 'SETTLED'
 }

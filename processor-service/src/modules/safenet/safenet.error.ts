@@ -11,15 +11,9 @@ export class ProcessorInsufficientBalanceError extends HttpException {
   }
 }
 
-export class NoFundsAvailableOnSourceChainsError extends HttpException {
+export class FundsSourceNotFoundError extends HttpException {
   constructor(safe: Address) {
     super(`No funds available on source chains for safe ${safe}`, HttpStatus.UNPROCESSABLE_ENTITY)
-  }
-}
-
-export class UserInsufficientBalanceError extends HttpException {
-  constructor(token: Address, chaindId: number) {
-    super(`Insufficient balance for token ${token} on chain ${chaindId}`, HttpStatus.UNPROCESSABLE_ENTITY)
   }
 }
 

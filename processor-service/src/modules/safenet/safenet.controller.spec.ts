@@ -18,7 +18,7 @@ import { SafeAlreadyExistException, SafeNotFoundException } from '../persistence
 import { SafeNotDeployedError } from '../../libs/safe/safe.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
-import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { Hex } from 'viem'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
@@ -97,7 +97,7 @@ const makePendingMultisigTx = (address: Address): SafeMultisigTransactionRespons
 describe('SafenetController', () => {
   let safenetController: SafenetController
   let safeTransactionService: SafeTransactionService
-  let transactionPersistence: TransactionPersistence
+  let settlementPersistence: SettlementPersistence
   let ethereumERC20Service: EthereumERC20Service
   let configService: ConfigService
 
@@ -149,7 +149,7 @@ describe('SafenetController', () => {
 
     safenetController = app.get<SafenetController>(SafenetController)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
-    transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     configService = app.get<ConfigService>(ConfigService)
   })
@@ -237,15 +237,12 @@ describe('SafenetController', () => {
         safe: SAFE_ADDR,
         guarantees: []
       })
-    })
 
-    it('should return a Safenet Balance (same chain)', async () => {
-      jest
-        .spyOn(ethereumERC20Service, 'getBalance')
-        .mockResolvedValueOnce(1000000000n) // First call (source chain balance)
-        .mockResolvedValueOnce(1000000n) // second call (destination chain balance)
-      const balance = await safenetController.balances(CHAIN_ID_SEPOLIA, SAFE_ADDR)
-      expect(balance.USDC).toBe(1000000000n)
+      await safenetController.register({
+        chainId: CHAIN_ID_BASE_SEPOLIA,
+        safe: SAFE_ADDR,
+        guarantees: []
+      })
     })
 
     it('should return a Safenet Balance', async () => {
@@ -253,7 +250,7 @@ describe('SafenetController', () => {
         .spyOn(ethereumERC20Service, 'getBalance')
         .mockResolvedValueOnce(1000000000n) // First call (source chain balance)
         .mockResolvedValueOnce(1000000n) // second call (destination chain balance)
-      const balance = await safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)
+      const balance = await safenetController.balances(SAFE_ADDR)
       expect(balance.USDC).toBe(1000000000n + 1000000n)
     })
 
@@ -262,33 +259,20 @@ describe('SafenetController', () => {
         .spyOn(ethereumERC20Service, 'getBalance')
         .mockResolvedValueOnce(1000000000n) // First call (source chain balance)
         .mockResolvedValueOnce(1000000n) // second call (destination chain balance)
-      jest.spyOn(transactionPersistence, 'getProcessingBySafeAndToken').mockResolvedValue([
+      jest.spyOn(settlementPersistence, 'getProcessingBySafeAndToken').mockResolvedValue([
         {
-          safe: SAFE_ADDR,
-          srcChainId: 11155111,
-          destChainId: 84532,
-          safeTxHash: '0x6a7e66f946889cffaa36420aed30dc32e9de7245a811532b0ac34217ef6ecea6',
-          to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
-          value: 0n,
-          data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
-          operation: '0',
-          safeTxGas: 0n,
-          baseGas: 0n,
-          gasPrice: 0n,
-          gasToken: '0x0000000000000000000000000000000000000000',
-          refundReceiver: '0x0000000000000000000000000000000000000000',
-          signatures: '0x111222333',
-          fundsReqToken: 'USDC',
-          fundsReqAmount: 1000n,
-          id: 'a7a1db9e-bdc6-4010-80af-67c73a37776c',
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          processor: '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
-          executionHash: '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122',
-          status: 'PROCESSING'
+          chainId: 11155111,
+          amount: 1000n,
+          token: 'USDC',
+          status: 'PROCESSING',
+          settlementHash: undefined,
+          id: expect.any(String),
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date),
+          transaction: expect.anything()
         }
       ])
-      const balance = await safenetController.balances(CHAIN_ID_BASE_SEPOLIA, SAFE_ADDR)
+      const balance = await safenetController.balances(SAFE_ADDR)
       expect(balance.USDC).toEqual(1000000000n + 1000000n - 1000n)
     })
   })
@@ -303,7 +287,7 @@ describe('SafenetController', () => {
 
     it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
       await safenetController.register({
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAIN_ID_BASE_SEPOLIA,
         safe: SAFE_ADDR,
         guarantees: []
       })
@@ -321,7 +305,7 @@ describe('SafenetController', () => {
 
     it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
       await safenetController.register({
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAIN_ID_BASE_SEPOLIA,
         safe: SAFE_ADDR,
         guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
       })

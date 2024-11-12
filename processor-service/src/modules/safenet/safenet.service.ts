@@ -8,11 +8,13 @@ import {
   InvalidGuaranteeIdError,
   NoGuardError,
   ProcessorInsufficientBalanceError,
-  SkipExecutionError,
-  UserInsufficientBalanceError
+  SkipExecutionError
 } from './safenet.error'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
+import {
+  SafenetTransactionEntity,
+  SafenetTransactionFundsSettlementEntity
+} from '../persistence/entity/safenet-transaction.entity'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
 import { SafePersistence } from '../persistence/safe.persistence'
@@ -23,6 +25,7 @@ import { ConfigDTO } from './dto/config.dto'
 import * as ethers from 'ethers'
 import { SafenetSafeDTO } from './dto/safenet-safe.dto'
 import { GuaranteeCheck } from './guarantee/guarantee.check'
+import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
@@ -51,6 +54,8 @@ export class SafenetService {
     private readonly safeTransactionService: SafeTransactionService,
     @Inject(TransactionPersistence)
     private readonly transactionPersistence: TransactionPersistence,
+    @Inject(SettlementPersistence)
+    private readonly settlementPersistence: SettlementPersistence,
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence,
     @Inject(NoContractRecipientGuaranteeCheck)
@@ -139,30 +144,27 @@ export class SafenetService {
   }
 
   /**
-   * Get Safenet balance for a given Safenet Safe on a destination chain
-   * @param destChainId Destination Chain ID
+   * Get Safenet balance for a given Safenet Safe
    * @param safe Address of the Safe
    * @returns BalanceDTO
    * @throws NoGuardError
    */
-  async getBalance(destChainId: number, safe: Address): Promise<BalanceDTO> {
+  async getBalance(safe: Address): Promise<BalanceDTO> {
     const response: BalanceDTO = {}
     for (const token of Object.keys(this.tokens)) {
-      const { availableBalance } = await this.getTokenBalanceBreakdown(destChainId, safe, token)
+      const { availableBalance } = await this.getTokenBalanceBreakdown(safe, token)
       response[token] = availableBalance
     }
 
     return response
   }
 
-  async getTokenBalanceBreakdown(destChainId: number, safe: Address, token: string): Promise<TokenBalanceBreakdownDTO> {
+  async getTokenBalanceBreakdown(safe: Address, token: string): Promise<TokenBalanceBreakdownDTO> {
     // Retrieve all safenet-enabled safes registered for the given address
     const safes = await this.safePersistence.getByAddress(safe)
 
-    const chainIds = [...new Set([...safes.map(({ chainId }) => chainId), destChainId])]
-
     // Fetch balances on all chains
-    const balanceRequests = chainIds.map(async (chainId) => {
+    const balanceRequests = safes.map(async ({ chainId }) => {
       const balance = await this.ethereumERC20Service.getBalance({
         chainId,
         token: this.tokens[token][chainId],
@@ -174,26 +176,18 @@ export class SafenetService {
     const balances = await Promise.all(balanceRequests)
 
     // Fetch processing payment/settlement
-    const pendingPayment = await this.transactionPersistence
+    const pendingPayment = await this.settlementPersistence
       .getProcessingBySafeAndToken(safe, token)
-      .then((processingTxs) => processingTxs.reduce((prev, curr) => prev + curr.fundsReqAmount, 0n))
+      .then((processingSettlements) => processingSettlements.reduce((prev, curr) => prev + curr.amount, 0n))
 
     // Available Safenet balance corresponds to
-    // + your balance on the source chains (amount that could be pre-fund by the processor)
-    // + your balance on the destination chain (amount already available)
+    // + your balance on all chains (amount that could be pre-fund by the processor)
     // - the amount pre-funded by the processor and not settled yet
     const availableBalance =
-      // Balance on the destination chain
-      balances.find(({ chainId }) => chainId === destChainId)!.balance +
-      // Plus max balance on the other chains
-      balances
-        .filter(({ chainId }) => chainId !== destChainId)
-        .reduce((prev, { balance }) => (balance > prev ? balance : prev), 0n) -
+      // Balance on all chains
+      balances.reduce((acc, { balance }) => acc + balance, 0n) -
       // minus pending payment
       pendingPayment
-
-    // TODO:switch back to line below once issue #73 is solved
-    //const availableBalance = balances.reduce((prev, { balance }) => prev + balance, 0n) - pendingPayment
 
     return {
       availableBalance,
@@ -215,7 +209,7 @@ export class SafenetService {
       results: []
     }
 
-    const safenetAccount = await this.getSafe(request.srcChainId, request.safe)
+    const safenetAccount = await this.getSafe(request.chainId, request.safe)
 
     for (const guarantee of safenetAccount.guarantees) {
       const guaranteeCheckService = this.guaranteesCheckServices.get(guarantee)
@@ -241,7 +235,6 @@ export class SafenetService {
    * @param options {nonceIncrement: number} Increment to apply to the processor-safe nonce
    * @returns SafenetTransactionEntity
    * @throws ProcessorInsufficientBalanceError
-   * @throws UserInsufficientBalanceError
    * @throws NoGuardError
    * @throws InsufficientAllowanceError
    * @throws InvalidGuaranteeIdError
@@ -262,67 +255,75 @@ export class SafenetService {
 
     // Load processor-safe (liquidity pool)
     const processorSafe = await this.safeTransactionService.loadSafe({
-      chainId: request.destChainId,
-      safeAddress: this.processorSafes[request.destChainId]
+      chainId: request.chainId,
+      safeAddress: this.processorSafes[request.chainId]
     })
 
-    // Load user-safe on source & destination chains
-    const [userSafeDestChain, userSafeSrcChain] = await Promise.all([
-      this.safeTransactionService.loadSafe({
-        chainId: request.destChainId,
-        safeAddress: request.safe
-      }),
-      this.safeTransactionService.loadSafe({
-        chainId: request.srcChainId,
-        safeAddress: request.safe
-      })
-    ])
+    // Perform the guard verification on the current chain
+    if (processorSafe.guard !== this.guards[request.chainId]) {
+      throw new NoGuardError(request.safe, this.guards[request.chainId], request.chainId)
+    }
 
     // Perform extra verification if the transaction requires prefunding from the processor
-    if (request.fundsRequested) {
-      // the guard is only required when fronting funds from a source chain
-      // NOTE: move it outside of this block when we will merge source & destination chains
-      if (userSafeSrcChain.guard !== this.guards[request.srcChainId]) {
-        throw new NoGuardError(userSafeSrcChain.address, this.guards[request.srcChainId], request.srcChainId)
-      }
+    if (request.fundsRequested && request.fundsSources.length > 0) {
+      // Load user-safe on source chains
+
+      const sourceGuardChecks = request.fundsSources.map(({ chainId }) =>
+        this.safeTransactionService
+          .loadSafe({
+            chainId,
+            safeAddress: request.safe
+          })
+          .then((safe) => {
+            if (safe.guard !== this.guards[chainId]) {
+              throw new NoGuardError(safe.address, this.guards[chainId], chainId)
+            }
+            return safe
+          })
+      )
+      await Promise.all(sourceGuardChecks)
 
       // Tokens on source and destination chains
-      const tokenDestAddress = this.tokens[request.fundsRequested.token][request.destChainId]
-      const tokenSrcAddress = this.tokens[request.fundsRequested.token][request.srcChainId]
+      const tokenDestAddress = this.tokens[request.fundsRequested.token][request.chainId]
 
       // Check balance of the processor-safe (liquidity pool)
       const processorTokenBalance = await this.ethereumERC20Service.getBalance({
-        chainId: request.destChainId,
+        chainId: request.chainId,
         token: tokenDestAddress,
         account: processorSafe.address
       })
       if (processorTokenBalance < request.fundsRequested.amount) {
-        throw new ProcessorInsufficientBalanceError(tokenDestAddress, request.destChainId)
+        throw new ProcessorInsufficientBalanceError(tokenDestAddress, request.chainId)
       }
 
-      // Check user-safe balance and allowance
-      const [{ availableBalance }, allowance] = await Promise.all([
-        this.getTokenBalanceBreakdown(request.destChainId, request.safe, request.fundsRequested.token),
-        this.ethereumERC20Service.getAllowance({
-          chainId: request.srcChainId,
-          token: tokenSrcAddress,
-          owner: request.safe,
-          spender: this.processorSafes[request.srcChainId]
-        })
-      ])
+      // Verify the allowances on all source chains
+      const allowanceChecks: Promise<void>[] = []
+      request.fundsSources.forEach(({ chainId, amount }) => {
+        const tokenSrcAddress = this.tokens[request.fundsRequested!.token][chainId]
 
-      if (availableBalance < request.fundsRequested.amount) {
-        throw new UserInsufficientBalanceError(tokenSrcAddress, request.srcChainId)
-      }
-
-      if (allowance < request.fundsRequested.amount) {
-        throw new InsufficientAllowanceError(
-          request.safe,
-          this.processorSafes[request.srcChainId],
-          tokenSrcAddress,
-          request.srcChainId
+        allowanceChecks.push(
+          this.ethereumERC20Service
+            .getAllowance({
+              chainId,
+              token: tokenSrcAddress,
+              owner: request.safe,
+              spender: this.processorSafes[chainId]
+            })
+            .then((allowance) => {
+              if (allowance < amount) {
+                throw new InsufficientAllowanceError(
+                  request.safe,
+                  this.processorSafes[chainId],
+                  tokenSrcAddress,
+                  chainId
+                )
+              }
+            })
         )
-      }
+      })
+
+      await Promise.all(allowanceChecks)
+
       // TODO: Check there is no other allowance that could front-run the processor allowance
       // TODO: Check if there is no module that could front-run the processor allowance
 
@@ -331,7 +332,7 @@ export class SafenetService {
         to: tokenDestAddress,
         value: '0',
         data: EthereumERC20Service.encodeERC20Transfer({
-          recipient: userSafeDestChain.address,
+          recipient: request.safe,
           amount: request.fundsRequested.amount
         })
       })
@@ -348,7 +349,7 @@ export class SafenetService {
 
     // Add user transaction
     transactions.push({
-      to: userSafeDestChain.address,
+      to: request.safe,
       value: '0',
       data: SafeService.encodeSafeExecTransaction({
         to: request.to,
@@ -366,7 +367,7 @@ export class SafenetService {
 
     // Bundle both txs into a multisend tx
     const safeTransaction = await this.safeService.createSafeTransaction({
-      chainId: request.destChainId,
+      chainId: request.chainId,
       safeAddress: processorSafe.address,
       transactions,
       nonce: processorSafe.nonce + (options.nonceIncrement ?? 0)
@@ -374,7 +375,7 @@ export class SafenetService {
 
     // Sign the transaction
     const signedSafeTransaction = await this.safeService.signSafeTransaction({
-      chainId: request.destChainId,
+      chainId: request.chainId,
       safeAddress: processorSafe.address,
       signerKey: this.processorPKey,
       safeTransaction
@@ -382,7 +383,7 @@ export class SafenetService {
 
     // Relay the transaction
     const hash = await this.safeService.executeSafeTransaction({
-      chainId: request.destChainId,
+      chainId: request.chainId,
       safeAddress: processorSafe.address,
       relayerKey: this.relayerPKey,
       safeTransaction: signedSafeTransaction
@@ -395,39 +396,37 @@ export class SafenetService {
   }
 
   /**
-   * Settle a batch of Safenet transactions.
-   * @param safenetTransactions
+   * Execute a batch of Safenet settlements.
+   * @param chainId
+   * @param settlements
    */
-  async settleSafenetTransactions(
-    sourceChainId: number,
-    safenetTransactions: SafenetTransactionEntity[]
-  ): Promise<void> {
-    if (safenetTransactions.length === 0) {
+  async executeSettlements(chainId: number, settlements: SafenetTransactionFundsSettlementEntity[]): Promise<void> {
+    if (settlements.length === 0) {
       return
     }
 
-    const processor = this.processorSafes[sourceChainId]
+    const processor = this.processorSafes[chainId]
 
     // Bundle all settlement txs into a large MultiSend transaction
     //TODO: Optimization - accumulate same-safe/same-token safenet-txs into one single tx
     // TODO: This will fail with out of gas if we have too many txs to settle
     const txs: MetaTransactionData[] = []
-    for (const safenetTx of safenetTransactions) {
+    for (const s of settlements) {
       // We do not want to create a 0 value transfer for the 0 funds request,
       // We skip it to avoid unnecessary gas cost and later mark the tx as settled
       // NOTE: This is not the same array which will be used to mark transactions as settled
       // in the database. For that, the one passed as argument to this function will be used.
-      if (safenetTx.fundsReqAmount === 0n) {
+      if (s.amount === 0n) {
         continue
       }
 
       txs.push({
-        to: this.tokens[safenetTx.fundsReqToken][sourceChainId],
+        to: this.tokens[s.token][chainId],
         value: '0',
         data: EthereumERC20Service.encodeERC20TransferFrom({
-          sender: safenetTx.safe,
+          sender: s.transaction.safe,
           recipient: processor,
-          amount: safenetTx.fundsReqAmount
+          amount: s.amount
         })
       })
     }
@@ -436,14 +435,14 @@ export class SafenetService {
     let hash
     if (txs.length > 0) {
       const safeTransaction = await this.safeService.createSafeTransaction({
-        chainId: sourceChainId,
+        chainId,
         safeAddress: processor,
         transactions: txs
       })
 
       // Sign the transaction
       const signedSafeTransaction = await this.safeService.signSafeTransaction({
-        chainId: sourceChainId,
+        chainId,
         safeAddress: processor,
         signerKey: this.processorPKey,
         safeTransaction
@@ -451,7 +450,7 @@ export class SafenetService {
 
       // Relay the transaction
       hash = await this.safeService.executeSafeTransaction({
-        chainId: sourceChainId,
+        chainId,
         safeAddress: processor,
         relayerKey: this.relayerPKey,
         safeTransaction: signedSafeTransaction
@@ -461,6 +460,6 @@ export class SafenetService {
 
     // Mark all the txs as SETTLED
     // TODO: Optimization - Transactionnal Batch update
-    await Promise.all(safenetTransactions.map(({ id }) => this.transactionPersistence.markAsSettled(id, hash)))
+    await Promise.all(settlements.map(({ id }) => this.settlementPersistence.markAsSettled(id, hash)))
   }
 }

@@ -11,6 +11,7 @@ import { load } from '../config/config.loader'
 
 export const CHAIN_ID_SEPOLIA = 11155111
 export const CHAIN_ID_BASE_SEPOLIA = 84532
+export const CHAIN_ID_CHIADO = 10200
 
 export const TEST_DB_CONFIG: TypeOrmModuleOptions = {
   type: 'sqlite',

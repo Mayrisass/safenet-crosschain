@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import crypto from 'crypto'
+import crypto, { randomUUID } from 'crypto'
 import {
   CHAIN_ID_BASE_SEPOLIA,
   CHAIN_ID_SEPOLIA,
@@ -18,7 +18,7 @@ import { SafeTransactionService } from '../../libs/safe/safe.transaction.service
 import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { Repository } from 'typeorm'
-import { Hex } from 'viem'
+import { Address, Hex } from 'viem'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
@@ -26,6 +26,7 @@ import { ConsoleLogger } from '@nestjs/common'
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
+import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
@@ -101,6 +102,7 @@ describe('SafenetScheduler', () => {
   let safenetScheduler: SafenetScheduler
   let safeTransactionService: SafeTransactionService
   let transactionPersistence: TransactionPersistence
+  let settlementPersistence: SettlementPersistence
   let txRepository: Repository<SafenetTransactionEntity>
 
   beforeEach(async () => {
@@ -133,14 +135,14 @@ describe('SafenetScheduler', () => {
               symbol: 'USDC',
               decimals: 6
             }),
-            getBalance: ({}) => 1000000000n, // 1000.000000 USDC
-            getAllowance: ({}) => 1000000000n // 1000.000000 USDC
+            getBalance: ({}) => Promise.resolve(1000000000n), // 1000.000000 USDC
+            getAllowance: ({}) => Promise.resolve(1000000000n) // 1000.000000 USDC
           }
         },
         {
           provide: SafeService,
           useValue: {
-            loadSafe: () => SAFE,
+            loadSafe: () => Promise.resolve(SAFE),
             createSafeTransaction: () => {},
             signSafeTransaction: () => {},
             executeSafeTransaction: () => EXECUTION_HASH
@@ -149,7 +151,7 @@ describe('SafenetScheduler', () => {
         {
           provide: SafeTransactionService,
           useValue: {
-            loadSafe: () => SAFE,
+            loadSafe: () => Promise.resolve(SAFE),
             getPendingMultisigTransactions: () => [PENDING_MULTISIG_TX]
           }
         }
@@ -163,6 +165,7 @@ describe('SafenetScheduler', () => {
     safenetScheduler = app.get<SafenetScheduler>(SafenetScheduler)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
     txRepository = app.get<Repository<SafenetTransactionEntity>>(getRepositoryToken(SafenetTransactionEntity))
   })
 
@@ -202,8 +205,7 @@ describe('SafenetScheduler', () => {
 
       expect(tx).toEqual({
         safe: SAFE_ADDR,
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
+        chainId: DEST_CHAIN_ID,
         safeTxHash: SAFE_TX_HASH,
         to: PENDING_MULTISIG_TX.to,
         value: BigInt(PENDING_MULTISIG_TX.value),
@@ -222,8 +224,18 @@ describe('SafenetScheduler', () => {
         updatedAt: expect.any(Date),
         processor: expect.any(String),
         executionHash: EXECUTION_HASH,
-        settlementHash: null,
-        status: 'PROCESSING'
+        fundsSettlements: expect.arrayContaining([
+          {
+            chainId: SRC_CHAIN_ID,
+            amount: 10000n,
+            createdAt: expect.any(Date),
+            updatedAt: expect.any(Date),
+            id: expect.any(String),
+            status: 'PROCESSING',
+            token: 'USDC',
+            settlementHash: null
+          }
+        ])
       })
 
       pendingTxsMock.mockRestore()
@@ -289,6 +301,27 @@ describe('SafenetScheduler', () => {
     })
 
     it('should execute transactions with 0 pre-fund, but without a 0 value pre-fund ERC20 transfer', async () => {
+      const ZERO_PREFUND_TX: SafeMultisigTransactionResponse = {
+        ...PENDING_MULTISIG_TX,
+        data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000000000',
+        // @ts-expect-error bad types
+        dataDecoded: {
+          method: 'transfer',
+          parameters: [
+            {
+              name: 'to',
+              type: 'address',
+              value: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
+            },
+            {
+              name: 'amount',
+              type: 'uint256',
+              value: '0'
+            }
+          ]
+        }
+      }
+
       const loadSafeMock = jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => {
         return { ...SAFE, address: safe.safeAddress }
       })
@@ -304,15 +337,15 @@ describe('SafenetScheduler', () => {
 
           return {
             count: 1,
-            results: [PENDING_MULTISIG_TX]
+            results: [ZERO_PREFUND_TX]
           }
         })
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
-        availableBalance: 10000n,
+        availableBalance: 0n,
         breakdown: {
           [SRC_CHAIN_ID]: 0n,
-          [DEST_CHAIN_ID]: 10000n
+          [DEST_CHAIN_ID]: 0n
         },
         pendingPayment: 0n
       })
@@ -328,12 +361,12 @@ describe('SafenetScheduler', () => {
     })
   })
 
-  describe('settleProcessingSafenetTransactions', () => {
+  describe('settleProcessingSafenetSettlements', () => {
     it('should find one processing safenet transaction and settle it', async () => {
-      const entity = await txRepository.save({
+      const transaction: SafenetTransactionEntity = {
+        id: randomUUID(),
         safe: SAFE_ADDR,
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
+        chainId: DEST_CHAIN_ID,
         safeTxHash: SAFE_TX_HASH,
         to: PENDING_MULTISIG_TX.to,
         value: BigInt(PENDING_MULTISIG_TX.value),
@@ -343,41 +376,45 @@ describe('SafenetScheduler', () => {
         baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
         gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
         gasToken: PENDING_MULTISIG_TX.gasToken,
-        refundReceiver: PENDING_MULTISIG_TX.refundReceiver,
+        refundReceiver: PENDING_MULTISIG_TX.refundReceiver as Address,
         signatures: '0x112233',
         fundsReqToken: 'USDC',
         fundsReqAmount: 10000n,
         processor: '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
         executionHash: EXECUTION_HASH,
-        status: 'PROCESSING'
-      })
+        fundsSettlements: [],
+        createdAt: new Date(),
+        updatedAt: new Date()
+      }
 
-      await safenetScheduler.settleProcessingSafenetTransactions()
+      // Making typescript happy, it wants the whole transaction instance for settlements
+      const settlementId = randomUUID()
+      transaction.fundsSettlements = [
+        {
+          id: settlementId,
+          chainId: SRC_CHAIN_ID,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          transaction: transaction,
+          token: 'USDC',
+          amount: 10000n,
+          status: 'PROCESSING'
+        }
+      ]
 
-      const tx = await transactionPersistence.getById(entity.id)
+      await txRepository.save(transaction)
 
-      expect(tx).toEqual({
-        safe: SAFE_ADDR,
-        srcChainId: SRC_CHAIN_ID,
-        destChainId: DEST_CHAIN_ID,
-        safeTxHash: SAFE_TX_HASH,
-        to: PENDING_MULTISIG_TX.to,
-        value: BigInt(PENDING_MULTISIG_TX.value),
-        data: PENDING_MULTISIG_TX.data,
-        operation: PENDING_MULTISIG_TX.operation.toString(),
-        safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
-        baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
-        gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
-        gasToken: PENDING_MULTISIG_TX.gasToken,
-        refundReceiver: PENDING_MULTISIG_TX.refundReceiver,
-        signatures: expect.any(String),
-        fundsReqToken: 'USDC',
-        fundsReqAmount: 10000n,
-        id: expect.any(String),
+      await safenetScheduler.settleProcessingSafenetSettlements()
+
+      const settlement = await settlementPersistence.getById(settlementId)
+
+      expect(settlement).toEqual({
+        id: settlementId,
+        chainId: SRC_CHAIN_ID,
         createdAt: expect.any(Date),
         updatedAt: expect.any(Date),
-        processor: expect.any(String),
-        executionHash: EXECUTION_HASH,
+        token: 'USDC',
+        amount: 10000n,
         settlementHash: EXECUTION_HASH,
         status: 'SETTLED'
       })

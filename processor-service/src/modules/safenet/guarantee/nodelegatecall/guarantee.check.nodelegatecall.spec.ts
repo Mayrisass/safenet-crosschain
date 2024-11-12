@@ -10,8 +10,7 @@ import { SimulationResultStatus } from '../../dto/simulation.dto'
 
 const request: ExecTransactionDTO = {
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
-  srcChainId: 11155111,
-  destChainId: 84532,
+  chainId: 84532,
   safeTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
   to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   value: 0n,
@@ -27,7 +26,8 @@ const request: ExecTransactionDTO = {
   fundsRequested: {
     token: 'USDC',
     amount: 10000n
-  }
+  },
+  fundsSources: []
 }
 
 const makeKnownContractResponse = (trustedForDelegateCall: boolean) => ({

@@ -22,8 +22,7 @@ const SAFE = {
 
 const request: ExecTransactionDTO = {
   safe: SAFE_ADDR,
-  srcChainId: 11155111,
-  destChainId: 84532,
+  chainId: 84532,
   safeTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
   to: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
   value: 0n,
@@ -54,7 +53,8 @@ const request: ExecTransactionDTO = {
         value: '10000000000000000'
       }
     ]
-  }
+  },
+  fundsSources: []
 }
 
 describe('NoContractRecipientGuaranteeCheck', () => {

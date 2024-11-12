@@ -26,6 +26,6 @@ export class RecipientSignatureRequestEntity {
   token!: Token
   @Column({ type: 'bigint', transformer: bigintTransformer })
   amount!: bigint
-  @Column()
+  @Column({ nullable: true })
   signature?: Hex
 }

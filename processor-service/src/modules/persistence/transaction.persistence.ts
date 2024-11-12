@@ -5,7 +5,6 @@ import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
 import { Address, Hash } from 'viem'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 import { TransactionNotFoundException } from './persistence.error'
-import { Token } from '../../libs/types'
 
 @Injectable()
 export class TransactionPersistence {
@@ -23,24 +22,18 @@ export class TransactionPersistence {
       fundsReqToken: request.fundsRequested?.token || '',
       processor,
       executionHash,
-      status: 'PROCESSING'
+      // SafenetTransactionFundsSettlementEntity
+      fundsSettlements: request.fundsSources.map((s) => ({
+        chainId: s.chainId,
+        amount: s.amount,
+        token: request.fundsRequested?.token || ''
+      }))
     })
     return entity
   }
 
-  async markAsSettled(id: string, settlementHash: Hash): Promise<SafenetTransactionEntity> {
-    if (!(await this.repository.existsBy({ id }))) {
-      throw new TransactionNotFoundException({ id })
-    }
-
-    await this.repository.update(id, { settlementHash, status: 'SETTLED' })
-
-    const txUpdated = await this.repository.findOneBy({ id })
-    return txUpdated as SafenetTransactionEntity
-  }
-
   async getById(id: string): Promise<SafenetTransactionEntity> {
-    const tx = await this.repository.findOneBy({ id })
+    const tx = await this.repository.findOne({ where: { id }, relations: { fundsSettlements: true } })
     if (!tx) {
       throw new TransactionNotFoundException({ id })
     }
@@ -48,20 +41,10 @@ export class TransactionPersistence {
   }
 
   async getBySafeTxHash(chainId: number, safeTxHash: Hash): Promise<SafenetTransactionEntity> {
-    const tx = await this.repository.findOneBy({ destChainId: chainId, safeTxHash })
+    const tx = await this.repository.findOne({ where: { chainId, safeTxHash }, relations: { fundsSettlements: true } })
     if (!tx) {
-      throw new TransactionNotFoundException({ destChainId: chainId, safeTxHash })
+      throw new TransactionNotFoundException({ chainId, safeTxHash })
     }
     return tx
-  }
-
-  async getProcessingBySafeAndToken(safe: Address, token: Token): Promise<SafenetTransactionEntity[]> {
-    const txs = await this.repository.findBy({ safe, fundsReqToken: token, status: 'PROCESSING' })
-    return txs
-  }
-
-  async getAllProcessingBySrcChainId(srcChainId: number): Promise<SafenetTransactionEntity[]> {
-    const txs = await this.repository.findBy({ status: 'PROCESSING', srcChainId })
-    return txs
   }
 }

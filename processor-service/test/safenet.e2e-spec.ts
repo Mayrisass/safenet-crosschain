@@ -106,7 +106,7 @@ describe('SafenetController (e2e)', () => {
           }
           throw new Error('Undefined token')
         },
-        getBalance: ({ token, account, chainId }) => {
+        async getBalance({ token, account, chainId }) {
           if (account.toLowerCase() === configService.get(`processors.safes.${chainId}`).toLowerCase()) {
             return 10000000n ** 18n
           }
@@ -118,7 +118,7 @@ describe('SafenetController (e2e)', () => {
           }
           return 0n
         },
-        getAllowance: ({}) => 1000000000n // 1000.000000 USDC
+        getAllowance: ({}) => Promise.resolve(1000000000n) // 1000.000000 USDC
       })
       .overrideProvider(SafeService)
       .useValue({
@@ -128,14 +128,15 @@ describe('SafenetController (e2e)', () => {
       })
       .overrideProvider(SafeTransactionService)
       .useValue({
-        loadSafe: ({ safeAddress }) => ({
-          address: safeAddress,
-          owners: ['0x0000000000000000000000000000000000000001'],
-          threshold: 1,
-          nonce: 0,
-          version: '1.3.0',
-          guard: GUARD_ADDR
-        }),
+        loadSafe: ({ safeAddress }) =>
+          Promise.resolve({
+            address: safeAddress,
+            owners: ['0x0000000000000000000000000000000000000001'],
+            threshold: 1,
+            nonce: 0,
+            version: '1.3.0',
+            guard: GUARD_ADDR
+          }),
         getPendingMultisigTransactions: ({ chainId }) => {
           if (chainId === CHAINS.BASE_SEPOLIA) {
             return {
@@ -213,7 +214,7 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer()).get(`/safenet/safes/${SRC_CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
   })
 
-  it('/safenet/balance/:chainId/:safe (GET)', async () => {
+  it('/safenet/balance/:safe (GET)', async () => {
     await request(app.getHttpServer())
       .post('/safenet/register')
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
@@ -225,7 +226,7 @@ describe('SafenetController (e2e)', () => {
 
     // Get balance before having a processing safenet transaction
     await request(app.getHttpServer())
-      .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
+      .get(`/safenet/balances/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
       .expect({ USDC: '1000000000', DAI: '1000000000000000000000' })
 
@@ -237,7 +238,7 @@ describe('SafenetController (e2e)', () => {
 
     // Recall get balance
     await request(app.getHttpServer())
-      .get(`/safenet/balances/${DEST_CHAIN_ID}/${SAFE_ADDR}`)
+      .get(`/safenet/balances/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
       .expect({ USDC: '999990000', DAI: '1000000000000000000000' })
   })
@@ -280,7 +281,7 @@ describe('SafenetController (e2e)', () => {
 
     // Settle on the source chain
     await request(app.getHttpServer())
-      .post('/safenet/settleProcessingSafenetTransactions')
+      .post('/safenet/settleProcessingSafenetSettlements')
       .send()
       .expect(HttpStatus.OK)
       .expect({ count: 1 })

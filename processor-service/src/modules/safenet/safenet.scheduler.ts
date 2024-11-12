@@ -5,8 +5,8 @@ import { SafePersistence } from '../persistence/safe.persistence'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetService } from './safenet.service'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
+import { SettlementPersistence } from '../persistence/settlement.persistence'
 
 @Injectable()
 export class SafenetScheduler {
@@ -18,8 +18,8 @@ export class SafenetScheduler {
     readonly configService: ConfigService,
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence,
-    @Inject(TransactionPersistence)
-    private readonly transactionPersistence: TransactionPersistence,
+    @Inject(SettlementPersistence)
+    private readonly settlementPersistence: SettlementPersistence,
     @Inject(SafeTransactionService)
     private readonly safeTransactionService: SafeTransactionService,
     @Inject(SafenetService)
@@ -60,7 +60,7 @@ export class SafenetScheduler {
     for (const { tx, chainId } of txs) {
       try {
         // TODO: Check if not already executed (race condition with the txs-service)
-        const data = await this.safenetMultisigTxParser.parse({ safe: tx.safe, destChainId: chainId, tx })
+        const data = await this.safenetMultisigTxParser.parse({ safe: tx.safe, chainId, tx })
         const safenetTx = await this.safenetService.execSafenetTransaction(data, {
           nonceIncrement: executedTransactionsCount
         })
@@ -79,22 +79,22 @@ export class SafenetScheduler {
   }
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
-  async settleProcessingSafenetTransactions(): Promise<number> {
-    this.logger.debug('settleProcessingSafenetTransactions')
+  async settleProcessingSafenetSettlements(): Promise<number> {
+    this.logger.debug('settleProcessingSafenetSettlements')
 
-    let txsProcessed = 0
+    let settlementsProcessed = 0
     // Settle on all supported source chains
     for (const chainId of this.chainIds) {
-      // Find all PROCESSING safenet txs
-      const txs = await this.transactionPersistence.getAllProcessingBySrcChainId(chainId)
-      this.logger.debug(`Found ${txs.length} PROCESSING Safenet Transactions on chain ${chainId}`)
+      // Find all PROCESSING settlements
+      const settlements = await this.settlementPersistence.getAllProcessingByChainId(chainId)
+      this.logger.debug(`Found ${settlements.length} PROCESSING Settlements on chain ${chainId}`)
 
       // Run settlement flow
-      await this.safenetService.settleSafenetTransactions(chainId, txs)
+      await this.safenetService.executeSettlements(chainId, settlements)
 
-      txsProcessed += txs.length
+      settlementsProcessed += settlements.length
     }
 
-    return txsProcessed
+    return settlementsProcessed
   }
 }

@@ -8,11 +8,18 @@ export const FundsRequestedSchema = z.object({
 })
 export type FundsRequested = z.infer<typeof FundsRequestedSchema>
 
+// Using a schema for funds source to allow for future extensibility
+// (e.g., sourcing a different token)
+export const FundsSourceSchema = z.object({
+  chainId: zc.chain(),
+  amount: zc.bigint()
+})
+export type FundsSource = z.infer<typeof FundsSourceSchema>
+
 export const execTransactionDTOSchema = z
   .object({
     safe: zc.address(),
-    srcChainId: zc.chain(),
-    destChainId: zc.chain(),
+    chainId: zc.chain(),
     safeTxHash: zc.hash(),
     to: zc.address(),
     value: zc.bigint().optional().default(0n),
@@ -25,7 +32,8 @@ export const execTransactionDTOSchema = z
     refundReceiver: zc.address().optional().default(zeroAddress),
     signatures: zc.hex(),
     dataDecoded: z.any(),
-    fundsRequested: z.union([FundsRequestedSchema, z.undefined()]).optional()
+    fundsRequested: z.union([FundsRequestedSchema, z.undefined()]).optional(),
+    fundsSources: z.array(FundsSourceSchema).optional()
   })
   .required()
 
