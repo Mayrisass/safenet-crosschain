@@ -1,11 +1,12 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { Address, concat, Hash, Hex } from 'viem'
+import { Address, Hash, Hex } from 'viem'
 import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested } from './dto/exectransaction.dto'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { CHAINS, CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 import { SafenetService } from './safenet.service'
 import { NoFundsAvailableOnSourceChainsError } from './safenet.error'
+import { SafeService } from '../../libs/safe/safe.service'
 
 @Injectable()
 export class SafenetMultisigTxParser {
@@ -15,7 +16,9 @@ export class SafenetMultisigTxParser {
     @Inject(EthereumERC20Service)
     private readonly ethereumERC20Service: EthereumERC20Service,
     @Inject(SafenetService)
-    private readonly safenetService: SafenetService
+    private readonly safenetService: SafenetService,
+    @Inject(SafeService)
+    private readonly safeService: SafeService
   ) {}
 
   /**
@@ -172,7 +175,7 @@ export class SafenetMultisigTxParser {
       gasPrice: BigInt(tx.gasPrice),
       gasToken: tx.gasToken as Address,
       refundReceiver: tx.refundReceiver as Address,
-      signatures: (tx.confirmations || []).reduce((acc: Hex, { signature }) => concat([acc, signature as Hex]), '0x'),
+      signatures: SafeService.encodeSafeSignatureBytesFromConfirmations(tx.confirmations || []),
       fundsRequested: fundsRequestedAdjusted,
       dataDecoded: tx.dataDecoded
     }

@@ -23,4 +23,40 @@ describe('SafeService', () => {
       )
     })
   })
+
+  describe('encodeSafeSignatureBytesFromConfirmations', () => {
+    it('should encode a list of Safe confirmations into a signature bytes', () => {
+      const contractSignature = {
+        owner: '0x0000000000000000000000000000000000000003',
+        submissionDate: '2024-11-04T19:35:45Z',
+        transactionHash: undefined,
+        signature:
+          '0x0000000000000000000000008d888a2f2f35a01237047cb3626e7410ebae639b00000000000000000000000000000000000000000000000000000000000000410000000000000000000000000000000000000000000000000000000000000001a000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000024042af9bd09284eb233877e376db32673200441f487b106e11f48300809a88efaa023f6f1d5c28bdec62437e8826c6f6f7691283d6bfdf2fd73ed532e1961aeb6000000000000000000000000000000000000000000000000000000000000002532e56ff54526026631f60275192284efbb70a1489e38d70aaa331d67827e5eb71d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000727b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a225a313468524e354b34647439695a5f6c6b5153374474416662716b4a585a6b665634765279614776324d49222c226f726967696e223a2268747470733a2f2f6170702e6d657472692e78797a227d0000000000000000000000000000',
+        signatureType: 'CONTRACT_SIGNATURE'
+      }
+
+      const eoaSignature = {
+        owner: '0x0000000000000000000000000000000000000002',
+        submissionDate: '2024-11-04T19:35:45Z',
+        transactionHash: undefined,
+        signature:
+          '0x7184d4b69336c34004201d6efffb8520fe75292d3760dade886aa9f141330ceb0a206795f58bf9e1feaeb92ca1e6a06e820c504d33dbcf1d53c4adff2848cf881b',
+        signatureType: 'EOA'
+      }
+
+      const confirmations = [contractSignature, eoaSignature]
+
+      const expected =
+        '0x' +
+        // The owner address of the EOA signer is less than the contract signer, so the EOA signature should be first
+        eoaSignature.signature.slice(2) +
+        // Then a static part for the contract signature
+        contractSignature.owner.slice(2).padStart(64, '0') + // 32 bytes verifier
+        (130).toString(16).padStart(64, '0') + // 32 bytes dynamic data position
+        '00' + // 1 byte signature type
+        contractSignature.signature.slice(132) // 32 bytes dynamic data
+
+      expect(SafeService.encodeSafeSignatureBytesFromConfirmations(confirmations)).toBe(expected)
+    })
+  })
 })

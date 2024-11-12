@@ -1,13 +1,29 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import ProtocolKit from '@safe-global/protocol-kit'
-import { Address, encodeFunctionData, Hash, Hex } from 'viem'
+import { Address, concatHex, encodeFunctionData, Hash, Hex, padHex, sliceHex, toHex } from 'viem'
 import { SafeNotDeployedError } from './safe.error'
-import { MetaTransactionData, safe_1_4_1_ContractArtifacts, SafeTransaction } from '@safe-global/safe-core-sdk-types'
+import {
+  MetaTransactionData,
+  safe_1_4_1_ContractArtifacts,
+  SafeMultisigConfirmationResponse,
+  SafeTransaction
+} from '@safe-global/safe-core-sdk-types'
 import { ConfigService } from '@nestjs/config'
+
+// Ideally, this should be imported from safe-core-sdk-types, but it's not available there yet
+// I created a PR for this https://github.com/safe-global/safe-core-sdk/pull/1043
+// TODO: Remove this once the PR is merged and a new version of safe-core-sdk is released
+const SignatureType = {
+  CONTRACT_SIGNATURE: 'CONTRACT_SIGNATURE',
+  EOA: 'EOA',
+  APPROVED_HASH: 'APPROVED_HASH',
+  ETH_SIGN: 'ETH_SIGN'
+} as const
 
 @Injectable()
 export class SafeService {
   private logger: Logger = new Logger(SafeService.name)
+  static readonly SIGNATURE_LENGTH_BYTES = 65
 
   constructor(
     @Inject(ConfigService)
@@ -106,5 +122,45 @@ export class SafeService {
       functionName: 'execTransaction',
       args: [to, value, data, operation, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver, signatures]
     })
+  }
+
+  static encodeSafeSignatureBytesFromConfirmations(confirmations: SafeMultisigConfirmationResponse[]): Hex {
+    confirmations.sort((a, b) => a.owner.toLowerCase().localeCompare(b.owner.toLowerCase()))
+
+    let signatureBytes: Hex = '0x'
+    let dynamicBytes: Hex = '0x'
+    const staticPartLength = SafeService.SIGNATURE_LENGTH_BYTES * confirmations.length
+
+    for (const confirmation of confirmations) {
+      if (confirmation.signatureType === SignatureType.CONTRACT_SIGNATURE) {
+        /* 
+          A contract signature has a static part of 65 bytes and the dynamic part that needs to be appended 
+          at the end of signature bytes.
+          The signature format is
+          Signature type == 0
+          Constant part: 65 bytes
+          {32-bytes signature verifier}{32-bytes dynamic data position}{1-byte signature type}
+          Dynamic part (solidity bytes): 32 bytes for the length + signature data 
+          {32-bytes signature length}{bytes signature data}
+        */
+
+        // The safe-transaction-service stores the static part of the signature in the confirmation object
+        // but it's not used for anything, so we need to omit it. The dynamic part starts at 65 bytes
+        const dynamicPart = sliceHex(confirmation.signature as Hex, SafeService.SIGNATURE_LENGTH_BYTES)
+        const dynamicPartStartingOffset = toHex(staticPartLength + (dynamicBytes.length - 2) / 2, { size: 32 })
+        const staticPart = concatHex([
+          padHex(confirmation.owner as Hex, { size: 32 }),
+          dynamicPartStartingOffset,
+          '0x00'
+        ])
+
+        signatureBytes = concatHex([signatureBytes, staticPart])
+        dynamicBytes = concatHex([dynamicBytes, dynamicPart])
+      } else {
+        signatureBytes = concatHex([signatureBytes, confirmation.signature as Hex])
+      }
+    }
+
+    return concatHex([signatureBytes, dynamicBytes])
   }
 }

@@ -7,6 +7,7 @@ import nock from 'nock'
 import { getAddress } from 'viem'
 import { SafenetService } from './safenet.service'
 import { NoFundsAvailableOnSourceChainsError } from './safenet.error'
+import { SafeService } from '../../libs/safe/safe.service'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const USDC_TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
@@ -70,6 +71,7 @@ describe('SafenetMultisigTxParser', () => {
       controllers: [],
       providers: [
         SafenetMultisigTxParser,
+        SafeService,
         {
           provide: EthereumERC20Service,
           useValue: {
