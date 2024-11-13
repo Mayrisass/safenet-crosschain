@@ -47,7 +47,9 @@ export class SafenetScheduler {
         // the sources we use for checks / guarantees
         limit: 1
       })
-      txs.push({ chainId, tx: multisigTxs.results[0] })
+      if (multisigTxs.count > 0) {
+        txs.push({ chainId, tx: multisigTxs.results[0] })
+      }
     }
     this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
 

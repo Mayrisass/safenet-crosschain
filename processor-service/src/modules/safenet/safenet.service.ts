@@ -244,15 +244,9 @@ export class SafenetService {
       safeAddress: this.processorSafes[request.chainId]
     })
 
-    // Perform the guard verification on the current chain
-    if (processorSafe.guard !== this.guards[request.chainId]) {
-      throw new NoGuardError(request.safe, this.guards[request.chainId], request.chainId)
-    }
-
     // Perform extra verification if the transaction requires prefunding from the processor
     if (request.fundsRequested && request.fundsSources.length > 0) {
       // Load user-safe on source chains
-
       const sourceGuardChecks = request.fundsSources.map(({ chainId }) =>
         this.safeTransactionService
           .loadSafe({

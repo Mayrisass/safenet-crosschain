@@ -168,6 +168,12 @@ describe('SafenetService', () => {
     it('should fail if the guard is not enabled on user-safe', async () => {
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(1000000000n)
 
+      // Mock loadSafe for processor-safe
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce({
+        ...SAFE,
+        guard: '0x0000000000000000000000000000000000000000'
+      })
+      // Mock loadSafe for user-safe
       jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce({
         ...SAFE,
         guard: '0x0000000000000000000000000000000000000000'
