@@ -9,6 +9,7 @@ import { SafeModule } from './libs/safe/safe.module'
 import { ScheduleModule } from '@nestjs/schedule'
 import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
 import { load } from './libs/config/config.loader'
+import { StatusModule } from './modules/status/status.module'
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { load } from './libs/config/config.loader'
     ScheduleModule.forRoot(),
 
     // Business modules
+    StatusModule,
     EthereumModule,
     SafeModule,
     SafenetModule,

@@ -21,7 +21,6 @@ import { SafePersistence } from '../persistence/safe.persistence'
 import { RegisterSafeDTO } from './dto/registersafe.dto'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'
-import { ConfigDTO } from './dto/config.dto'
 import * as ethers from 'ethers'
 import { SafenetSafeDTO } from './dto/safenet-safe.dto'
 import { GuaranteeCheck } from './guarantee/guarantee.check'
@@ -77,20 +76,6 @@ export class SafenetService {
     this.guaranteesCheckServices.set(noContractRecipientGuaranteeCheck.id, noContractRecipientGuaranteeCheck)
     this.guaranteesCheckServices.set(noDelegateCallGuaranteeCheck.id, noDelegateCallGuaranteeCheck)
     this.guaranteesCheckServices.set(recipientSignatureGuaranteeCheck.id, recipientSignatureGuaranteeCheck)
-  }
-
-  /**
-   * Return the Safenet Config including chains, guards and tokens supported
-   * @returns ConfigDTO
-   */
-  async getConfig(): Promise<ConfigDTO> {
-    return {
-      chains: this.chainIds,
-      guards: this.guards,
-      tokens: this.tokens,
-      processors: this.processorSafes,
-      guarantees: this.guarantees
-    }
   }
 
   /**

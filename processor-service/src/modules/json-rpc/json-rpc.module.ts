@@ -7,6 +7,6 @@ import { SafenetModule } from '../safenet/safenet.module'
   imports: [SafenetModule],
   providers: [JSONRPCService],
   controllers: [JSONRPCController],
-  exports: []
+  exports: [JSONRPCService]
 })
 export class JSONRPCModule {}

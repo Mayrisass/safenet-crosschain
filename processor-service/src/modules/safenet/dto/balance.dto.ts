@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { zc } from 'src/libs/validation/zod.custom'
+import { zc } from '../../../libs/validation/zod.custom'
 
 export const TokenBalanceBreakdownDTOSchema = z.object({
   availableBalance: z.bigint(),

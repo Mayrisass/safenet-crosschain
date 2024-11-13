@@ -15,9 +15,14 @@ import {
   RecipientSignatureRequestAlreadyExistsError,
   RecipientSignatureRequestNotFoundError
 } from './guarantee.check.recipientsignature.error'
+import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { zc } from '../../../../libs/validation/zod.custom'
+import { z } from 'zod'
+import { zodToOpenAPI } from 'nestjs-zod'
 
 @Injectable()
-@Controller('/safenet/recipient_signature')
+@ApiTags('Guarantees')
+@Controller('/guarantee/recipient_signature')
 export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
   constructor(
     @Inject(ConfigService)
@@ -87,6 +92,8 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
   // Controllers endpoints
 
   @Get('/:id')
+  @ApiOperation({ summary: 'Get a recipient signature request (rendered as HTML)' })
+  @ApiParam({ name: 'id', description: 'The ID of the recipient signature request' })
   @Render('request_signature')
   async getRequest(@Param('id') id: string): Promise<any> {
     // Get the request
@@ -103,10 +110,17 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
       chainShortName,
       tokenAddress,
       amountFormatted: formatUnits(request.amount, decimals),
-      submitUrl: `${this.configService.getOrThrow('url')}/safenet/recipient_signature/${request.id}`
+      submitUrl: `${this.configService.getOrThrow('url')}/api/v1/guarantee/recipient_signature/${request.id}`
     }
   }
 
+  @ApiOperation({ summary: 'Store a recipient signature' })
+  @ApiParam({ name: 'id', description: 'The ID of the recipient signature request' })
+  @ApiBody({
+    schema: zodToOpenAPI(z.object({ signature: zc.hex() })),
+    examples: { default: { value: { signature: '0x...' } } }
+  })
+  @ApiResponse({ status: 200, description: 'The recipient signature has been stored' })
   @Post('/:id')
   async storeSignature(@Param('id') id: string, @Body() body: { signature: Hex }): Promise<void> {
     // Get the request
@@ -160,7 +174,7 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
     }
 
     if (!signatureRequest.signature) {
-      const link = `${this.configService.getOrThrow('url')}/safenet/recipient_signature/${signatureRequest.id}`
+      const link = `${this.configService.getOrThrow('url')}/api/v1/guarantee/recipient_signature/${signatureRequest.id}`
       return this.pending({ link, id: signatureRequest.id })
     }
 

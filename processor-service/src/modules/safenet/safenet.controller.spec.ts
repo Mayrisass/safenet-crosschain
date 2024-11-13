@@ -6,7 +6,7 @@ import {
   TEST_CONFIG,
   TEST_DB_CONFIG
 } from '../../libs/test/test.utils'
-import { ConfigModule, ConfigService } from '@nestjs/config'
+import { ConfigModule } from '@nestjs/config'
 import { SafenetController } from './safenet.controller'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
@@ -99,7 +99,6 @@ describe('SafenetController', () => {
   let safeTransactionService: SafeTransactionService
   let settlementPersistence: SettlementPersistence
   let ethereumERC20Service: EthereumERC20Service
-  let configService: ConfigService
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
@@ -151,26 +150,12 @@ describe('SafenetController', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
-    configService = app.get<ConfigService>(ConfigService)
-  })
-
-  describe('safenet config', () => {
-    it('should return the safenet config according to the global config', async () => {
-      const result = await safenetController.getConfig()
-      expect(result).toEqual({
-        chains: configService.get('chains'),
-        guards: configService.get('guards'),
-        tokens: configService.get('tokens'),
-        processors: configService.get('processors.safes'),
-        guarantees: configService.get('guarantees')
-      })
-    })
   })
 
   describe('register a Safenet-enabled Safe', () => {
     it('should fail if the Safe does not exist or is not deployed - NotDeployedError', async () => {
       jest.spyOn(safeTransactionService, 'loadSafe').mockRejectedValueOnce(new SafeNotDeployedError(1, SAFE_ADDR))
-      await expect(safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
+      await expect(safenetController.registerAccount({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
         SafeNotDeployedError
       )
     })
@@ -180,31 +165,31 @@ describe('SafenetController', () => {
         ...SAFE,
         guard: '0x0000000000000000000000000000000000000000'
       })
-      await expect(safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
+      await expect(safenetController.registerAccount({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
         NoGuardError
       )
     })
 
     it('should fail if the Safe is already registered - AlreadyRegisteredError', async () => {
-      await safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
-      await expect(safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
+      await safenetController.registerAccount({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
+      await expect(safenetController.registerAccount({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).rejects.toThrow(
         SafeAlreadyExistException
       )
     })
 
     it('should fail if the Safe is not found - SafeNotFoundException', async () => {
-      await expect(safenetController.get(CHAIN_ID_SEPOLIA, 'invalid')).rejects.toThrow(SafeNotFoundException)
+      await expect(safenetController.getAccount(CHAIN_ID_SEPOLIA, 'invalid')).rejects.toThrow(SafeNotFoundException)
     })
 
     it('should register sucessfully a Safenet-enabled Safe', async () => {
-      expect(await safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).toEqual({
+      expect(await safenetController.registerAccount({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })).toEqual({
         chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
         guard: GUARD_ADDR,
         guarantees: []
       })
 
-      expect(await safenetController.get(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
+      expect(await safenetController.getAccount(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
         chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
         guard: GUARD_ADDR,
@@ -214,14 +199,16 @@ describe('SafenetController', () => {
 
     it('should register sucessfully a Safenet-enabled Safe with some guarantees', async () => {
       const guarantees = ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-      expect(await safenetController.register({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guarantees })).toEqual({
+      expect(
+        await safenetController.registerAccount({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guarantees })
+      ).toEqual({
         chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
         guard: GUARD_ADDR,
         guarantees
       })
 
-      expect(await safenetController.get(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
+      expect(await safenetController.getAccount(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
         chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
         guard: GUARD_ADDR,
@@ -232,13 +219,13 @@ describe('SafenetController', () => {
 
   describe('return a Safenet Balance', () => {
     beforeEach(async () => {
-      await safenetController.register({
+      await safenetController.registerAccount({
         chainId: CHAIN_ID_SEPOLIA,
         safe: SAFE_ADDR,
         guarantees: []
       })
 
-      await safenetController.register({
+      await safenetController.registerAccount({
         chainId: CHAIN_ID_BASE_SEPOLIA,
         safe: SAFE_ADDR,
         guarantees: []
@@ -286,7 +273,7 @@ describe('SafenetController', () => {
     })
 
     it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
-      await safenetController.register({
+      await safenetController.registerAccount({
         chainId: CHAIN_ID_BASE_SEPOLIA,
         safe: SAFE_ADDR,
         guarantees: []
@@ -304,7 +291,7 @@ describe('SafenetController', () => {
     })
 
     it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
-      await safenetController.register({
+      await safenetController.registerAccount({
         chainId: CHAIN_ID_BASE_SEPOLIA,
         safe: SAFE_ADDR,
         guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']

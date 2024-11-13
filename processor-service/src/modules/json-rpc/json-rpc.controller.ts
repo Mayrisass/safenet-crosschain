@@ -2,9 +2,12 @@ import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post } from '@ne
 import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 import { JSONRPCService } from './json-rpc.service'
 import { JSONRPCBodyDTO, JSONRPCBodyDTOSchema } from './dto/json-rpc.request.dto'
-import { JSONRPCResponseDTO } from './dto/json-rpc.response.dto'
+import { JSONRPCResponseDTO, JSONRPCResponseDTOSchema } from './dto/json-rpc.response.dto'
 import { zc } from '../../libs/validation/zod.custom'
+import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { zodToOpenAPI } from 'nestjs-zod'
 
+@ApiTags('JSON-RPC')
 @Controller('/jsonrpc')
 export class JSONRPCController {
   constructor(
@@ -12,6 +15,45 @@ export class JSONRPCController {
     private readonly jsonrpcService: JSONRPCService
   ) {}
 
+  @ApiOperation({ summary: 'Process a JSON-RPC request' })
+  @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(zc.chain()) })
+  @ApiBody({
+    schema: zodToOpenAPI(JSONRPCBodyDTOSchema),
+    examples: {
+      default: {
+        value: {
+          method: 'eth_getTransactionCount',
+          params: ['0x0000000000000000000000000000000000000001', 'latest'],
+          id: 17,
+          jsonrpc: '2.0'
+        }
+      },
+      multiple: {
+        value: [
+          {
+            method: 'eth_getTransactionCount',
+            params: ['0x0000000000000000000000000000000000000001', 'latest'],
+            id: 17,
+            jsonrpc: '2.0'
+          },
+          {
+            method: 'eth_getBlockByNumber',
+            params: ['latest', false],
+            id: 18,
+            jsonrpc: '2.0'
+          }
+        ]
+      }
+    }
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'The JSON-RPC request has been processed',
+    schema: zodToOpenAPI(JSONRPCResponseDTOSchema),
+    example: {
+      value: { id: 17, jsonrpc: '2.0', result: '0x9' }
+    }
+  })
   @Post('/:chainId')
   @HttpCode(HttpStatus.OK)
   async onRequest(

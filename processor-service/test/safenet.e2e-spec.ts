@@ -4,11 +4,18 @@ import request from 'supertest'
 import { AppModule } from '../src/app.module'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
+import {
+  CHAIN_ID_BASE_SEPOLIA,
+  CHAIN_ID_SEPOLIA,
+  mockRPCCall,
+  TEST_CONFIG,
+  TEST_DB_CONFIG
+} from '../src/libs/test/test.utils'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../src/libs/safe/safe.service'
 import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
 import { CHAINS } from '../src/libs/config/config.static'
+import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -158,11 +165,14 @@ describe('SafenetController (e2e)', () => {
     configService = app.get<ConfigService>(ConfigService)
   })
 
-  it('/safenet/config (GET)', async () => {
-    await request(app.getHttpServer())
-      .get(`/safenet/config`)
-      .expect(HttpStatus.OK)
-      .expect({
+  it('/about (GET)', async () => {
+    const { status, body } = await request(app.getHttpServer()).get(`/about`)
+
+    expect(status).toBe(HttpStatus.OK)
+    expect(body).toMatchObject({
+      name: 'processor-service',
+      version: expect.any(String),
+      config: {
         chains: [84532, 11155111, 11155420, 10200],
         guards: {
           '10200': '0xe777Da45d25a39D2425736e71a8aC55842B5b508',
@@ -191,12 +201,36 @@ describe('SafenetController (e2e)', () => {
           '11155420': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
         },
         guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      }
+    })
+  })
+
+  it('/health (GET)', async () => {
+    mockRPCCall('https://rpc_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
+    mockRPCCall('https://rpc_base_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
+    mockRPCCall('https://rpc_op_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
+    mockRPCCall('https://rpc_op_gnosis_chiado.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
+
+    await request(app.getHttpServer())
+      .get(`/health`)
+      .expect(HttpStatus.OK)
+      .expect({
+        status: 'UP',
+        connections: {
+          database: { status: 'UP' },
+          rpc: {
+            10200: { status: 'UP' },
+            84532: { status: 'UP' },
+            11155111: { status: 'UP' },
+            11155420: { status: 'UP' }
+          }
+        }
       })
   })
 
-  it('/safenet/register (POST) & /safenet/safes/:chainId/:safe (GET)', async () => {
+  it('/account (POST) & /account/:chainId/:safe (GET)', async () => {
     await request(app.getHttpServer())
-      .post('/safenet/register')
+      .post(`/account`)
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
       .expect({
@@ -206,56 +240,56 @@ describe('SafenetController (e2e)', () => {
         guarantees: []
       })
 
-    await request(app.getHttpServer()).get(`/safenet/safes/${SRC_CHAIN_ID}/${SAFE_ADDR}`).expect(HttpStatus.OK)
+    await request(app.getHttpServer()).get(`/account/${SRC_CHAIN_ID}/${SAFE_ADDR}`).expect(HttpStatus.OK)
   })
 
-  it('/safenet/safes/:chainId/:safe (GET) - BAD REQUEST', async () => {
-    await request(app.getHttpServer()).get(`/safenet/safes/invalid/${SAFE_ADDR}`).expect(HttpStatus.BAD_REQUEST)
-    await request(app.getHttpServer()).get(`/safenet/safes/${SRC_CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
+  it('/account/:chainId/:safe (GET) - BAD REQUEST', async () => {
+    await request(app.getHttpServer()).get(`/account/invalid/${SAFE_ADDR}`).expect(HttpStatus.BAD_REQUEST)
+    await request(app.getHttpServer()).get(`/account/${SRC_CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
   })
 
-  it('/safenet/balance/:safe (GET)', async () => {
+  it('/balance/:safe (GET)', async () => {
     await request(app.getHttpServer())
-      .post('/safenet/register')
+      .post(`/account`)
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
     await request(app.getHttpServer())
-      .post('/safenet/register')
+      .post(`/account`)
       .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
 
     // Get balance before having a processing safenet transaction
     await request(app.getHttpServer())
-      .get(`/safenet/balances/${SAFE_ADDR}`)
+      .get(`/balances/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
       .expect({ USDC: '1000000000', DAI: '1000000000000000000000' })
 
     // Execute a job to find and create a processing safenet transaction
     await request(app.getHttpServer())
-      .post('/safenet/findAndExecutePendingMultisigTransactions')
+      .post(`/tx/findAndExecutePendingMultisigTransactions`)
       .send()
       .expect(HttpStatus.OK)
 
     // Recall get balance
     await request(app.getHttpServer())
-      .get(`/safenet/balances/${SAFE_ADDR}`)
+      .get(`/balances/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
       .expect({ USDC: '999990000', DAI: '1000000000000000000000' })
   })
 
-  it('/safenet/tx/simulate/:chainId (GET)', async () => {
+  it('/tx/simulate/:chainId (POST)', async () => {
     await request(app.getHttpServer())
-      .post('/safenet/register')
+      .post(`/account`)
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
     await request(app.getHttpServer())
-      .post('/safenet/register')
+      .post('/account')
       .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
 
     // Simulate a transaction
     await request(app.getHttpServer())
-      .post(`/safenet/tx/simulate/${DEST_CHAIN_ID}`)
+      .post(`/tx/simulate/${DEST_CHAIN_ID}`)
       .send(PENDING_MULTISIG_TX)
       .expect(HttpStatus.OK)
       .expect({ hasError: false, hasPending: false, results: [] })
@@ -264,24 +298,24 @@ describe('SafenetController (e2e)', () => {
   it('Safenet lifecycle', async () => {
     // Reguster a new Safenet-enabled Safe
     await request(app.getHttpServer())
-      .post('/safenet/register')
+      .post(`/account`)
       .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
     await request(app.getHttpServer())
-      .post('/safenet/register')
+      .post(`/account`)
       .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
       .expect(HttpStatus.CREATED)
 
     // Find pending transaction and execute it through Safenet on the destination chain
     await request(app.getHttpServer())
-      .post('/safenet/findAndExecutePendingMultisigTransactions')
+      .post(`/tx/findAndExecutePendingMultisigTransactions`)
       .send()
       .expect(HttpStatus.OK)
       .expect({ count: 1 })
 
     // Settle on the source chain
     await request(app.getHttpServer())
-      .post('/safenet/settleProcessingSafenetSettlements')
+      .post('/tx/settleProcessingSafenetSettlements')
       .send()
       .expect(HttpStatus.OK)
       .expect({ count: 1 })

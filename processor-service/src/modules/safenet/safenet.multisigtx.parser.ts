@@ -3,7 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Address, Hash, Hex } from 'viem'
 import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested, FundsSource } from './dto/exectransaction.dto'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { CHAINS, CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
+import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 import { SafenetService } from './safenet.service'
 import { FundsSourceNotFoundError } from './safenet.error'
 import { SafeService } from '../../libs/safe/safe.service'
@@ -52,7 +52,7 @@ export class SafenetMultisigTxParser {
     if (dataDecoded) {
       // CowSwap GPv2Settlement
       //https://docs.cow.fi/cow-protocol/reference/contracts/core#deployments
-      if (to === CONTRACT_ADDRESS_BOOK[CHAINS.SEPOLIA]['CowSwapGPv2Settlement']) {
+      if (CONTRACT_ADDRESS_BOOK[chainId] && to === CONTRACT_ADDRESS_BOOK[chainId]['CowSwapGPv2Settlement']) {
         const orderId = dataDecoded['parameters'].find((param) => param.name === 'orderUid').value
         const order = await this.getCowSwapOrder(chainId, orderId)
         const { symbol } = await this.ethereumERC20Service.getToken({ chainId, token: order.sellToken })

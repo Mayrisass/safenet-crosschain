@@ -1,0 +1,59 @@
+import { Controller, Get, Inject, Logger } from '@nestjs/common'
+import { AboutDTO, AboutDTOSchema } from './dto/about.dto'
+import { version, name } from '../../../package.json'
+import { HealthDTO, HealthDTOSchema } from './dto/health.dto'
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { zodToOpenAPI } from 'nestjs-zod'
+import { StatusService } from './status.service'
+
+@ApiTags('Status')
+@Controller()
+export class StatusController {
+  private readonly logger: Logger = new Logger(StatusController.name)
+
+  constructor(
+    @Inject(StatusService)
+    private readonly statusService: StatusService
+  ) {}
+
+  @ApiOperation({ summary: 'Get service information' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns information and configuration of the service',
+    schema: zodToOpenAPI(AboutDTOSchema)
+  })
+  @Get('/about')
+  about(): AboutDTO {
+    const config = this.statusService.getConfig()
+    return {
+      name,
+      version,
+      config
+    }
+  }
+
+  @ApiOperation({ summary: 'Health checks' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns the health status of the service.',
+    schema: zodToOpenAPI(HealthDTOSchema),
+    example: { status: 'UP', connections: { database: { status: 'UP' }, rpc: { 1: { status: 'UP' } } } }
+  })
+  @Get('/health')
+  async health(): Promise<HealthDTO> {
+    const databaseStatus = await this.statusService.getDatabaseStatus()
+    const ethereumNodeStatus = await this.statusService.getEthereumNodeStatus()
+
+    const status = [...Object.values(ethereumNodeStatus), databaseStatus].every((status) => status.status === 'UP')
+      ? 'UP'
+      : 'DEGRADED'
+
+    return {
+      status,
+      connections: {
+        database: databaseStatus,
+        rpc: ethereumNodeStatus
+      }
+    }
+  }
+}

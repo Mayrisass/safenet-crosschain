@@ -1,12 +1,12 @@
-import { zc } from 'src/libs/validation/zod.custom'
+import { zc } from '../../../libs/validation/zod.custom'
 import { z } from 'zod'
 
 export const SafenetSafeDTOSchema = z
   .object({
-    safe: zc.address(),
-    chainId: zc.chain(),
-    guard: zc.address(),
-    guarantees: z.string().array()
+    safe: zc.address().describe('The Safe address'),
+    chainId: zc.chain().describe('The chain ID'),
+    guard: zc.address().describe('The Guard address'),
+    guarantees: z.string().array().describe('The guarantees for the Safe')
   })
   .required()
 

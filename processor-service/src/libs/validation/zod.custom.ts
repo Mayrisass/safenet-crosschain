@@ -7,20 +7,23 @@ const zc = {
     z
       .string()
       .refine(isAddress, 'Invalid Address')
-      .transform((val) => getAddress(val)),
+      .transform((val) => getAddress(val))
+      .describe('A valid Ethereum address'),
 
   hex: () =>
     z
       .string()
       .refine(isHex, 'Invalid Hex')
-      .transform((val) => <Hex>val),
+      .transform((val) => <Hex>val)
+      .describe('An hex string'),
 
   hash: () =>
     z
       .string()
       .length(66)
       .refine(isHash, 'Invalid Hash')
-      .transform((val) => <Hash>val),
+      .transform((val) => <Hash>val)
+      .describe('A 32 bytes hash'),
 
   chain: () =>
     z.coerce
@@ -30,9 +33,10 @@ const zc = {
         const entry = Object.values(CHAINS).find((x) => x === c)
         if (!entry) throw new Error('Invalid Chain ID')
         return entry
-      }),
+      })
+      .describe('A supportedchain ID'),
 
-  token: () => z.nativeEnum(TOKENS),
+  token: () => z.nativeEnum(TOKENS).describe('A supported token (symbol)'),
 
   bigint: () =>
     z
@@ -58,6 +62,7 @@ const zc = {
           .transform((s) => BigInt(s))
       ])
       .transform((val) => BigInt(val))
+      .describe('A BigInt')
 }
 
 export { zc }
