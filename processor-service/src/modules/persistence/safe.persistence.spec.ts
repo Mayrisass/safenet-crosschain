@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
+import { CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { SafeAlreadyExistException, SafeNotFoundException } from './persistence.error'
 import { SafenetSafeEntity } from './entity/safenet-safe.entity'
 import { SafePersistence } from './safe.persistence'
 import { Repository } from 'typeorm'
+import { TestDbModule } from '../../libs/test/test-db.module'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
@@ -18,20 +18,21 @@ const SAFE2 = { chainId: CHAIN_ID, safe: SAFE_ADDR2, guard: GUARD_ADDR }
 describe('SafePersistence', () => {
   let safePersistence: SafePersistence
   let repository: Repository<SafenetSafeEntity>
+  let app: TestingModule
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot(TEST_CONFIG),
-        TypeOrmModule.forRoot(TEST_DB_CONFIG),
-        TypeOrmModule.forFeature([SafenetSafeEntity])
-      ],
-      controllers: [],
+    app = await Test.createTestingModule({
+      imports: [TestDbModule, TypeOrmModule.forFeature([SafenetSafeEntity])],
       providers: [SafePersistence]
     }).compile()
 
     safePersistence = app.get<SafePersistence>(SafePersistence)
     repository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
   })
 
   describe('getByChainIdAndSafeAddress', () => {

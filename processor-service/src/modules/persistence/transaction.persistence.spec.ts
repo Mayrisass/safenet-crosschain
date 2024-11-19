@@ -1,6 +1,4 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { TransactionPersistence } from './transaction.persistence'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
@@ -8,6 +6,7 @@ import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
 import { Address, Hash } from 'viem'
 import { TransactionNotFoundException } from './persistence.error'
 import { CHAINS } from '../../libs/config/config.static'
+import { TestDbModule } from '../../libs/test/test-db.module'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 
@@ -46,14 +45,11 @@ const EXECUTION_HASH: Hash = '0x04bbe8b588257a39966b17440bcf000ac3fc756435217f77
 
 describe('TransactionPersistence', () => {
   let transactionPersistence: TransactionPersistence
+  let app: TestingModule
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot(TEST_CONFIG),
-        TypeOrmModule.forRoot(TEST_DB_CONFIG),
-        TypeOrmModule.forFeature([SafenetTransactionEntity])
-      ],
+    app = await Test.createTestingModule({
+      imports: [TestDbModule, TypeOrmModule.forFeature([SafenetTransactionEntity])],
       controllers: [],
       providers: [TransactionPersistence]
     }).compile()
@@ -61,9 +57,16 @@ describe('TransactionPersistence', () => {
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
   })
 
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
+  })
+
   describe('getById', () => {
     it('should throw a TransactionNotFoundException', async () => {
-      await expect(transactionPersistence.getById('donotexisting')).rejects.toThrow(TransactionNotFoundException)
+      await expect(transactionPersistence.getById('64191ab7-ec81-3fa5-a514-000000000000')).rejects.toThrow(
+        TransactionNotFoundException
+      )
     })
   })
 

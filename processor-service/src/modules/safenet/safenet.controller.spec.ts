@@ -1,12 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import {
-  CHAIN_ID_BASE_SEPOLIA,
-  CHAIN_ID_SEPOLIA,
-  generateAccount,
-  TEST_CONFIG,
-  TEST_DB_CONFIG
-} from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
 import { SafenetController } from './safenet.controller'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
@@ -30,6 +23,7 @@ import { Address } from 'viem'
 import { signMessage } from 'viem/accounts'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 import { SimulationResultStatus } from './dto/simulation.dto'
+import { TestDbModule } from '../../libs/test/test-db.module'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -99,12 +93,12 @@ describe('SafenetController', () => {
   let safeTransactionService: SafeTransactionService
   let settlementPersistence: SettlementPersistence
   let ethereumERC20Service: EthereumERC20Service
+  let app: TestingModule
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
+    app = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot(TEST_CONFIG),
-        TypeOrmModule.forRoot(TEST_DB_CONFIG),
+        TestDbModule,
         TypeOrmModule.forFeature([RecipientSignatureRequestEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
@@ -150,6 +144,11 @@ describe('SafenetController', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
   })
 
   describe('register a Safenet-enabled Safe', () => {

@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, CHAIN_ID_CHIADO, TEST_CONFIG } from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, CHAIN_ID_CHIADO } from '../../libs/test/test.utils'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import nock from 'nock'
@@ -8,6 +7,7 @@ import { Address, getAddress } from 'viem'
 import { SafenetService } from './safenet.service'
 import { FundsSourceNotFoundError } from './safenet.error'
 import { SafeService } from '../../libs/safe/safe.service'
+import { TestConfigModule } from '../../libs/test/test-config.module'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const USDC_TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
@@ -67,7 +67,7 @@ describe('SafenetMultisigTxParser', () => {
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot(TEST_CONFIG)],
+      imports: [TestConfigModule],
       controllers: [],
       providers: [
         SafenetMultisigTxParser,

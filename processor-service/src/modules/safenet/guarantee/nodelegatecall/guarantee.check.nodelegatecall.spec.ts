@@ -4,9 +4,8 @@ import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
 import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
-import { TEST_CONFIG } from '../../../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
+import { TestConfigModule } from '../../../../libs/test/test-config.module'
 
 const request: ExecTransactionDTO = {
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
@@ -44,7 +43,7 @@ describe('NoDelegateCallGuaranteeCheck', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot(TEST_CONFIG)],
+      imports: [TestConfigModule],
       providers: [NoDelegateCallGuaranteeCheck, SafeTransactionService]
     }).compile()
 

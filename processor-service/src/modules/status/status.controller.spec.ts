@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { JSONRPCSample, mockRPCCall, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
-import { ConfigModule, ConfigService } from '@nestjs/config'
-import { TypeOrmModule } from '@nestjs/typeorm'
+import { JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
+import { ConfigService } from '@nestjs/config'
 import { StatusController } from './status.controller'
 import { StatusService } from './status.service'
 import { JSONRPCService } from '../json-rpc/json-rpc.service'
 import { SafenetService } from '../safenet/safenet.service'
+import { TestDbModule } from '../../libs/test/test-db.module'
 
 export const eth_blockNumber: JSONRPCSample = {
   request: {
@@ -24,10 +24,11 @@ export const eth_blockNumber: JSONRPCSample = {
 describe('Status Controller', () => {
   let statusController: StatusController
   let configService: ConfigService
+  let app: TestingModule
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot(TEST_CONFIG), TypeOrmModule.forRoot(TEST_DB_CONFIG)],
+    app = await Test.createTestingModule({
+      imports: [TestDbModule],
       controllers: [StatusController],
       providers: [StatusService, JSONRPCService, SafenetService]
     })
@@ -37,6 +38,11 @@ describe('Status Controller', () => {
 
     statusController = app.get<StatusController>(StatusController)
     configService = app.get<ConfigService>(ConfigService)
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
   })
 
   describe('about', () => {

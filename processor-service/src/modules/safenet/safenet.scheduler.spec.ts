@@ -1,13 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import crypto, { randomUUID } from 'crypto'
-import {
-  CHAIN_ID_BASE_SEPOLIA,
-  CHAIN_ID_SEPOLIA,
-  generateAccount,
-  TEST_CONFIG,
-  TEST_DB_CONFIG
-} from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
@@ -28,6 +21,7 @@ import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
+import { TestDbModule } from '../../libs/test/test-db.module'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -104,12 +98,12 @@ describe('SafenetScheduler', () => {
   let transactionPersistence: TransactionPersistence
   let settlementPersistence: SettlementPersistence
   let txRepository: Repository<SafenetTransactionEntity>
+  let app: TestingModule
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
+    app = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot(TEST_CONFIG),
-        TypeOrmModule.forRoot(TEST_DB_CONFIG),
+        TestDbModule,
         TypeOrmModule.forFeature([RecipientSignatureRequestEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
@@ -172,6 +166,11 @@ describe('SafenetScheduler', () => {
   beforeEach(async () => {
     await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
     await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
   })
 
   describe('findAndExecutePendingMultisigTransactions', () => {

@@ -3,19 +3,15 @@ import { HttpStatus, INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import { AppModule } from '../src/app.module'
 import { ConfigModule, ConfigService } from '@nestjs/config'
-import { TypeOrmModule } from '@nestjs/typeorm'
-import {
-  CHAIN_ID_BASE_SEPOLIA,
-  CHAIN_ID_SEPOLIA,
-  mockRPCCall,
-  TEST_CONFIG,
-  TEST_DB_CONFIG
-} from '../src/libs/test/test.utils'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, mockRPCCall } from '../src/libs/test/test.utils'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../src/libs/safe/safe.service'
 import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
 import { CHAINS } from '../src/libs/config/config.static'
 import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
+import { TestConfigModule } from '../src/libs/test/test-config.module'
+import { TestDbModule } from '../src/libs/test/test-db.module'
+import { DbModule } from '../src/libs/db/db.module'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -91,8 +87,12 @@ describe('SafenetController (e2e)', () => {
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot(TEST_CONFIG), TypeOrmModule.forRoot(TEST_DB_CONFIG), AppModule]
+      imports: [AppModule]
     })
+      .overrideModule(ConfigModule)
+      .useModule(TestConfigModule)
+      .overrideModule(DbModule)
+      .useModule(TestDbModule)
       .overrideProvider(EthereumERC20Service)
       .useValue({
         getToken: ({ token }) => {
@@ -163,6 +163,11 @@ describe('SafenetController (e2e)', () => {
     await app.init()
 
     configService = app.get<ConfigService>(ConfigService)
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
   })
 
   it('/about (GET)', async () => {

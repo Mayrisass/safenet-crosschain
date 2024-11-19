@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
+import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
@@ -24,6 +23,7 @@ import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipie
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
+import { TestDbModule } from '../../libs/test/test-db.module'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -93,12 +93,12 @@ describe('SafenetService', () => {
   let ethereumERC20Service: EthereumERC20Service
   let transactionPersistence: TransactionPersistence
   let safeService: SafeService
+  let app: TestingModule
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
+    app = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot(TEST_CONFIG),
-        TypeOrmModule.forRoot(TEST_DB_CONFIG),
+        TestDbModule,
         TypeOrmModule.forFeature([
           SafenetTransactionEntity,
           RecipientSignatureRequestEntity,
@@ -157,6 +157,11 @@ describe('SafenetService', () => {
   beforeEach(async () => {
     await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
     await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
   })
 
   describe('execSafenetTransaction', () => {

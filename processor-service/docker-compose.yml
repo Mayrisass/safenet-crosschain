@@ -10,6 +10,18 @@ services:
     ports:
       - '5432:5432'
 
+  processor-db-test:
+    image: postgres
+    restart: always
+    environment:
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=safenet-test
+    container_name: processor-db-postgresql-test
+    volumes:
+      - ./.data/pgdata-test:/var/lib/postgresql/data
+    ports:
+      - '5433:5432'
+
   processor-api:
     build:
       context: .

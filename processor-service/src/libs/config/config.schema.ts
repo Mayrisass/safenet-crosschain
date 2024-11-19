@@ -8,20 +8,15 @@ export const ConfigSchema = z.object({
     origins: z.union([z.coerce.string(), z.coerce.string().array()]).default([])
   }),
   db: z.object({
-    type: z.enum(['sqlite', 'postgresql']).optional().default('sqlite'),
+    type: z.enum(['postgresql']).optional().default('postgresql'),
     logging: z.coerce.string().array().default([]),
-    sqlite: z
-      .object({
-        path: z.coerce.string().optional().default(':memory:')
-      })
-      .optional(),
     postgresql: z
       .object({
         host: z.coerce.string().optional().default('localhost'),
         port: z.coerce.number().optional().default(5432),
         username: z.coerce.string().optional().default('postgres'),
         password: z.coerce.string().optional().default('postgres'),
-        name: z.coerce.string().optional().default('postgres')
+        database: z.coerce.string().optional().default('postgres')
       })
       .optional()
   }),

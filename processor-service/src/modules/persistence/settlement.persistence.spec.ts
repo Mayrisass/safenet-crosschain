@@ -1,7 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { Repository } from 'typeorm'
-import { TEST_CONFIG, TEST_DB_CONFIG } from '../../libs/test/test.utils'
-import { ConfigModule } from '@nestjs/config'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { TransactionPersistence } from './transaction.persistence'
 import { SafenetTransactionEntity, SafenetTransactionFundsSettlementEntity } from './entity/safenet-transaction.entity'
@@ -11,6 +9,7 @@ import { SettlementNotFoundException } from './persistence.error'
 import { CHAINS } from '../../libs/config/config.static'
 import { SettlementPersistence } from './settlement.persistence'
 import { randomUUID } from 'crypto'
+import { TestDbModule } from '../../libs/test/test-db.module'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
@@ -52,12 +51,12 @@ const SETTLEMENT_HASH: Hash = '0x65863d1a34979746457bb6616de111723c23d8dcdcdc8e6
 describe('SettlementPersistence', () => {
   let settlementPersistence: SettlementPersistence
   let transactionRepository: Repository<SafenetTransactionEntity>
+  let app: TestingModule
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
+    app = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot(TEST_CONFIG),
-        TypeOrmModule.forRoot(TEST_DB_CONFIG),
+        TestDbModule,
         TypeOrmModule.forFeature([SafenetTransactionFundsSettlementEntity, SafenetTransactionEntity])
       ],
       controllers: [],
@@ -68,9 +67,16 @@ describe('SettlementPersistence', () => {
     settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
   })
 
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
+  })
+
   describe('getById', () => {
     it('should throw a SettlementNotFoundException', async () => {
-      await expect(settlementPersistence.getById('donotexisting')).rejects.toThrow(SettlementNotFoundException)
+      await expect(settlementPersistence.getById('64191ab7-ec81-43af-5afe-000000000000')).rejects.toThrow(
+        SettlementNotFoundException
+      )
     })
   })
 

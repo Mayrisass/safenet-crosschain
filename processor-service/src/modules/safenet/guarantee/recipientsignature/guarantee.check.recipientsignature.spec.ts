@@ -1,15 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
-import { generateAccount, TEST_CONFIG, TEST_DB_CONFIG } from '../../../../libs/test/test.utils'
+import { generateAccount } from '../../../../libs/test/test.utils'
 import { signMessage } from 'viem/accounts'
 import { Address, Hex } from 'viem'
 import { RecipientSignatureGuaranteeCheck } from './guarantee.check.recipientsignature'
 import { RecipientSignatureRequestEntity } from './recipientsignature.request.entity'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { ConfigModule } from '@nestjs/config'
 import { EthereumERC20Service } from '../../../../libs/ethereum/ethereum.erc20.service'
 import { InvalidRecipientSignatureError } from './guarantee.check.recipientsignature.error'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
+import { TestDbModule } from '../../../../libs/test/test-db.module'
 
 const makeRequest = (address: Address): ExecTransactionDTO => ({
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
@@ -50,14 +50,11 @@ const makeRequest = (address: Address): ExecTransactionDTO => ({
 
 describe('RecipientSignatureGuaranteeCheck', () => {
   let service: RecipientSignatureGuaranteeCheck
+  let module: TestingModule
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot(TEST_CONFIG),
-        TypeOrmModule.forRoot(TEST_DB_CONFIG),
-        TypeOrmModule.forFeature([RecipientSignatureRequestEntity])
-      ],
+    module = await Test.createTestingModule({
+      imports: [TestDbModule, TypeOrmModule.forFeature([RecipientSignatureRequestEntity])],
 
       providers: [
         RecipientSignatureGuaranteeCheck,
@@ -78,6 +75,11 @@ describe('RecipientSignatureGuaranteeCheck', () => {
     }).compile()
 
     service = module.get<RecipientSignatureGuaranteeCheck>(RecipientSignatureGuaranteeCheck)
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await module.close()
   })
 
   it('should skipped if the request is not a transfer', async () => {

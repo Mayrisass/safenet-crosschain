@@ -4,7 +4,9 @@ import { AppModule } from '../src/app.module'
 import { ConfigModule } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import supertest from 'supertest'
-import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall, TEST_CONFIG, TEST_DB_CONFIG } from '../src/libs/test/test.utils'
+import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../src/libs/test/test.utils'
+import { TestConfigModule } from '../src/libs/test/test-config.module'
+import { TestDbModule } from '../src/libs/test/test-db.module'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
@@ -45,11 +47,21 @@ describe('JSONRPCController (e2e)', () => {
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot(TEST_CONFIG), TypeOrmModule.forRoot(TEST_DB_CONFIG), AppModule]
-    }).compile()
+      imports: [AppModule]
+    })
+      .overrideModule(ConfigModule)
+      .useModule(TestConfigModule)
+      .overrideModule(TypeOrmModule)
+      .useModule(TestDbModule)
+      .compile()
 
     app = moduleFixture.createNestApplication()
     await app.init()
+  })
+
+  afterEach(async () => {
+    // This is needed to close the connection to the database
+    await app.close()
   })
 
   describe('input validation', () => {

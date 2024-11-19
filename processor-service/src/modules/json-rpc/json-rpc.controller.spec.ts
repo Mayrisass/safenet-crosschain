@@ -1,14 +1,14 @@
 import nock from 'nock'
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall, TEST_CONFIG } from '../../libs/test/test.utils'
+import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
 import { JSONRPCController } from './json-rpc.controller'
 import { JSONRPCService } from './json-rpc.service'
 import { SafenetService } from '../safenet/safenet.service'
-import { ConfigModule } from '@nestjs/config'
 import { JSONRPCRequest } from './dto/json-rpc.request.dto'
 import { ZodValidationError } from '../../libs/validation/zod.error'
 import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 import { NetworkNotSupportedError } from './json-rpc.error'
+import { TestConfigModule } from '../../libs/test/test-config.module'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
@@ -72,7 +72,7 @@ describe('JSONRPCController', () => {
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot(TEST_CONFIG)],
+      imports: [TestConfigModule],
       controllers: [JSONRPCController],
       providers: [
         JSONRPCService,

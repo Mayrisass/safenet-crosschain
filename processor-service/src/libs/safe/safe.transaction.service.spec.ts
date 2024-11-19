@@ -2,9 +2,9 @@ import { SafeTransactionService } from './safe.transaction.service'
 import { Test, TestingModule } from '@nestjs/testing'
 import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
-import { CHAIN_ID_BASE_SEPOLIA, generateAccount, TEST_CONFIG } from '../test/test.utils'
-import { ConfigModule } from '@nestjs/config'
+import { CHAIN_ID_BASE_SEPOLIA, generateAccount } from '../test/test.utils'
 import { SafeNotDeployedError } from './safe.error'
+import { TestConfigModule } from '../test/test-config.module'
 
 const CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
@@ -91,7 +91,7 @@ describe('SafeTransactionService', () => {
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot(TEST_CONFIG)],
+      imports: [TestConfigModule],
       controllers: [],
       providers: [SafeTransactionService]
     }).compile()
