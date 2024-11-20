@@ -36,21 +36,10 @@ describe('SafePersistence', () => {
   })
 
   describe('getByChainIdAndSafeAddress', () => {
-    it('should throw a SafeNotFoundException', async () => {
-      await expect(safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, 'donotexisting')).rejects.toThrow(
-        SafeNotFoundException
-      )
-    })
-  })
-
-  describe('getByChainId', () => {
-    it('should return an empty array', async () => {
-      expect(await safePersistence.getByChainId(CHAIN_ID)).toEqual([])
-    })
-
-    it('should return 2 elements', async () => {
-      await repository.save([SAFE1, SAFE2])
-      expect(await safePersistence.getByChainId(CHAIN_ID)).toEqual([SAFE1, SAFE2])
+    it('should return undefined if not found', async () => {
+      expect(
+        await safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, 'd950591e-e517-4cd2-a1eb-42ee2a2ff3d6')
+      ).toBeUndefined()
     })
   })
 
@@ -80,6 +69,27 @@ describe('SafePersistence', () => {
 
       const safe2 = await safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, SAFE_ADDR)
       expect(safe2).toMatchObject({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR })
+    })
+  })
+
+  describe('activate/deactivate', () => {
+    it('should activate/deactivate a safe', async () => {
+      await repository.save([SAFE1])
+      const safe = await safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, SAFE_ADDR)
+      expect(safe).toMatchObject({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR, active: true })
+
+      await safePersistence.deactivate(CHAIN_ID, SAFE_ADDR)
+      const safe2 = await safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, SAFE_ADDR)
+      expect(safe2).toMatchObject({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR, active: false })
+
+      await safePersistence.activate(CHAIN_ID, SAFE_ADDR)
+      const safe3 = await safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, SAFE_ADDR)
+      expect(safe3).toMatchObject({ chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR, active: true })
+    })
+
+    it('should throw a SafeNotFoundException', async () => {
+      await expect(safePersistence.activate(CHAIN_ID, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
+      await expect(safePersistence.deactivate(CHAIN_ID, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
     })
   })
 })

@@ -24,6 +24,7 @@ cp .env.sample.yaml .env.yaml
 ### Running the app
 
 ```shell
+docker compose -f docker-compose.yml up --build --force-recreate -d processor-db
 npm run start:dev
 ```
 
@@ -40,5 +41,5 @@ npm run test:cov
 
 - [NestJS](https://nestjs.com/)
 - Logs: [pino](https://getpino.io/#/)
-- Database supported: [SQLite](https://www.sqlite.org/), PostgreSQL
+- Database supported: PostgreSQL
 - ORM: [TypeORM](https://typeorm.io/)

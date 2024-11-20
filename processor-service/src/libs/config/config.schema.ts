@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { zc } from '../validation/zod.custom'
 
+export const EventsListenerConfigSchema = z.object({
+  cron: z.string().default('0 * * * * *'),
+  maxBlocksToProcess: zc.bigint().default(1000n),
+  blockConfirmations: zc.bigint().default(0n)
+})
+export type EventsListenerConfig = z.infer<typeof EventsListenerConfigSchema>
+
 export const ConfigSchema = z.object({
   node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
   port: z.coerce.number().positive().optional().default(3000),
@@ -34,6 +41,7 @@ export const ConfigSchema = z.object({
   rpc_endpoints: z.record(zc.chain(), z.string().url()),
   txs_services: z.record(zc.chain(), z.string().url()).optional(),
   tokens: z.record(zc.token(), z.record(zc.chain(), zc.address())),
-  guarantees: z.string().array().optional()
+  guarantees: z.string().array().optional(),
+  events_listener: z.record(zc.chain(), EventsListenerConfigSchema)
 })
 export type Config = z.infer<typeof ConfigSchema>

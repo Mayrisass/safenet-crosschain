@@ -9,6 +9,7 @@ import { SafeService } from '../src/libs/safe/safe.service'
 import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
 import { CHAINS } from '../src/libs/config/config.static'
 import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
+import { SafenetService } from '../src/modules/safenet/safenet.service'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { DbModule } from '../src/libs/db/db.module'
@@ -84,6 +85,7 @@ const PENDING_MULTISIG_TX = {
 describe('SafenetController (e2e)', () => {
   let app: INestApplication
   let configService: ConfigService
+  let safenetService: SafenetService
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -163,7 +165,16 @@ describe('SafenetController (e2e)', () => {
     await app.init()
 
     configService = app.get<ConfigService>(ConfigService)
+    safenetService = app.get<SafenetService>(SafenetService)
   })
+
+  const registerSafe = async ({ chainId, safe, guarantees = [] }) => {
+    await safenetService.registerSafe({
+      chainId,
+      safe,
+      guarantees
+    })
+  }
 
   afterEach(async () => {
     // This is needed to close the connection to the database
@@ -233,35 +244,14 @@ describe('SafenetController (e2e)', () => {
       })
   })
 
-  it('/account (POST) & /account/:chainId/:safe (GET)', async () => {
-    await request(app.getHttpServer())
-      .post(`/account`)
-      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
-      .expect({
-        chainId: SRC_CHAIN_ID,
-        safe: SAFE_ADDR,
-        guard: GUARD_ADDR,
-        guarantees: []
-      })
-
-    await request(app.getHttpServer()).get(`/account/${SRC_CHAIN_ID}/${SAFE_ADDR}`).expect(HttpStatus.OK)
-  })
-
   it('/account/:chainId/:safe (GET) - BAD REQUEST', async () => {
     await request(app.getHttpServer()).get(`/account/invalid/${SAFE_ADDR}`).expect(HttpStatus.BAD_REQUEST)
     await request(app.getHttpServer()).get(`/account/${SRC_CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
   })
 
   it('/balance/:safe (GET)', async () => {
-    await request(app.getHttpServer())
-      .post(`/account`)
-      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
-    await request(app.getHttpServer())
-      .post(`/account`)
-      .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
+    await registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+    await registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
 
     // Get balance before having a processing safenet transaction
     await request(app.getHttpServer())
@@ -283,14 +273,8 @@ describe('SafenetController (e2e)', () => {
   })
 
   it('/tx/simulate/:chainId (POST)', async () => {
-    await request(app.getHttpServer())
-      .post(`/account`)
-      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
-    await request(app.getHttpServer())
-      .post('/account')
-      .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
+    await registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+    await registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
 
     // Simulate a transaction
     await request(app.getHttpServer())
@@ -301,15 +285,8 @@ describe('SafenetController (e2e)', () => {
   })
 
   it('Safenet lifecycle', async () => {
-    // Reguster a new Safenet-enabled Safe
-    await request(app.getHttpServer())
-      .post(`/account`)
-      .send({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
-    await request(app.getHttpServer())
-      .post(`/account`)
-      .send({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
-      .expect(HttpStatus.CREATED)
+    await registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
+    await registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
 
     // Find pending transaction and execute it through Safenet on the destination chain
     await request(app.getHttpServer())

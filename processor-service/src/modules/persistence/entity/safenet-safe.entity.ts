@@ -10,6 +10,8 @@ export class SafenetSafeEntity {
   chainId!: number
   @Column()
   guard!: Address
+  @Column({ default: true })
+  active!: boolean
   @OneToMany(() => SafenetSafeGuaranteeEntity, (guarantee) => guarantee.safe, {
     cascade: ['insert', 'update', 'remove'],
     onDelete: 'CASCADE'

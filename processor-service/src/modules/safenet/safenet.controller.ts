@@ -1,7 +1,6 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post, UsePipes } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
 import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 import { SafenetService } from './safenet.service'
-import { RegisterSafeDTO, registerSafeDTOSchema } from './dto/registersafe.dto'
 import { Address, zeroAddress } from 'viem'
 import { SafenetScheduler } from './safenet.scheduler'
 import { zc } from '../../libs/validation/zod.custom'
@@ -23,38 +22,6 @@ export class SafenetController {
     @Inject(SafenetMultisigTxParser)
     private readonly safenetMultisigTxParser: SafenetMultisigTxParser
   ) {}
-
-  @ApiTags('Account')
-  @ApiOperation({ summary: 'Register a new Safe to Safenet' })
-  @ApiBody({
-    schema: zodToOpenAPI(registerSafeDTOSchema),
-    examples: {
-      default: {
-        value: {
-          safe: zeroAddress,
-          chainId: 1,
-          guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-        }
-      }
-    }
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Returns the Safe registered',
-    schema: zodToOpenAPI(registerSafeDTOSchema),
-    example: {
-      safe: zeroAddress,
-      guard: zeroAddress,
-      chainId: 1,
-      guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-    }
-  })
-  @Post('/account')
-  @UsePipes(new ZodValidationPipe(registerSafeDTOSchema))
-  async registerAccount(@Body() body: RegisterSafeDTO): Promise<SafenetSafeDTO> {
-    const safe = await this.safenetService.registerSafe(body)
-    return safe
-  }
 
   @ApiTags('Account')
   @ApiOperation({ summary: 'Get a Safenet account' })

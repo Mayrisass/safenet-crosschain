@@ -21,6 +21,8 @@ import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
+import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
@@ -104,7 +106,7 @@ describe('SafenetScheduler', () => {
     app = await Test.createTestingModule({
       imports: [
         TestDbModule,
-        TypeOrmModule.forFeature([RecipientSignatureRequestEntity]),
+        TypeOrmModule.forFeature([RecipientSignatureRequestEntity, SafenetSafeEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
       controllers: [],
@@ -132,6 +134,10 @@ describe('SafenetScheduler', () => {
             getBalance: ({}) => Promise.resolve(1000000000n), // 1000.000000 USDC
             getAllowance: ({}) => Promise.resolve(1000000000n) // 1000.000000 USDC
           }
+        },
+        {
+          provide: EthereumEventListenerService,
+          useValue: {}
         },
         {
           provide: SafeService,
@@ -164,8 +170,8 @@ describe('SafenetScheduler', () => {
   })
 
   beforeEach(async () => {
-    await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-    await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+    await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
+    await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
   })
 
   afterEach(async () => {

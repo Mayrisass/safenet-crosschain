@@ -30,7 +30,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1')
 
   // Swagger
-  const config = new DocumentBuilder().setTitle('Safenet Processor Service').setVersion(version).addTag('toto').build()
+  const config = new DocumentBuilder().setTitle('Safenet Processor Service').setVersion(version).build()
   const document = SwaggerModule.createDocument(app, config)
   SwaggerModule.setup('api', app, document)
 

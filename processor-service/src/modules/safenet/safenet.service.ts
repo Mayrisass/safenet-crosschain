@@ -1,7 +1,7 @@
-import { Inject, Injectable, Logger } from '@nestjs/common'
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
 import { ConfigService } from '@nestjs/config'
-import { Address, concat, Hex } from 'viem'
+import { Address, concat, getAddress, Hex, Log, parseAbiItem, slice } from 'viem'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
 import {
   InsufficientAllowanceError,
@@ -18,7 +18,6 @@ import {
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
 import { SafePersistence } from '../persistence/safe.persistence'
-import { RegisterSafeDTO } from './dto/registersafe.dto'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'
 import * as ethers from 'ethers'
@@ -29,9 +28,11 @@ import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarant
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { SafeNotFoundException } from '../persistence/persistence.error'
 
 @Injectable()
-export class SafenetService {
+export class SafenetService implements OnModuleInit {
   private readonly logger: Logger = new Logger(SafenetService.name)
   private readonly processorSafes: Record<number, Address>
   private readonly guards: Record<number, Address>
@@ -57,6 +58,8 @@ export class SafenetService {
     private readonly settlementPersistence: SettlementPersistence,
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence,
+    @Inject(EthereumEventListenerService)
+    private readonly ethereumEventListenerService: EthereumEventListenerService,
     @Inject(NoContractRecipientGuaranteeCheck)
     noContractRecipientGuaranteeCheck: NoContractRecipientGuaranteeCheck,
     @Inject(NoDelegateCallGuaranteeCheck)
@@ -78,37 +81,97 @@ export class SafenetService {
     this.guaranteesCheckServices.set(recipientSignatureGuaranteeCheck.id, recipientSignatureGuaranteeCheck)
   }
 
+  async onModuleInit() {
+    // Start listening to events
+    for (const chainId of this.chainIds) {
+      await this.ethereumEventListenerService.registerEventListener({
+        jobName: 'changed-guard',
+        chainId,
+        onEventCallback: this.onChangedGuard.bind(this),
+        eventDefinition: {
+          events: [
+            parseAbiItem('event ChangedGuard(address indexed guard)'), // v1.4.1+
+            parseAbiItem('event ChangedGuard(address guard)') // before v1.4.1
+          ]
+        }
+      })
+    }
+  }
+
   /**
-   * Register a Safenet-enabled Safe in the processor DB.
-   * Verify the Safe is deployed on the source chain and has the guard enabled
-   * Note: We should register directly from on-chain events in the future
-   * @param request RegisterSafeDTO
-   * @returns SafenetSafeDTO
-   * @throws NoGuardError
+   * Handle the ChangedGuard event
+   * Triggered by Ethereum EventsListener
+   * @param chainId Chain ID
+   * @param event Log Event
    */
-  async registerSafe(request: RegisterSafeDTO): Promise<SafenetSafeDTO> {
-    this.logger.log('registerSafe', request)
+  async onChangedGuard(chainId: number, event: Log): Promise<void> {
+    const safe = getAddress(event.address)
 
-    // TODO: Check is the chainId is supported (chains.sources)
-
-    const chainId = request.chainId
-    const { guard } = await this.safeTransactionService.loadSafe({ chainId, safeAddress: request.safe })
-
-    if (guard !== this.guards[chainId]) {
-      throw new NoGuardError(request.safe, this.guards[chainId], chainId)
+    // Extract the address of the guard
+    let guard: Address
+    if (event.data === '0x') {
+      // v1.4.1+ - field `guard` indexed
+      guard = getAddress(slice(event.topics[1] as Hex, 12)) // bytes32 to Address (20 bytes)
+    } else {
+      // before v1.4.1 - field `guard` non indexed
+      guard = getAddress(slice(event.data, 12)) // bytes32 to Address (20 bytes)
     }
 
-    // Enable all guarantees by default
-    // TODO: Should fail if an unknown guarantee is provided (use ZodPipes to validate the input)
-    const guarantees = (request.guarantees || []).filter((guarantee) => this.guarantees.includes(guarantee))
+    if (guard === this.guards[chainId]) {
+      // Note: default to all available guarantees
+      await this.registerSafe({ safe, chainId, guarantees: this.guarantees })
+    } else {
+      await this.unregisterSafe({ safe, chainId })
+    }
+  }
 
-    await this.safePersistence.store(chainId, request.safe, guard, guarantees)
+  /**
+   * Register a Safenet-enabled Safe in the processor DB.
+   * @param request {safe: Address, chainId: number, guarantees: string[]}
+   */
+  async registerSafe({
+    safe,
+    chainId,
+    guarantees
+  }: {
+    safe: Address
+    chainId: number
+    guarantees: string[]
+  }): Promise<void> {
+    this.logger.log({ msg: 'Register Safenet account', safe, chainId })
 
-    return {
-      safe: request.safe,
-      chainId,
-      guard,
-      guarantees
+    // Check if the safe is already registered and active
+    const account = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe)
+    if (account && account.active) {
+      this.logger.warn({ msg: 'Safe already registered and active', safe, chainId })
+      return
+    }
+
+    // Activate the account if it exists and was unregistered previously
+    if (account && !account.active) {
+      await this.safePersistence.activate(chainId, safe)
+    }
+
+    // Register the account if brand new
+    const guard = this.guards[chainId]
+    await this.safePersistence.store(chainId, safe, guard, guarantees)
+  }
+
+  /**
+   * Unregister a Safenet-enabled Safe from the processor DB.
+   * @param request {safe: Address, chainId: number}
+   */
+  async unregisterSafe({ safe, chainId }: { safe: Address; chainId: number }): Promise<void> {
+    this.logger.log({ msg: 'Unregister Safenet account', safe, chainId })
+    // Check if the safe is registered and active
+    const account = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe)
+    if (!account || !account.active) {
+      // skip if the safe was not registered before
+      return
+    }
+
+    if (account.active) {
+      await this.safePersistence.deactivate(chainId, safe)
     }
   }
 
@@ -117,14 +180,19 @@ export class SafenetService {
    * @param chainId Chain ID
    * @param safe Address of the Safe
    * @returns SafenetSafeDTO
+   * @throws SafeNotFoundException
    */
   async getSafe(chainId: number, safe: Address): Promise<SafenetSafeDTO> {
-    const { guard, guarantees } = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe)
+    const account = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe, { active: true })
+    if (!account) {
+      throw new SafeNotFoundException(safe)
+    }
+
     return {
       safe,
       chainId,
-      guard,
-      guarantees: guarantees.map(({ guarantee }) => guarantee)
+      guard: account.guard,
+      guarantees: account.guarantees.map(({ guarantee }) => guarantee)
     }
   }
 
@@ -132,7 +200,6 @@ export class SafenetService {
    * Get Safenet balance for a given Safenet Safe
    * @param safe Address of the Safe
    * @returns BalanceDTO
-   * @throws NoGuardError
    */
   async getBalance(safe: Address): Promise<BalanceDTO> {
     const response: BalanceDTO = {}
@@ -185,7 +252,7 @@ export class SafenetService {
    * Simulate a Safenet transaction against the guarantees
    * @param request ExecTransactionDTO
    * @returns SafenetTransactionEntity
-   * @throws InsufficientAllowanceError
+   * @throws InvalidGuaranteeIdError
    */
   async runGuaranteeChecks(request: ExecTransactionDTO): Promise<SimulationResultDTO> {
     const response: SimulationResultDTO = {

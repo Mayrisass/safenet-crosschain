@@ -7,7 +7,7 @@ import {
   SafenetTransactionEntity,
   SafenetTransactionFundsSettlementEntity
 } from '../persistence/entity/safenet-transaction.entity'
-import { TypeOrmModule } from '@nestjs/typeorm'
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { PersistenceModule } from '../persistence/persistence.module'
 import { InsufficientAllowanceError, NoGuardError, ProcessorInsufficientBalanceError } from './safenet.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
@@ -23,6 +23,11 @@ import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipie
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
+import { Address, Hex, Log, padHex, zeroAddress } from 'viem'
+import { SafeNotFoundException } from '../persistence/persistence.error'
+import { Repository } from 'typeorm'
 import { TestDbModule } from '../../libs/test/test-db.module'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
@@ -93,6 +98,7 @@ describe('SafenetService', () => {
   let ethereumERC20Service: EthereumERC20Service
   let transactionPersistence: TransactionPersistence
   let safeService: SafeService
+  let safeRepository: Repository<SafenetSafeEntity>
   let app: TestingModule
 
   beforeEach(async () => {
@@ -100,6 +106,7 @@ describe('SafenetService', () => {
       imports: [
         TestDbModule,
         TypeOrmModule.forFeature([
+          SafenetSafeEntity,
           SafenetTransactionEntity,
           RecipientSignatureRequestEntity,
           SafenetTransactionFundsSettlementEntity
@@ -136,6 +143,10 @@ describe('SafenetService', () => {
           }
         },
         {
+          provide: EthereumEventListenerService,
+          useValue: {}
+        },
+        {
           provide: SafeTransactionService,
           useValue: {
             loadSafe: ({ safeAddress, chainId }) => Promise.resolve({ ...SAFE, chainId, address: safeAddress }),
@@ -152,11 +163,71 @@ describe('SafenetService', () => {
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     safeService = app.get<SafeService>(SafeService)
+    safeRepository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
   })
 
-  beforeEach(async () => {
-    await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-    await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+  describe('register/unregister a Safenet-enabled Safe', () => {
+    const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
+      ({
+        eventName: 'ChangedGuard',
+        address: safeAddress,
+        blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+        blockNumber: 5338747n,
+        data: '0x',
+        logIndex: 65,
+        removed: false,
+        topics: [
+          '0x1151116914515bc0891ff9047a6cb32cf902546f83066499bcf8ba33d2353fa2',
+          padHex(guardAddress as Hex, { size: 32 })
+        ],
+        transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+        transactionIndex: 50
+      }) as Log
+
+    it('should register sucessfully a Safenet-enabled Safe with some guarantees', async () => {
+      const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
+      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+
+      expect(await safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
+        chainId: CHAIN_ID_SEPOLIA,
+        safe: SAFE_ADDR,
+        guard: GUARD_ADDR,
+        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      })
+    })
+
+    it('should do nothing if the Safe is already registered', async () => {
+      const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
+      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+      expect(await safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
+        chainId: CHAIN_ID_SEPOLIA,
+        safe: SAFE_ADDR,
+        guard: GUARD_ADDR,
+        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      })
+    })
+
+    it('should unregister a Safenet-enabled Safe', async () => {
+      const event1 = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
+      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event1)
+      const event2 = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
+      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event2)
+
+      await expect(safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
+
+      const safe = await safeRepository.findOneBy({ safe: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
+      expect(safe).toMatchObject({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guard: GUARD_ADDR, active: false })
+    })
+
+    it('should do nothing if the Safe is not registered', async () => {
+      const event = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
+      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+
+      const safe = await safeRepository.findOneBy({ safe: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
+      expect(safe).toBeNull()
+      await expect(safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
+    })
   })
 
   afterEach(async () => {
@@ -165,6 +236,11 @@ describe('SafenetService', () => {
   })
 
   describe('execSafenetTransaction', () => {
+    beforeEach(async () => {
+      await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
+      await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
+    })
+
     it('should fail due to a low USDC balance of the processor safe (liquidity pool)', async () => {
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
       await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(ProcessorInsufficientBalanceError)

@@ -64,6 +64,7 @@ export class Init1731418902757 implements MigrationInterface {
                  "safe"    character varying NOT NULL,
                  "chainId" integer           NOT NULL,
                  "guard"   character varying NOT NULL,
+                 "active"  boolean           NOT NULL DEFAULT TRUE,
                  CONSTRAINT "PK_fdd243e98914e15ce85ca2b5707" PRIMARY KEY ("safe", "chainId")
              )`
     )

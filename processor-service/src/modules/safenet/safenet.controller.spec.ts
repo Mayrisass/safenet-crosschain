@@ -6,7 +6,6 @@ import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service
 import { SafeService } from '../../libs/safe/safe.service'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { PersistenceModule } from '../persistence/persistence.module'
-import { SafeNotDeployedError } from '../../libs/safe/safe.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafenetScheduler } from './safenet.scheduler'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
@@ -21,11 +20,12 @@ import { Address } from 'viem'
 import { signMessage } from 'viem/accounts'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 import { SimulationResultStatus } from './dto/simulation.dto'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import supertest from 'supertest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
-import { NoGuardError } from './safenet.error'
-import { SafeAlreadyExistException, SafeNotFoundException } from '../persistence/persistence.error'
+import { SafeNotFoundException } from '../persistence/persistence.error'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -91,7 +91,7 @@ const makePendingMultisigTx = (address: Address): SafeMultisigTransactionRespons
 })
 
 describe('SafenetController', () => {
-  let safeTransactionService: SafeTransactionService
+  let safenetService: SafenetService
   let settlementPersistence: SettlementPersistence
   let ethereumERC20Service: EthereumERC20Service
   let app: INestApplication
@@ -100,7 +100,7 @@ describe('SafenetController', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [
         TestDbModule,
-        TypeOrmModule.forFeature([RecipientSignatureRequestEntity]),
+        TypeOrmModule.forFeature([RecipientSignatureRequestEntity, SafenetSafeEntity]),
         PersistenceModule // TODO: Should be mocked in theory...
       ],
       controllers: [SafenetController],
@@ -129,6 +129,12 @@ describe('SafenetController', () => {
           }
         },
         {
+          provide: EthereumEventListenerService,
+          useValue: {
+            registerEventListener: jest.fn()
+          }
+        },
+        {
           provide: SafeService,
           useValue: {}
         },
@@ -144,7 +150,7 @@ describe('SafenetController', () => {
     app = moduleFixture.createNestApplication()
     await app.init()
 
-    safeTransactionService = app.get(SafeTransactionService)
+    safenetService = app.get(SafenetService)
     settlementPersistence = app.get(SettlementPersistence)
     ethereumERC20Service = app.get(EthereumERC20Service)
   })
@@ -153,6 +159,22 @@ describe('SafenetController', () => {
     // This is needed to close the connection to the database
     await app.close()
   })
+
+  const registerSafe = async ({
+    chainId,
+    safe,
+    guarantees = []
+  }: {
+    chainId: number
+    safe: Address
+    guarantees?: string[]
+  }) => {
+    await safenetService.registerSafe({
+      chainId,
+      safe,
+      guarantees
+    })
+  }
 
   describe('GET /account/:chainId/:safe', () => {
     it('should fail if the Safe is not found', async () => {
@@ -175,13 +197,7 @@ describe('SafenetController', () => {
     })
 
     it('should return the Safenet-enabled Safe', async () => {
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR
-        })
-        .expect(HttpStatus.CREATED)
+      await registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
 
       await supertest(app.getHttpServer())
         .get(`/account/${CHAIN_ID_SEPOLIA}/${SAFE_ADDR}`)
@@ -191,123 +207,14 @@ describe('SafenetController', () => {
           safe: SAFE_ADDR,
           guard: GUARD_ADDR,
           guarantees: []
-        })
-    })
-  })
-
-  describe('POST /account', () => {
-    it('should fail if the Safe does not exist or is not deployed', async () => {
-      jest.spyOn(safeTransactionService, 'loadSafe').mockRejectedValueOnce(new SafeNotDeployedError(1, SAFE_ADDR))
-
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR
-        })
-        .expect(HttpStatus.BAD_REQUEST)
-    })
-
-    it('should fail if Safenet is not enabled on the Safe (no guard) ', async () => {
-      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue({
-        ...SAFE,
-        guard: '0x0000000000000000000000000000000000000000'
-      })
-
-      const expectedError = new NoGuardError(SAFE_ADDR, GUARD_ADDR, CHAIN_ID_SEPOLIA)
-
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR
-        })
-        .expect({
-          statusCode: expectedError.getStatus(),
-          message: expectedError.message
-        })
-    })
-
-    it('should fail if the Safe is already registered', async () => {
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR
-        })
-        .expect(HttpStatus.CREATED)
-
-      const expectedError = new SafeAlreadyExistException(SAFE_ADDR)
-
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR
-        })
-        .expect({
-          statusCode: expectedError.getStatus(),
-          message: expectedError.message
-        })
-    })
-
-    it('should register sucessfully a Safenet-enabled Safe', async () => {
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR
-        })
-        .expect(HttpStatus.CREATED)
-
-      await supertest(app.getHttpServer())
-        .get(`/account/${CHAIN_ID_SEPOLIA}/${SAFE_ADDR}`)
-        .expect(HttpStatus.OK)
-        .expect({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR,
-          guard: GUARD_ADDR,
-          guarantees: []
-        })
-    })
-
-    it('should register sucessfully a Safenet-enabled Safe with some guarantees', async () => {
-      const guarantees = ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR,
-          guarantees
-        })
-        .expect(HttpStatus.CREATED)
-
-      await supertest(app.getHttpServer())
-        .get(`/account/${CHAIN_ID_SEPOLIA}/${SAFE_ADDR}`)
-        .expect(HttpStatus.OK)
-        .expect({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR,
-          guard: GUARD_ADDR,
-          guarantees
         })
     })
   })
 
   describe('GET /balances/:safe', () => {
     beforeEach(async () => {
-      await supertest(app.getHttpServer()).post(`/account`).send({
-        chainId: CHAIN_ID_SEPOLIA,
-        safe: SAFE_ADDR,
-        guarantees: []
-      })
-
-      await supertest(app.getHttpServer()).post(`/account`).send({
-        chainId: CHAIN_ID_BASE_SEPOLIA,
-        safe: SAFE_ADDR,
-        guarantees: []
-      })
+      await registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
+      await registerSafe({ chainId: CHAIN_ID_BASE_SEPOLIA, safe: SAFE_ADDR })
     })
 
     it('should return a Safenet Balance', async () => {
@@ -367,14 +274,7 @@ describe('SafenetController', () => {
     })
 
     it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR,
-          guarantees: []
-        })
-        .expect(HttpStatus.CREATED)
+      await registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
 
       await supertest(app.getHttpServer())
         .post(`/tx/simulate/${CHAIN_ID_SEPOLIA}`)
@@ -388,14 +288,11 @@ describe('SafenetController', () => {
     })
 
     it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
-      await supertest(app.getHttpServer())
-        .post(`/account`)
-        .send({
-          chainId: CHAIN_ID_BASE_SEPOLIA,
-          safe: SAFE_ADDR,
-          guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-        })
-        .expect(HttpStatus.CREATED)
+      await registerSafe({
+        chainId: CHAIN_ID_BASE_SEPOLIA,
+        safe: SAFE_ADDR,
+        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      })
 
       const { address, privateKey } = generateAccount()
       const request = makePendingMultisigTx(address)

@@ -18,6 +18,7 @@ export class SafePersistence {
    * Persist a Safenet-enabled Safe into the DB
    * @param safeAddress Address of the Safe
    * @param guard Address of the Guard attached to the Safe
+   * @param guarantees Array of guarantees for the Safe
    * @returns SafenetSafeEntity
    * @throws SafeAlreadyExistException
    */
@@ -43,48 +44,68 @@ export class SafePersistence {
   }
 
   /**
-   * Read a Safenet-enabled Safe from the DB
+   * Activate a Safenet-enabled Safe
+   * @param chainId Chain ID
    * @param safeAddress Address of the Safe
-   * @returns SafenetSafeEntity
    * @throws SafeNotFoundException
    */
-  async getByChainIdAndSafeAddress(chainId: number, safeAddress: Address): Promise<SafenetSafeEntity> {
+  async activate(chainId: number, safeAddress: Address): Promise<void> {
+    if (!(await this.repository.exists({ where: { safe: safeAddress, chainId: chainId } }))) {
+      throw new SafeNotFoundException(safeAddress)
+    }
+    await this.repository.update({ safe: safeAddress, chainId }, { active: true })
+  }
+
+  /**
+   * Deactivate a Safenet-enabled Safe
+   * @param chainId Chain ID
+   * @param safeAddress Address of the Safe
+   * @throws SafeNotFoundException
+   */
+  async deactivate(chainId: number, safeAddress: Address): Promise<void> {
+    if (!(await this.repository.exists({ where: { safe: safeAddress, chainId: chainId } }))) {
+      throw new SafeNotFoundException(safeAddress)
+    }
+    await this.repository.update({ safe: safeAddress, chainId }, { active: false })
+  }
+
+  /**
+   * Read a Safenet-enabled Safe from the DB
+   * @param chainId Chain ID
+   * @param safeAddress Address of the Safe
+   * @param options Optional options to filter the query
+   * @returns SafenetSafeEntity | undefined
+   */
+  async getByChainIdAndSafeAddress(
+    chainId: number,
+    safeAddress: Address,
+    options?: { active?: boolean }
+  ): Promise<SafenetSafeEntity | undefined> {
     const safe = await this.repository.findOne({
-      where: { chainId, safe: safeAddress },
+      where: { chainId, safe: safeAddress, ...(options?.active ? { active: options.active } : {}) },
       relations: { guarantees: true }
     })
 
-    if (!safe) {
-      throw new SafeNotFoundException(safeAddress)
+    if (safe) {
+      return safe
     }
-    return safe
   }
 
   /**
-   * Get all Safenet-enabled Safes for a given chain
-   * @param chainId Chain ID
-   * @returns Array of SafenetSafeEntity
-   */
-  async getByChainId(chainId: number): Promise<SafenetSafeEntity[]> {
-    const safes = await this.repository.findBy({ chainId })
-    return safes
-  }
-
-  /**
-   * Get all Safenet-enabled Safes for a given address
+   * Get all active Safenet-enabled Safes for a given address
    * @param address Address
    * @returns Array of SafenetSafeEntity
    */
   async getByAddress(address: Address): Promise<SafenetSafeEntity[]> {
-    const safes = await this.repository.findBy({ safe: address })
+    const safes = await this.repository.findBy({ safe: address, active: true })
     return safes
   }
 
   /**
-   * Get all Safenet-enabled Safes
-   * @returns Array of Address
+   * Get all active Safenet-enabled Safes
+   * @returns Array of SafenetSafeEntity
    */
   async getAll(): Promise<SafenetSafeEntity[]> {
-    return this.repository.find()
+    return this.repository.findBy({ active: true })
   }
 }
