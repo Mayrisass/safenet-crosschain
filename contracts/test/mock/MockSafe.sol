@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.26;
 
-import {ISafe, Enum} from "../../src/interfaces/ISafe.sol";
+import {ISafe, Enum} from "@/interfaces/ISafe.sol";
 
 contract MockSafe is ISafe {
     bytes32 private constant DOMAIN_SEPARATOR_TYPEHASH =

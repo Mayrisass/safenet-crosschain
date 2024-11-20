@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.26;
 
-import {Test} from "forge-std/Test.sol";
-import {ProcessorManager} from "../src/base/ProcessorManager.sol";
-import {Guard} from "../src/Guard.sol";
-import {Enum} from "../src/interfaces/IGuard.sol";
-import {ISafe} from "../src/interfaces/ISafe.sol";
+import {Test} from "@forge-std/Test.sol";
+import {ProcessorManager} from "@/base/ProcessorManager.sol";
+import {Guard} from "@/Guard.sol";
+import {Enum} from "@/interfaces/IGuard.sol";
+import {ISafe} from "@/interfaces/ISafe.sol";
 import {MockSafe} from "./mock/MockSafe.sol";
 
 contract GuardProcessorsTest is Test {
