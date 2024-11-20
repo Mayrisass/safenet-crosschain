@@ -1,4 +1,5 @@
-import { Test, TestingModule } from '@nestjs/testing'
+import { Test } from '@nestjs/testing'
+import supertest from 'supertest'
 import { JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
 import { ConfigService } from '@nestjs/config'
 import { StatusController } from './status.controller'
@@ -6,6 +7,7 @@ import { StatusService } from './status.service'
 import { JSONRPCService } from '../json-rpc/json-rpc.service'
 import { SafenetService } from '../safenet/safenet.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { INestApplication } from '@nestjs/common'
 
 export const eth_blockNumber: JSONRPCSample = {
   request: {
@@ -22,12 +24,11 @@ export const eth_blockNumber: JSONRPCSample = {
 }
 
 describe('Status Controller', () => {
-  let statusController: StatusController
   let configService: ConfigService
-  let app: TestingModule
+  let app: INestApplication
 
   beforeEach(async () => {
-    app = await Test.createTestingModule({
+    const moduleFixture = await Test.createTestingModule({
       imports: [TestDbModule],
       controllers: [StatusController],
       providers: [StatusService, JSONRPCService, SafenetService]
@@ -36,8 +37,10 @@ describe('Status Controller', () => {
       .useValue({})
       .compile()
 
-    statusController = app.get<StatusController>(StatusController)
-    configService = app.get<ConfigService>(ConfigService)
+    configService = moduleFixture.get<ConfigService>(ConfigService)
+
+    app = moduleFixture.createNestApplication()
+    await app.init()
   })
 
   afterEach(async () => {
@@ -47,8 +50,9 @@ describe('Status Controller', () => {
 
   describe('about', () => {
     it('should return the /about response', async () => {
-      const result = statusController.about()
-      expect(result).toEqual({
+      const result = await supertest(app.getHttpServer()).get('/about').expect(200)
+
+      expect(result.body).toEqual({
         name: 'processor-service',
         version: expect.any(String),
         config: {
@@ -69,8 +73,8 @@ describe('Status Controller', () => {
       mockRPCCall('https://rpc_op_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
       mockRPCCall('https://rpc_op_gnosis_chiado.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
 
-      const result = await statusController.health()
-      expect(result).toEqual({
+      const result = await supertest(app.getHttpServer()).get('/health').expect(200)
+      expect(result.body).toEqual({
         status: 'UP',
         connections: {
           database: { status: 'UP' },
@@ -96,10 +100,9 @@ describe('Status Controller', () => {
       mockRPCCall('https://rpc_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
       mockRPCCall('https://rpc_base_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
       mockRPCCall('https://rpc_op_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
-      //mockRPCCall('https://rpc_op_gnosis_chiado.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
 
-      const result = await statusController.health()
-      expect(result).toEqual({
+      const result = await supertest(app.getHttpServer()).get('/health').expect(200)
+      expect(result.body).toEqual({
         status: 'DEGRADED',
         connections: {
           database: { status: 'UP' },
