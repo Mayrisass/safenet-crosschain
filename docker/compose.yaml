@@ -1,0 +1,196 @@
+name: safenet
+
+volumes:
+  nginx-homechain-txs:
+  nginx-chain1-txs:
+  nginx-chain2-txs:
+
+x-node: &node
+  build: ./node
+  image: safe-global/safenet-dev-node
+  pull_policy: never
+
+x-healthcheck: &healthcheck
+  interval: 30s
+  timeout: 30s
+  retries: 3
+
+x-txs: &txs
+  image: safeglobal/safe-transaction-service:latest
+  restart: always
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+x-txs-worker: &txs-worker
+  <<: *txs
+  # Unfortunately, `podman compose` doesn't work with `condition: service_healthy` dependencies. Use
+  # a `sleep` to work around this for now.
+  command: sh -c 'sleep 5; docker/web/celery/worker/run.sh'
+  environment:
+    WORKER_QUEUES: default,indexing,contracts,tokens,notifications,webhooks
+  healthcheck:
+    test: ["CMD", "celery", "inspect", "ping"]
+    <<: *healthcheck
+
+x-txs-web: &txs-web
+  <<: *txs
+  working_dir: /app
+  command: docker/web/run_web.sh
+
+x-txs-scheduler: &txs-scheduler
+  <<: *txs
+  command: docker/web/celery/scheduler/run.sh
+
+services:
+  postgres:
+    image: postgres:14-alpine
+    command: -c 'max_connections=250'
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_PASSWORD: passwort
+    volumes:
+      - ./postgres/create-databases.sh:/docker-entrypoint-initdb.d/create-databases.sh
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      <<: *healthcheck
+
+  redis:
+    image: redis:alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      <<: *healthcheck
+
+  rabbitmq:
+    image: rabbitmq:alpine
+    volumes:
+      - ./rabbitmq/99-load-definitions.conf:/etc/rabbitmq/conf.d/99-load-definitions.conf
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json
+    healthcheck:
+      # There is a weird initialization race condition which causes RabbitMQ to crash if we don't
+      # wait until the Erlang cookie is written to disk. Sleep as a work-around.
+      test: sh -c 'sleep 5; rabbitmq-diagnostics -q ping'
+      <<: *healthcheck
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "8545:8545"
+      - "8000:8000"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx-homechain-txs:/nginx-homechain-txs
+      - nginx-chain1-txs:/nginx-chain1-txs
+      - nginx-chain2-txs:/nginx-chain2-txs
+    depends_on:
+      - homechain-node
+      - chain1-node
+      - chain2-node
+      - homechain-txs-web
+      - chain1-txs-web
+      - chain2-txs-web
+
+
+  ##############################################################################
+  ###                           Homechain services                           ###
+  ##############################################################################
+
+  homechain-node:
+    <<: *node
+    environment:
+      CHAIN_ID: 31337
+
+  homechain-txs-worker:
+    <<: *txs-worker
+    env_file:
+      - txs/common.env
+      - txs/homechain.env
+
+  homechain-txs-web:
+    <<: *txs-web
+    env_file:
+      - txs/common.env
+      - txs/homechain.env
+    depends_on:
+      homechain-txs-worker:
+        condition: service_healthy
+    volumes:
+      - nginx-homechain-txs:/nginx
+
+  homechain-txs-scheduler:
+    <<: *txs-scheduler
+    env_file:
+      - txs/common.env
+      - txs/homechain.env
+
+  ##############################################################################
+  ###                             Chain1 services                            ###
+  ##############################################################################
+
+  chain1-node:
+    <<: *node
+    environment:
+      CHAIN_ID: 31337001
+    depends_on:
+      - homechain-node
+
+  chain1-txs-worker:
+    <<: *txs-worker
+    env_file:
+      - txs/common.env
+      - txs/chain1.env
+
+  chain1-txs-web:
+    <<: *txs-web
+    env_file:
+      - txs/common.env
+      - txs/chain1.env
+    depends_on:
+      chain1-txs-worker:
+        condition: service_healthy
+    volumes:
+      - nginx-chain1-txs:/nginx
+
+  chain1-txs-scheduler:
+    <<: *txs-scheduler
+    env_file:
+      - txs/common.env
+      - txs/chain1.env
+
+  ##############################################################################
+  ###                             Chain2 services                            ###
+  ##############################################################################
+
+  chain2-node:
+    <<: *node
+    environment:
+      CHAIN_ID: 31337002
+    depends_on:
+      - homechain-node
+
+  chain2-txs-worker:
+    <<: *txs-worker
+    env_file:
+      - txs/common.env
+      - txs/chain2.env
+
+  chain2-txs-web:
+    <<: *txs-web
+    env_file:
+      - txs/common.env
+      - txs/chain2.env
+    depends_on:
+      chain2-txs-worker:
+        condition: service_healthy
+    volumes:
+      - nginx-chain2-txs:/nginx
+
+  chain2-txs-scheduler:
+    <<: *txs-scheduler
+    env_file:
+      - txs/common.env
+      - txs/chain2.env
