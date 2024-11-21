@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { SchedulerRegistry } from '@nestjs/schedule'
+import { createMock, DeepMocked } from '@golevelup/ts-jest'
 import { CronJob } from 'cron'
 import { EthereumEventListenerService } from './ethereum.eventslistener.service'
 import { CHAIN_ID_SEPOLIA } from '../test/test.utils'
@@ -42,45 +43,29 @@ const makeTransferEvent = (blockNumber: bigint) =>
     transactionIndex: 50
   }) as Log
 
-const cronJobs: Array<CronJob> = []
-
 describe('EthereumEventListenerService', () => {
+  let testingModule: TestingModule
   let service: EthereumEventListenerService
   let repository: Repository<EventsListenerEntity>
-  let ethereumService: EthereumService
+  let ethereumService: DeepMocked<EthereumService>
   let schedulerRegistry: SchedulerRegistry
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    testingModule = await Test.createTestingModule({
       imports: [TestDbModule, TypeOrmModule.forFeature([EventsListenerEntity])],
-      providers: [
-        EthereumEventListenerService,
-        {
-          provide: SchedulerRegistry,
-          useValue: {
-            doesExist: jest.fn(),
-            addCronJob: jest.fn().mockImplementation((_, c) => cronJobs.push(c))
-          }
-        },
-        {
-          provide: EthereumService,
-          useValue: {
-            getBlockNumber: jest.fn(),
-            getLogs: jest.fn()
-          }
-        }
-      ]
-    }).compile()
+      providers: [EthereumEventListenerService, SchedulerRegistry]
+    })
+      .useMocker(createMock)
+      .compile()
 
-    service = module.get<EthereumEventListenerService>(EthereumEventListenerService)
-    repository = module.get<Repository<EventsListenerEntity>>(getRepositoryToken(EventsListenerEntity))
-    ethereumService = module.get<EthereumService>(EthereumService)
-    schedulerRegistry = module.get<SchedulerRegistry>(SchedulerRegistry)
+    service = testingModule.get<EthereumEventListenerService>(EthereumEventListenerService)
+    repository = testingModule.get<Repository<EventsListenerEntity>>(getRepositoryToken(EventsListenerEntity))
+    ethereumService = testingModule.get(EthereumService)
+    schedulerRegistry = testingModule.get(SchedulerRegistry)
   })
 
-  afterAll(() => {
-    // Stop all started cron jobs
-    cronJobs.forEach((cron) => cron.stop())
+  afterEach(async () => {
+    await testingModule.close()
   })
 
   describe('registerEventListener', () => {
