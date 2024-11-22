@@ -21,7 +21,11 @@ import { TestConfigModule } from './test-config.module'
         port: +configService.get('db.postgresql.port'),
         username: configService.get('db.postgresql.username'),
         password: configService.get('db.postgresql.password'),
-        database: configService.get('db.postgresql.database'),
+        // Since we run the tests against a real database, and jest runs in parallel, that means that the tests may fail or behave inconsistently.
+        // Like one test run may be dropping the database and another one at the same time may be running migrations.
+        // To avoid this, we create a separate database to use for the each jest worker.
+        // See: /scripts/postgres-create-test-databases.sh
+        database: configService.get('db.postgresql.database') + '-' + process.env.JEST_WORKER_ID,
         entities: [__dirname + '/../../**/*.entity{.ts,.js}'],
         migrations: [__dirname + '/../db/migrations/*{.ts,.js}'],
         migrationsRun: true,

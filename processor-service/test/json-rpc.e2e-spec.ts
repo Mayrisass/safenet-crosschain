@@ -2,11 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { AppModule } from '../src/app.module'
 import { ConfigModule } from '@nestjs/config'
-import { TypeOrmModule } from '@nestjs/typeorm'
 import supertest from 'supertest'
 import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../src/libs/test/test.utils'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
+import { DbModule } from '../src/libs/db/db.module'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
@@ -51,7 +51,7 @@ describe('JSONRPCController (e2e)', () => {
     })
       .overrideModule(ConfigModule)
       .useModule(TestConfigModule)
-      .overrideModule(TypeOrmModule)
+      .overrideModule(DbModule)
       .useModule(TestDbModule)
       .compile()
 
