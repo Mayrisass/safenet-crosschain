@@ -53,7 +53,7 @@ describe('Status Controller', () => {
       const result = await supertest(app.getHttpServer()).get('/about').expect(200)
 
       expect(result.body).toEqual({
-        name: 'processor-service',
+        name: '@safe-global/safenet-processor-service',
         version: expect.any(String),
         config: {
           chains: configService.get('chains'),

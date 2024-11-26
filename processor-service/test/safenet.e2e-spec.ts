@@ -186,7 +186,7 @@ describe('SafenetController (e2e)', () => {
 
     expect(status).toBe(HttpStatus.OK)
     expect(body).toMatchObject({
-      name: 'processor-service',
+      name: '@safe-global/safenet-processor-service',
       version: expect.any(String),
       config: {
         chains: [84532, 11155111, 11155420, 10200],
