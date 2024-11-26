@@ -188,6 +188,7 @@ describe('SafenetController (e2e)', () => {
     expect(body).toMatchObject({
       name: '@safe-global/safenet-processor-service',
       version: expect.any(String),
+      buildNumber: expect.any(String),
       config: {
         chains: [84532, 11155111, 11155420, 10200],
         guards: {

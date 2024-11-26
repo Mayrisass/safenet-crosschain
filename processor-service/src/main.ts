@@ -6,7 +6,6 @@ import { ConfigService } from '@nestjs/config'
 import { Logger as NestLogger } from '@nestjs/common'
 import { join } from 'path'
 import { NestExpressApplication } from '@nestjs/platform-express'
-import { version } from '../package.json'
 
 // Keep this import so the patch to BigInt is applied (JS "executes" the file when imported)
 import './libs/utils'
@@ -30,7 +29,10 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1')
 
   // Swagger
-  const config = new DocumentBuilder().setTitle('Safenet Processor Service').setVersion(version).build()
+  const config = new DocumentBuilder()
+    .setTitle('Safenet Processor Service')
+    .setVersion(process.env.APPLICATION_VERSION ?? '')
+    .build()
   const document = SwaggerModule.createDocument(app, config)
   SwaggerModule.setup('api', app, document)
 

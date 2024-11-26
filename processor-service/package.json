@@ -1,6 +1,5 @@
 {
   "name": "@safe-global/safenet-processor-service",
-  "version": "0.1.0",
   "private": true,
   "license": "LGPL-3.0-only",
   "scripts": {
@@ -16,6 +15,7 @@
     "test:all": "npm run test && npm run test:e2e",
     "test:watch": "jest --watch",
     "test:cov": "npm run test -- --coverage",
+    "test:ci": "npm run test -- --ci --json --coverage --testLocationInResults --outputFile=report.json",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "./scripts/run_tests.sh e2e",
     "typeorm:migration:run": "npx typeorm-ts-node-commonjs migration:run -d './src/libs/db/db.data-source.ts'",

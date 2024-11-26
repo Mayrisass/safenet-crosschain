@@ -1,10 +1,10 @@
 import { Controller, Get, Inject, Logger } from '@nestjs/common'
 import { AboutDTO, AboutDTOSchema } from './dto/about.dto'
-import { version, name } from '../../../package.json'
 import { HealthDTO, HealthDTOSchema } from './dto/health.dto'
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zodToOpenAPI } from 'nestjs-zod'
 import { StatusService } from './status.service'
+import { name } from '../../../package.json'
 
 @ApiTags('Status')
 @Controller()
@@ -27,7 +27,8 @@ export class StatusController {
     const config = this.statusService.getConfig()
     return {
       name,
-      version,
+      version: process.env.APPLICATION_VERSION ?? '',
+      buildNumber: process.env.APPLICATION_BUILD_NUMBER ?? '',
       config
     }
   }

@@ -55,6 +55,7 @@ describe('Status Controller', () => {
       expect(result.body).toEqual({
         name: '@safe-global/safenet-processor-service',
         version: expect.any(String),
+        buildNumber: expect.any(String),
         config: {
           chains: configService.get('chains'),
           guards: configService.get('guards'),

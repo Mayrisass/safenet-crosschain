@@ -6,7 +6,7 @@ SAFENET_JEST_NUM_WORKERS=${SAFENET_JEST_NUM_WORKERS:-4}
 
 docker compose -f docker-compose.yml up --build --force-recreate -d processor-db-test
 
-ARG=${1:-""}
+ARG="${@:-""}" # Get all arguments passed to the script
 
 if [ "$ARG" == "e2e" ]; then
   # Since we run the tests against a real database, and jest runs in parallel, that means that the tests may fail or behave inconsistently.
@@ -16,7 +16,7 @@ if [ "$ARG" == "e2e" ]; then
   # Please edit that script if you need to increase the number of workers.
   NODE_ENV=test npx jest --config ./test/jest-e2e.json --maxWorkers=${SAFENET_JEST_NUM_WORKERS}
 else
-  npx jest "$ARG" --maxWorkers=${SAFENET_JEST_NUM_WORKERS}
+  npx jest $ARG --maxWorkers=${SAFENET_JEST_NUM_WORKERS}
 fi
 
 docker compose down
