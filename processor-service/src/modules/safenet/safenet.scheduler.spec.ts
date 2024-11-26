@@ -24,6 +24,7 @@ import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { RelayerService } from '../relayer/relayer.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -93,7 +94,7 @@ const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
 }
 
 describe('SafenetScheduler', () => {
-  let safeService: SafeService
+  let relayerService: RelayerService
   let safenetService: SafenetService
   let safenetScheduler: SafenetScheduler
   let safeTransactionService: SafeTransactionService
@@ -117,6 +118,7 @@ describe('SafenetScheduler', () => {
         NoContractRecipientGuaranteeCheck,
         NoDelegateCallGuaranteeCheck,
         RecipientSignatureGuaranteeCheck,
+        RelayerService,
         // Stub services
         {
           provide: EthereumService,
@@ -142,10 +144,7 @@ describe('SafenetScheduler', () => {
         {
           provide: SafeService,
           useValue: {
-            loadSafe: () => Promise.resolve(SAFE),
-            createSafeTransaction: () => {},
-            signSafeTransaction: () => {},
-            executeSafeTransaction: () => EXECUTION_HASH
+            loadSafe: () => Promise.resolve(SAFE)
           }
         },
         {
@@ -160,7 +159,7 @@ describe('SafenetScheduler', () => {
       .setLogger(new ConsoleLogger())
       .compile()
 
-    safeService = app.get<SafeService>(SafeService)
+    relayerService = app.get<RelayerService>(RelayerService)
     safenetService = app.get<SafenetService>(SafenetService)
     safenetScheduler = app.get<SafenetScheduler>(SafenetScheduler)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
@@ -204,6 +203,7 @@ describe('SafenetScheduler', () => {
         },
         pendingPayment: 0n
       })
+      jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
       await safenetScheduler.findAndExecutePendingMultisigTransactions()
       const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
@@ -297,6 +297,7 @@ describe('SafenetScheduler', () => {
         },
         pendingPayment: 0n
       })
+      jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
       expect(await safenetScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
 
@@ -354,20 +355,22 @@ describe('SafenetScheduler', () => {
         },
         pendingPayment: 0n
       })
-      const createSafeTransactionMock = jest.spyOn(safeService, 'createSafeTransaction')
+      const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
       expect(await safenetScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
 
-      expect(createSafeTransactionMock.mock.calls[0][0].transactions).toHaveLength(1)
+      expect(relayMock.mock.calls[0][0].transactions).toHaveLength(1)
 
       loadSafeMock.mockRestore()
       pendingTxsMock.mockRestore()
-      createSafeTransactionMock.mockRestore()
+      relayMock.mockRestore()
     })
   })
 
   describe('settleProcessingSafenetSettlements', () => {
     it('should find one processing safenet transaction and settle it', async () => {
+      jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
+
       const transaction: SafenetTransactionEntity = {
         id: randomUUID(),
         safe: SAFE_ADDR,

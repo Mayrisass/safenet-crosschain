@@ -30,6 +30,7 @@ import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature
 import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { SafeNotFoundException } from '../persistence/persistence.error'
+import { RelayerService } from '../relayer/relayer.service'
 
 @Injectable()
 export class SafenetService implements OnModuleInit {
@@ -40,7 +41,6 @@ export class SafenetService implements OnModuleInit {
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly guarantees: Array<string>
   private readonly processorPKey: Hex
-  private readonly relayerPKey: Hex
   private readonly guaranteesCheckServices = new Map<string, GuaranteeCheck>()
 
   constructor(
@@ -60,6 +60,8 @@ export class SafenetService implements OnModuleInit {
     private readonly safePersistence: SafePersistence,
     @Inject(EthereumEventListenerService)
     private readonly ethereumEventListenerService: EthereumEventListenerService,
+    @Inject(RelayerService)
+    private readonly relayerService: RelayerService,
     @Inject(NoContractRecipientGuaranteeCheck)
     noContractRecipientGuaranteeCheck: NoContractRecipientGuaranteeCheck,
     @Inject(NoDelegateCallGuaranteeCheck)
@@ -68,7 +70,6 @@ export class SafenetService implements OnModuleInit {
     recipientSignatureGuaranteeCheck: RecipientSignatureGuaranteeCheck
   ) {
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
-    this.relayerPKey = configService.getOrThrow<Hex>('relayer.signing_key')
     this.guards = configService.getOrThrow<Address>('guards')
     this.processorSafes = configService.getOrThrow<Address>('processors.safes')
     this.chainIds = configService.getOrThrow<number[]>('chains')
@@ -305,12 +306,6 @@ export class SafenetService implements OnModuleInit {
       throw new SkipExecutionError(result)
     }
 
-    // Load processor-safe (liquidity pool)
-    const processorSafe = await this.safeTransactionService.loadSafe({
-      chainId: request.chainId,
-      safeAddress: this.processorSafes[request.chainId]
-    })
-
     // Perform extra verification if the transaction requires prefunding from the processor
     if (request.fundsRequested && request.fundsSources.length > 0) {
       // Load user-safe on source chains
@@ -336,7 +331,7 @@ export class SafenetService implements OnModuleInit {
       const processorTokenBalance = await this.ethereumERC20Service.getBalance({
         chainId: request.chainId,
         token: tokenDestAddress,
-        account: processorSafe.address
+        account: this.processorSafes[request.chainId]
       })
       if (processorTokenBalance < request.fundsRequested.amount) {
         throw new ProcessorInsufficientBalanceError(tokenDestAddress, request.chainId)
@@ -411,32 +406,17 @@ export class SafenetService implements OnModuleInit {
       })
     })
 
-    // Bundle both txs into a multisend tx
-    const safeTransaction = await this.safeService.createSafeTransaction({
-      chainId: request.chainId,
-      safeAddress: processorSafe.address,
-      transactions,
-      nonce: processorSafe.nonce + (options.nonceIncrement ?? 0)
-    })
-
-    // Sign the transaction
-    const signedSafeTransaction = await this.safeService.signSafeTransaction({
-      chainId: request.chainId,
-      safeAddress: processorSafe.address,
-      signerKey: this.processorPKey,
-      safeTransaction
-    })
-
     // Relay the transaction
-    const hash = await this.safeService.executeSafeTransaction({
+    const hash = await this.relayerService.relay({
       chainId: request.chainId,
-      safeAddress: processorSafe.address,
-      relayerKey: this.relayerPKey,
-      safeTransaction: signedSafeTransaction
+      safeAddress: this.processorSafes[request.chainId],
+      transactions,
+      signerKey: this.processorPKey,
+      nonceIncrement: options.nonceIncrement
     })
 
     // Log the safenet transaction in DB
-    const tx = await this.transactionPersistence.store(request, processorSafe.address, hash)
+    const tx = await this.transactionPersistence.store(request, this.processorSafes[request.chainId], hash)
 
     return tx
   }
@@ -480,26 +460,11 @@ export class SafenetService implements OnModuleInit {
     // only create the transaction if there are any txs to settle
     let hash
     if (txs.length > 0) {
-      const safeTransaction = await this.safeService.createSafeTransaction({
+      hash = await this.relayerService.relay({
         chainId,
         safeAddress: processor,
-        transactions: txs
-      })
-
-      // Sign the transaction
-      const signedSafeTransaction = await this.safeService.signSafeTransaction({
-        chainId,
-        safeAddress: processor,
-        signerKey: this.processorPKey,
-        safeTransaction
-      })
-
-      // Relay the transaction
-      hash = await this.safeService.executeSafeTransaction({
-        chainId,
-        safeAddress: processor,
-        relayerKey: this.relayerPKey,
-        safeTransaction: signedSafeTransaction
+        transactions: txs,
+        signerKey: this.processorPKey
       })
       this.logger.debug(`settleSafenetTransaction: Transaction submitted - hash: ${hash}`)
     }

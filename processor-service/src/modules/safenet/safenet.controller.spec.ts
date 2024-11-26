@@ -26,6 +26,7 @@ import { TestDbModule } from '../../libs/test/test-db.module'
 import supertest from 'supertest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { SafeNotFoundException } from '../persistence/persistence.error'
+import { RelayerService } from '../relayer/relayer.service'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -111,6 +112,7 @@ describe('SafenetController', () => {
         NoContractRecipientGuaranteeCheck,
         NoDelegateCallGuaranteeCheck,
         RecipientSignatureGuaranteeCheck,
+        RelayerService,
         // Stub services
         {
           provide: EthereumService,

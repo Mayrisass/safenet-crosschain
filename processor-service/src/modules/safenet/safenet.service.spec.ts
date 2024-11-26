@@ -15,7 +15,6 @@ import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
 import { ConsoleLogger } from '@nestjs/common'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
@@ -29,6 +28,7 @@ import { Address, Hex, Log, padHex, zeroAddress } from 'viem'
 import { SafeNotFoundException } from '../persistence/persistence.error'
 import { Repository } from 'typeorm'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { RelayerService } from '../relayer/relayer.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -97,7 +97,7 @@ describe('SafenetService', () => {
   let safeTransactionService: SafeTransactionService
   let ethereumERC20Service: EthereumERC20Service
   let transactionPersistence: TransactionPersistence
-  let safeService: SafeService
+  let relayerService: RelayerService
   let safeRepository: Repository<SafenetSafeEntity>
   let app: TestingModule
 
@@ -119,6 +119,7 @@ describe('SafenetService', () => {
         SafenetService,
         SafenetMultisigTxParser,
         SafeService,
+        RelayerService,
         TransactionPersistence,
         SettlementPersistence,
         NoContractRecipientGuaranteeCheck,
@@ -162,7 +163,7 @@ describe('SafenetService', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
-    safeService = app.get<SafeService>(SafeService)
+    relayerService = app.get<RelayerService>(RelayerService)
     safeRepository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
   })
 
@@ -289,27 +290,7 @@ describe('SafenetService', () => {
         },
         pendingPayment: 0n
       })
-
-      jest.spyOn(safeService, 'executeSafeTransaction').mockResolvedValueOnce(EXECUTION_HASH)
-
-      const mockSafeTransaction: SafeTransaction = {
-        data: {
-          ...EXEC_TX,
-          nonce: 5,
-          operation: OperationType.Call,
-          safeTxGas: EXEC_TX.safeTxGas.toString(),
-          baseGas: EXEC_TX.baseGas.toString(),
-          gasPrice: EXEC_TX.gasPrice.toString(),
-          value: EXEC_TX.value.toString()
-        },
-        signatures: new Map(),
-        getSignature: jest.fn(),
-        addSignature: jest.fn(),
-        encodedSignatures: jest.fn()
-      }
-
-      jest.spyOn(safeService, 'createSafeTransaction').mockResolvedValueOnce(mockSafeTransaction)
-      jest.spyOn(safeService, 'signSafeTransaction').mockResolvedValueOnce(mockSafeTransaction)
+      jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
       await safenetService.execSafenetTransaction(EXEC_TX)
 

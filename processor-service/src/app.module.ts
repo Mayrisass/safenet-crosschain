@@ -10,6 +10,7 @@ import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
 import { load } from './libs/config/config.loader'
 import { StatusModule } from './modules/status/status.module'
 import { DbModule } from './libs/db/db.module'
+import { RelayerModule } from './modules/relayer/relayer.module'
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { DbModule } from './libs/db/db.module'
     StatusModule,
     EthereumModule,
     SafeModule,
+    RelayerModule,
     SafenetModule,
     PersistenceModule,
     JSONRPCModule

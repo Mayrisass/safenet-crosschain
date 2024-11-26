@@ -11,9 +11,16 @@ import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
+import { RelayerModule } from '../relayer/relayer.module'
 
 @Module({
-  imports: [PersistenceModule, EthereumModule, SafeModule, TypeOrmModule.forFeature([RecipientSignatureRequestEntity])],
+  imports: [
+    PersistenceModule,
+    EthereumModule,
+    SafeModule,
+    RelayerModule,
+    TypeOrmModule.forFeature([RecipientSignatureRequestEntity])
+  ],
   providers: [
     SafenetService,
     SafenetScheduler,
