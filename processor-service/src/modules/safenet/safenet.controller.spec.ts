@@ -1,45 +1,24 @@
 import { Test } from '@nestjs/testing'
 import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
-import { SafenetController } from './safenet.controller'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { SafeService } from '../../libs/safe/safe.service'
-import { TypeOrmModule } from '@nestjs/typeorm'
-import { PersistenceModule } from '../persistence/persistence.module'
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
-import { SafenetScheduler } from './safenet.scheduler'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { Hex } from 'viem'
-import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { Address } from 'viem'
 import { signMessage } from 'viem/accounts'
-import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 import { SimulationResultStatus } from './dto/simulation.dto'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import supertest from 'supertest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { SafeNotFoundException } from '../persistence/persistence.error'
-import { RelayerService } from '../relayer/relayer.service'
+import { SafenetModule } from './safenet.module'
+import { createMock } from '@golevelup/ts-jest'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
-
-const SAFE = {
-  chainId: CHAIN_ID_SEPOLIA,
-  address: SAFE_ADDR,
-  owners: ['0x0000000000000000000000000000000000000001'],
-  threshold: 1,
-  nonce: 0,
-  version: '1.3.0',
-  guard: GUARD_ADDR
-}
 
 const makePendingMultisigTx = (address: Address): SafeMultisigTransactionResponse => ({
   safe: SAFE_ADDR,
@@ -94,60 +73,25 @@ const makePendingMultisigTx = (address: Address): SafeMultisigTransactionRespons
 describe('SafenetController', () => {
   let safenetService: SafenetService
   let settlementPersistence: SettlementPersistence
+  let ethereumService: EthereumService
   let ethereumERC20Service: EthereumERC20Service
   let app: INestApplication
 
   beforeEach(async () => {
+    // Why we're mocking the EthereumEventListenerService:
+    // The JSON-RPC Service imports the SafenetService which in turn imports the EthereumEventListenerService
+    // Because we're mocking many dependencies, the EthereumEventListenerService fails to properly clean up because somewhere in the tree something is mocked..
+    // There are two solutions to this:
+    // 1. Figure out which mock is causing the issue and fix that one
+    // 2. Mock the EthereumEventListenerService
+    // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     const moduleFixture = await Test.createTestingModule({
-      imports: [
-        TestDbModule,
-        TypeOrmModule.forFeature([RecipientSignatureRequestEntity, SafenetSafeEntity]),
-        PersistenceModule // TODO: Should be mocked in theory...
-      ],
-      controllers: [SafenetController],
-      providers: [
-        SafenetService,
-        SafenetScheduler,
-        SafenetMultisigTxParser,
-        NoContractRecipientGuaranteeCheck,
-        NoDelegateCallGuaranteeCheck,
-        RecipientSignatureGuaranteeCheck,
-        RelayerService,
-        // Stub services
-        {
-          provide: EthereumService,
-          useValue: {}
-        },
-        {
-          provide: EthereumERC20Service,
-          useValue: {
-            getToken: ({ token }) => ({
-              address: token,
-              name: 'USDC',
-              symbol: 'USDC',
-              decimals: 6
-            }),
-            getBalance: jest.fn().mockResolvedValue(1000000000n) // 1000.000000 USDC
-          }
-        },
-        {
-          provide: EthereumEventListenerService,
-          useValue: {
-            registerEventListener: jest.fn()
-          }
-        },
-        {
-          provide: SafeService,
-          useValue: {}
-        },
-        {
-          provide: SafeTransactionService,
-          useValue: {
-            loadSafe: () => SAFE
-          }
-        }
-      ]
-    }).compile()
+      imports: [TestDbModule, SafenetModule]
+    })
+      .overrideProvider(EthereumEventListenerService) // EthereumEventListenerService has to be mocked to prevent memory leaks
+      .useValue(createMock<EthereumEventListenerService>())
+      .useMocker(createMock)
+      .compile()
 
     app = moduleFixture.createNestApplication()
     await app.init()
@@ -155,28 +99,16 @@ describe('SafenetController', () => {
     safenetService = app.get(SafenetService)
     settlementPersistence = app.get(SettlementPersistence)
     ethereumERC20Service = app.get(EthereumERC20Service)
+    ethereumService = app.get(EthereumService)
   })
 
   afterEach(async () => {
+    // Safety mechanism to make sure we don't have any mocks left over
+    jest.restoreAllMocks()
+
     // This is needed to close the connection to the database
     await app.close()
   })
-
-  const registerSafe = async ({
-    chainId,
-    safe,
-    guarantees = []
-  }: {
-    chainId: number
-    safe: Address
-    guarantees?: string[]
-  }) => {
-    await safenetService.registerSafe({
-      chainId,
-      safe,
-      guarantees
-    })
-  }
 
   describe('GET /account/:chainId/:safe', () => {
     it('should fail if the Safe is not found', async () => {
@@ -199,7 +131,7 @@ describe('SafenetController', () => {
     })
 
     it('should return the Safenet-enabled Safe', async () => {
-      await registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
+      await safenetService.registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guarantees: [] })
 
       await supertest(app.getHttpServer())
         .get(`/account/${CHAIN_ID_SEPOLIA}/${SAFE_ADDR}`)
@@ -215,8 +147,8 @@ describe('SafenetController', () => {
 
   describe('GET /balances/:safe', () => {
     beforeEach(async () => {
-      await registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
-      await registerSafe({ chainId: CHAIN_ID_BASE_SEPOLIA, safe: SAFE_ADDR })
+      await safenetService.registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guarantees: [] })
+      await safenetService.registerSafe({ chainId: CHAIN_ID_BASE_SEPOLIA, safe: SAFE_ADDR, guarantees: [] })
     })
 
     it('should return a Safenet Balance', async () => {
@@ -268,15 +200,17 @@ describe('SafenetController', () => {
   })
 
   describe('POST /tx/simulate/:chainId', () => {
-    beforeEach(() => {
-      jest
-        .spyOn(ethereumERC20Service, 'getBalance')
-        .mockResolvedValueOnce(1000000000n) // balance on Sepolia
-        .mockResolvedValueOnce(0n) // balance on Base Sepolia
-    })
-
     it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
-      await registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR })
+      await safenetService.registerSafe({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guarantees: [] })
+
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementationOnce(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
+
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(10000000000n)
 
       await supertest(app.getHttpServer())
         .post(`/tx/simulate/${CHAIN_ID_SEPOLIA}`)
@@ -290,11 +224,21 @@ describe('SafenetController', () => {
     })
 
     it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
-      await registerSafe({
+      await safenetService.registerSafe({
         chainId: CHAIN_ID_BASE_SEPOLIA,
         safe: SAFE_ADDR,
         guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
       })
+
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(10000000000n)
+
+      jest.spyOn(ethereumService, 'getCode').mockResolvedValueOnce(undefined)
 
       const { address, privateKey } = generateAccount()
       const request = makePendingMultisigTx(address)

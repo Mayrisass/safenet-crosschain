@@ -1,13 +1,15 @@
 import nock from 'nock'
 import { Test } from '@nestjs/testing'
 import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
-import { JSONRPCController } from './json-rpc.controller'
 import { JSONRPCService } from './json-rpc.service'
-import { SafenetService } from '../safenet/safenet.service'
 import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import supertest from 'supertest'
+import { JSONRPCModule } from './json-rpc.module'
+import { createMock } from '@golevelup/ts-jest'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { SafenetService } from '../safenet/safenet.service'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
@@ -67,30 +69,30 @@ const eth_call = (to: Address, data: Hex, result?: Hex): JSONRPCSample => ({
 
 describe('JSONRPCController', () => {
   let service: JSONRPCService
+  let safenetService: SafenetService
   let app: INestApplication
 
   beforeEach(async () => {
+    // Why we're mocking the EthereumEventListenerService:
+    // The JSON-RPC Service imports the SafenetService which in turn imports the EthereumEventListenerService
+    // Because we're mocking many dependencies, the EthereumEventListenerService fails to properly clean up because somewhere in the tree something is mocked..
+    // There are two solutions to this:
+    // 1. Figure out which mock is causing the issue and fix that one
+    // 2. Mock the EthereumEventListenerService
+    // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestConfigModule],
-      controllers: [JSONRPCController],
-      providers: [
-        JSONRPCService,
-        // Stub services
-        {
-          provide: SafenetService,
-          useValue: {
-            getBalance: jest.fn().mockResolvedValue({
-              USDC: SAFENET_BALANCE
-            })
-          }
-        }
-      ]
-    }).compile()
+      imports: [TestConfigModule, JSONRPCModule]
+    })
+      .overrideProvider(EthereumEventListenerService)
+      .useValue(createMock<EthereumEventListenerService>())
+      .useMocker(createMock)
+      .compile()
 
     app = moduleFixture.createNestApplication()
     await app.init()
 
     service = app.get<JSONRPCService>(JSONRPCService)
+    safenetService = app.get(SafenetService)
   })
 
   afterAll(async () => {
@@ -167,6 +169,7 @@ describe('JSONRPCController', () => {
     describe('override balanceOf', () => {
       it('should override a USDC.balanceOf eth_call with the safenet balance', async () => {
         const spy = jest.spyOn(service, 'forward')
+        jest.spyOn(safenetService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
 
         const knownContract = USDC_ADDRESS
         const data = encodeFunctionData({
@@ -189,6 +192,8 @@ describe('JSONRPCController', () => {
 
     describe('override tryAggregate', () => {
       it('should override a MultiCall3.tryAggregate eth_call and decoding each sub-call', async () => {
+        jest.spyOn(safenetService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
+
         const spy = jest.spyOn(service, 'forward')
 
         const multicall3 = '0xcA11bde05977b3631167028862bE2a173976CA11' //MultiCall3

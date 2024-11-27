@@ -155,7 +155,6 @@ export class SafenetMultisigTxParser {
   }): Promise<ExecTransactionDTO> {
     // Extract the funds requested from the transaction
     const fundsRequested = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
-
     // If there are funds requested, find the source for them
     const fundsSources = fundsRequested ? await this.findSourcesForFundsRequested(safe, fundsRequested) : []
 

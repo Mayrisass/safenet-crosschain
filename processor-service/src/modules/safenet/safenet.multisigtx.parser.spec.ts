@@ -3,11 +3,11 @@ import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, CHAIN_ID_CHIADO } from '../../
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import nock from 'nock'
-import { Address, getAddress } from 'viem'
+import { Address } from 'viem'
 import { SafenetService } from './safenet.service'
 import { FundsSourceNotFoundError } from './safenet.error'
-import { SafeService } from '../../libs/safe/safe.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
+import { createMock } from '@golevelup/ts-jest'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const USDC_TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
@@ -64,47 +64,20 @@ const makePendingMultisigTx = (to: Address, dataDecoded) => ({
 describe('SafenetMultisigTxParser', () => {
   let safenetMultisigTxParser: SafenetMultisigTxParser
   let safenetService: SafenetService
+  let ethereumERC20Service: EthereumERC20Service
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
       imports: [TestConfigModule],
       controllers: [],
-      providers: [
-        SafenetMultisigTxParser,
-        SafeService,
-        {
-          provide: EthereumERC20Service,
-          useValue: {
-            getToken: ({ token }) => {
-              if (getAddress(token) === DAI_TOKEN) {
-                return {
-                  address: token,
-                  name: 'DAI',
-                  symbol: 'DAI',
-                  decimals: 18
-                }
-              } else {
-                return {
-                  address: token,
-                  name: 'USDC',
-                  symbol: 'USDC',
-                  decimals: 6
-                }
-              }
-            }
-          }
-        },
-        {
-          provide: SafenetService,
-          useValue: {
-            getTokenBalanceBreakdown: jest.fn()
-          }
-        }
-      ]
-    }).compile()
+      providers: [SafenetMultisigTxParser]
+    })
+      .useMocker(createMock)
+      .compile()
 
-    safenetMultisigTxParser = app.get<SafenetMultisigTxParser>(SafenetMultisigTxParser)
-    safenetService = app.get<SafenetService>(SafenetService)
+    safenetMultisigTxParser = app.get(SafenetMultisigTxParser)
+    safenetService = app.get(SafenetService)
+    ethereumERC20Service = app.get(EthereumERC20Service)
   })
 
   afterAll(() => {
@@ -198,6 +171,13 @@ describe('SafenetMultisigTxParser', () => {
           }
         ]
       })
+
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementationOnce(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 10000n,
@@ -314,6 +294,13 @@ describe('SafenetMultisigTxParser', () => {
     })
 
     it('should succesfully parse an ERC20.transfer multisig transaction', async () => {
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementationOnce(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
+
       const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
         method: 'transfer',
         parameters: [
@@ -373,6 +360,13 @@ describe('SafenetMultisigTxParser', () => {
     })
 
     it('should succesfully parse a MultiSend tx with CowSwap.setPreSignature', async () => {
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementationOnce(async ({ token }) => ({
+        address: token,
+        name: 'DAI',
+        symbol: 'DAI',
+        decimals: 18
+      }))
+
       const AMOUNT_DAI = '100000000000000000000'
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({

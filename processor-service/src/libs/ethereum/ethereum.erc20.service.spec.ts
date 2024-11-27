@@ -1,4 +1,4 @@
-import { Hex, numberToHex, pad } from 'viem'
+import { Hex, numberToHex, padHex } from 'viem'
 import { EthereumERC20Service } from './ethereum.erc20.service'
 import { generateAccount, randomBigInt } from '../test/test.utils'
 
@@ -12,7 +12,7 @@ describe('Ethereum ERC20', () => {
           recipient,
           amount
         })
-      ).toBe(`0xa9059cbb` + pad(recipient).substring(2) + numberToHex(amount, { size: 32 }).substring(2))
+      ).toBe(`0xa9059cbb` + padHex(recipient).substring(2) + numberToHex(amount, { size: 32 }).substring(2))
     })
   })
 
@@ -29,8 +29,8 @@ describe('Ethereum ERC20', () => {
         })
       ).toBe(
         `0x23b872dd` +
-          pad(sender).substring(2) +
-          pad(recipient).substring(2) +
+          padHex(sender).substring(2) +
+          padHex(recipient).substring(2) +
           numberToHex(amount, { size: 32 }).substring(2)
       )
     })

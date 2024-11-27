@@ -2,32 +2,20 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
 import { SafenetService } from './safenet.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { SafeService } from '../../libs/safe/safe.service'
-import {
-  SafenetTransactionEntity,
-  SafenetTransactionFundsSettlementEntity
-} from '../persistence/entity/safenet-transaction.entity'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
-import { PersistenceModule } from '../persistence/persistence.module'
+import { getRepositoryToken } from '@nestjs/typeorm'
 import { InsufficientAllowanceError, NoGuardError, ProcessorInsufficientBalanceError } from './safenet.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
-import { SafenetScheduler } from './safenet.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { SettlementPersistence } from '../persistence/settlement.persistence'
-import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import { ConsoleLogger } from '@nestjs/common'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
-import { RecipientSignatureRequestEntity } from './guarantee/recipientsignature/recipientsignature.request.entity'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { Address, Hex, Log, padHex, zeroAddress } from 'viem'
 import { SafeNotFoundException } from '../persistence/persistence.error'
 import { Repository } from 'typeorm'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { SafenetModule } from './safenet.module'
+import { createMock } from '@golevelup/ts-jest'
 import { RelayerService } from '../relayer/relayer.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
@@ -102,60 +90,19 @@ describe('SafenetService', () => {
   let app: TestingModule
 
   beforeEach(async () => {
+    // Why we're mocking the EthereumEventListenerService:
+    // The JSON-RPC Service imports the SafenetService which in turn imports the EthereumEventListenerService
+    // Because we're mocking many dependencies, the EthereumEventListenerService fails to properly clean up because somewhere in the tree something is mocked..
+    // There are two solutions to this:
+    // 1. Figure out which mock is causing the issue and fix that one
+    // 2. Mock the EthereumEventListenerService
+    // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     app = await Test.createTestingModule({
-      imports: [
-        TestDbModule,
-        TypeOrmModule.forFeature([
-          SafenetSafeEntity,
-          SafenetTransactionEntity,
-          RecipientSignatureRequestEntity,
-          SafenetTransactionFundsSettlementEntity
-        ]),
-        PersistenceModule // TODO: Should be mocked in theory...
-      ],
-      controllers: [],
-      providers: [
-        SafenetScheduler,
-        SafenetService,
-        SafenetMultisigTxParser,
-        SafeService,
-        RelayerService,
-        TransactionPersistence,
-        SettlementPersistence,
-        NoContractRecipientGuaranteeCheck,
-        NoDelegateCallGuaranteeCheck,
-        RecipientSignatureGuaranteeCheck,
-        // Stub services
-        {
-          provide: EthereumService,
-          useValue: {}
-        },
-        {
-          provide: EthereumERC20Service,
-          useValue: {
-            getToken: ({ token }) => ({
-              address: token,
-              name: 'USDC',
-              symbol: 'USDC',
-              decimals: 6
-            }),
-            getBalance: jest.fn(),
-            getAllowance: jest.fn()
-          }
-        },
-        {
-          provide: EthereumEventListenerService,
-          useValue: {}
-        },
-        {
-          provide: SafeTransactionService,
-          useValue: {
-            loadSafe: ({ safeAddress, chainId }) => Promise.resolve({ ...SAFE, chainId, address: safeAddress }),
-            getPendingMultisigTransactions: () => Promise.resolve([EXEC_TX])
-          }
-        }
-      ]
+      imports: [TestDbModule, SafenetModule],
+      controllers: []
     })
+      .overrideProvider(EthereumEventListenerService)
+      .useValue(createMock<EthereumEventListenerService>())
       .setLogger(new ConsoleLogger())
       .compile()
 
@@ -232,6 +179,9 @@ describe('SafenetService', () => {
   })
 
   afterEach(async () => {
+    // Safety mechanism to make sure we don't have any mocks left over
+    jest.restoreAllMocks()
+
     // This is needed to close the connection to the database
     await app.close()
   })
@@ -243,6 +193,10 @@ describe('SafenetService', () => {
     })
 
     it('should fail due to a low USDC balance of the processor safe (liquidity pool)', async () => {
+      jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => ({
+        ...SAFE,
+        address: safe.safeAddress
+      }))
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
       await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(ProcessorInsufficientBalanceError)
     })
@@ -265,6 +219,11 @@ describe('SafenetService', () => {
     })
 
     it('should fail if user-safe has an insufficient allowance', async () => {
+      jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => ({
+        ...SAFE,
+        address: safe.safeAddress
+      }))
+
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(1000000000n)
 
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
@@ -281,7 +240,13 @@ describe('SafenetService', () => {
     })
 
     it('should execute a Safenet transaction, create a settlement and persist both in DB', async () => {
-      const allowanceSpy = jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValue(10000n)
+      jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => ({
+        ...SAFE,
+        address: safe.safeAddress
+      }))
+
+      jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValue(10000n)
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(10000n)
       jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
         breakdown: {
@@ -329,8 +294,6 @@ describe('SafenetService', () => {
           }
         ])
       })
-
-      allowanceSpy.mockRestore()
     })
   })
 })

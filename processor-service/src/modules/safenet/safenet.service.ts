@@ -185,6 +185,7 @@ export class SafenetService implements OnModuleInit {
    */
   async getSafe(chainId: number, safe: Address): Promise<SafenetSafeDTO> {
     const account = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe, { active: true })
+
     if (!account) {
       throw new SafeNotFoundException(safe)
     }

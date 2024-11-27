@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
+import { createMock } from '@golevelup/ts-jest'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { NoContractRecipientGuaranteeCheck } from './guarantee.check.nocontractrecipient'
 import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
@@ -64,22 +65,10 @@ describe('NoContractRecipientGuaranteeCheck', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        NoContractRecipientGuaranteeCheck,
-        {
-          provide: EthereumService,
-          useValue: {
-            getCode: jest.fn()
-          }
-        },
-        {
-          provide: SafeTransactionService,
-          useValue: {
-            loadSafe: jest.fn()
-          }
-        }
-      ]
-    }).compile()
+      providers: [NoContractRecipientGuaranteeCheck]
+    })
+      .useMocker(createMock)
+      .compile()
 
     service = module.get<NoContractRecipientGuaranteeCheck>(NoContractRecipientGuaranteeCheck)
     ethereumService = module.get<EthereumService>(EthereumService)

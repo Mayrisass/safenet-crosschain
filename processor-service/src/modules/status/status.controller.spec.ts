@@ -2,12 +2,12 @@ import { Test } from '@nestjs/testing'
 import supertest from 'supertest'
 import { JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
 import { ConfigService } from '@nestjs/config'
-import { StatusController } from './status.controller'
-import { StatusService } from './status.service'
-import { JSONRPCService } from '../json-rpc/json-rpc.service'
-import { SafenetService } from '../safenet/safenet.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { INestApplication } from '@nestjs/common'
+import { TestConfigModule } from '../../libs/test/test-config.module'
+import { StatusModule } from './status.module'
+import { createMock } from '@golevelup/ts-jest'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 
 export const eth_blockNumber: JSONRPCSample = {
   request: {
@@ -29,12 +29,11 @@ describe('Status Controller', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule],
-      controllers: [StatusController],
-      providers: [StatusService, JSONRPCService, SafenetService]
+      imports: [TestConfigModule, TestDbModule, StatusModule]
     })
-      .overrideProvider(SafenetService)
-      .useValue({})
+      .overrideProvider(EthereumEventListenerService) // EthereumEventListenerService has to be mocked to prevent memory leaks
+      .useValue(createMock<EthereumEventListenerService>())
+      .useMocker(createMock)
       .compile()
 
     configService = moduleFixture.get<ConfigService>(ConfigService)

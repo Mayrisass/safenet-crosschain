@@ -1,15 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
-import { generateAccount } from '../../../../libs/test/test.utils'
+import { createMock } from '@golevelup/ts-jest'
 import { signMessage } from 'viem/accounts'
 import { Address, Hex } from 'viem'
+import { TypeOrmModule } from '@nestjs/typeorm'
+import { generateAccount } from '../../../../libs/test/test.utils'
 import { RecipientSignatureGuaranteeCheck } from './guarantee.check.recipientsignature'
 import { RecipientSignatureRequestEntity } from './recipientsignature.request.entity'
-import { TypeOrmModule } from '@nestjs/typeorm'
 import { EthereumERC20Service } from '../../../../libs/ethereum/ethereum.erc20.service'
 import { InvalidRecipientSignatureError } from './guarantee.check.recipientsignature.error'
+import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
 import { TestDbModule } from '../../../../libs/test/test-db.module'
+import { TestConfigModule } from '../../../../libs/test/test-config.module'
 
 const makeRequest = (address: Address): ExecTransactionDTO => ({
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',
@@ -50,34 +52,33 @@ const makeRequest = (address: Address): ExecTransactionDTO => ({
 
 describe('RecipientSignatureGuaranteeCheck', () => {
   let service: RecipientSignatureGuaranteeCheck
+  let ethereumERC20Service: EthereumERC20Service
   let module: TestingModule
 
   beforeEach(async () => {
     module = await Test.createTestingModule({
-      imports: [TestDbModule, TypeOrmModule.forFeature([RecipientSignatureRequestEntity])],
-
-      providers: [
-        RecipientSignatureGuaranteeCheck,
-        {
-          provide: EthereumERC20Service,
-          useValue: {
-            getToken: ({ token }) => ({
-              address: token,
-              name: 'USDC',
-              symbol: 'USDC',
-              decimals: 6
-            }),
-            getBalance: jest.fn(),
-            getAllowance: jest.fn()
-          }
-        }
-      ]
-    }).compile()
+      imports: [TestConfigModule, TestDbModule, TypeOrmModule.forFeature([RecipientSignatureRequestEntity])],
+      providers: [RecipientSignatureGuaranteeCheck]
+    })
+      .useMocker(createMock)
+      .compile()
 
     service = module.get<RecipientSignatureGuaranteeCheck>(RecipientSignatureGuaranteeCheck)
+    ethereumERC20Service = module.get<EthereumERC20Service>(EthereumERC20Service)
+
+    jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => {
+      return {
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }
+    })
   })
 
   afterEach(async () => {
+    jest.restoreAllMocks()
+
     // This is needed to close the connection to the database
     await module.close()
   })
