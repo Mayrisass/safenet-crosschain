@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.26;
 
-import {Ownable} from "@solady/auth/Ownable.sol";
+import {Ownable} from "solady/src/auth/Ownable.sol";
 
 /**
  * @title ProcessorManager

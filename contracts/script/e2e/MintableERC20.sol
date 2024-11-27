@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.26;
 
-import {ERC20} from "@solady/tokens/ERC20.sol";
-import {LibString} from "@solady/utils/LibString.sol";
+import {ERC20} from "solady/src/tokens/ERC20.sol";
+import {LibString} from "solady/src/utils/LibString.sol";
 
 contract MintableERC20 is ERC20 {
     bytes32 private immutable _SYMBOL;

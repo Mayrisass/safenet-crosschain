@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.26;
 
-import {ECDSA} from "@solady/utils/ECDSA.sol";
-import {ITransactionGuard} from "./interfaces/IGuard.sol";
-import {IERC165} from "forge-std/interfaces/IERC165.sol";
-import {ISafe, Enum} from "./interfaces/ISafe.sol";
+import {ECDSA} from "solady/src/utils/ECDSA.sol";
 import {ProcessorManager} from "./base/ProcessorManager.sol";
+import {IERC165} from "./interfaces/IERC165.sol";
+import {ITransactionGuard} from "./interfaces/IGuard.sol";
+import {ISafe, Enum} from "./interfaces/ISafe.sol";
 
 /**
  * @title Guard
@@ -45,10 +45,10 @@ contract Guard is ITransactionGuard, ProcessorManager {
 
     /**
      * @notice Checks if the contract supports an interface.
-     * @param interfaceID The interface ID to check.
+     * @param interfaceId The interface ID to check.
      */
-    function supportsInterface(bytes4 interfaceID) public pure override(IERC165) returns (bool) {
-        return interfaceID == type(ITransactionGuard).interfaceId || interfaceID == type(IERC165).interfaceId;
+    function supportsInterface(bytes4 interfaceId) public pure override(IERC165) returns (bool) {
+        return interfaceId == type(ITransactionGuard).interfaceId || interfaceId == type(IERC165).interfaceId;
     }
 
     /**
