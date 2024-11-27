@@ -2,6 +2,9 @@ name: contracts
 
 on:
   pull_request:
+    paths:
+      - .github/workflows/contracts.yml
+      - contracts/**
   push:
     branches:
       - main

@@ -6,6 +6,9 @@ defaults:
 
 on:
   pull_request:
+    paths:
+      - .github/workflows/processor-service.yml
+      - processor-service/**
   push:
     branches:
       - main
