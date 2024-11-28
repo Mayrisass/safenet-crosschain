@@ -27,6 +27,12 @@ export const ConfigSchema = z.object({
       })
       .optional()
   }),
+  redis: z
+    .object({
+      host: z.coerce.string().optional().default('localhost'),
+      port: z.coerce.number().optional().default(6379)
+    })
+    .optional(),
   url: z.string().url(),
   chains: zc.chain().array(),
   short_names: z.record(zc.chain(), z.string()),
@@ -42,6 +48,6 @@ export const ConfigSchema = z.object({
   txs_services: z.record(zc.chain(), z.string().url()).optional(),
   tokens: z.record(zc.token(), z.record(zc.chain(), zc.address())),
   guarantees: z.string().array().optional(),
-  events_listener: z.record(zc.chain(), EventsListenerConfigSchema)
+  events_listener: z.record(zc.chain(), EventsListenerConfigSchema).optional()
 })
 export type Config = z.infer<typeof ConfigSchema>

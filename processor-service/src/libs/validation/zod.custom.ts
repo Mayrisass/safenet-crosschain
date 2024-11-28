@@ -34,7 +34,7 @@ const zc = {
         if (!entry) throw new Error('Invalid Chain ID')
         return entry
       })
-      .describe('A supportedchain ID'),
+      .describe('A supported chain ID'),
 
   token: () => z.nativeEnum(TOKENS).describe('A supported token (symbol)'),
 

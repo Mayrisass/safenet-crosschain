@@ -4,7 +4,6 @@ import { HealthDTO, HealthDTOSchema } from './dto/health.dto'
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zodToOpenAPI } from 'nestjs-zod'
 import { StatusService } from './status.service'
-import { name } from '../../../package.json'
 
 @ApiTags('Status')
 @Controller()
@@ -26,7 +25,7 @@ export class StatusController {
   about(): AboutDTO {
     const config = this.statusService.getConfig()
     return {
-      name,
+      name: '@safe-global/safenet-processor-service',
       version: process.env.APPLICATION_VERSION ?? '',
       buildNumber: process.env.APPLICATION_BUILD_NUMBER ?? '',
       config

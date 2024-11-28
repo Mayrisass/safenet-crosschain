@@ -4,7 +4,7 @@ set -euo pipefail
 
 SAFENET_JEST_NUM_WORKERS=${SAFENET_JEST_NUM_WORKERS:-4}
 
-docker compose -f docker-compose.yml up --build --force-recreate -d processor-db-test
+docker compose -f docker-compose.yml --profile test up --build --force-recreate -d
 
 ARG="${@:-""}" # Get all arguments passed to the script
 
@@ -19,4 +19,4 @@ else
   npx jest $ARG --maxWorkers=${SAFENET_JEST_NUM_WORKERS}
 fi
 
-docker compose down
+docker compose -f docker-compose.yml --profile test down
