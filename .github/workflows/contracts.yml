@@ -29,11 +29,5 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: nightly
       - run: npm ci
       - run: npm test
-      - run: |
-          forge build --sizes
-          forge fmt --check
