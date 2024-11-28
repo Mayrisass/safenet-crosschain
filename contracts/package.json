@@ -3,19 +3,18 @@
   "version": "0.1.0",
   "license": "LGPL-3.0-only",
   "scripts": {
-    "test": "hardhat test && forge test"
-  },
-  "overrides": {
-    "@safe-global/safe-contracts": {
-      "ethers": "^6.11.1"
-    }
+    "build": "hardhat compile",
+    "deploy": "hardhat run script/deploy.ts",
+    "test": "hardhat test"
   },
   "dependencies": {
-    "@safe-global/safe-contracts": "^1.4.1-2",
     "solady": "^0.0.272"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@safe-global/safe-contracts": "^1.4.1-2",
+    "@safe-global/safe-singleton-factory": "^1.0.36",
+    "dotenv": "^16.4.5",
     "hardhat": "^2.22.16"
   }
 }
