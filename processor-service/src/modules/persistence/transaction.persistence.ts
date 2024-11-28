@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import { ExecTransactionDTO } from '../safenet/dto/exectransaction.dto'
+import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import { Address, Hash } from 'viem'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 import { TransactionNotFoundException } from './persistence.error'

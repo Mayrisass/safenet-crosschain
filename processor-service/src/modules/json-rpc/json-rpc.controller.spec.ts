@@ -6,10 +6,10 @@ import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import supertest from 'supertest'
+import { BalanceService } from '../balance/balance.service'
 import { JSONRPCModule } from './json-rpc.module'
 import { createMock } from '@golevelup/ts-jest'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { SafenetService } from '../safenet/safenet.service'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
@@ -69,7 +69,7 @@ const eth_call = (to: Address, data: Hex, result?: Hex): JSONRPCSample => ({
 
 describe('JSONRPCController', () => {
   let service: JSONRPCService
-  let safenetService: SafenetService
+  let balanceService: BalanceService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -92,7 +92,7 @@ describe('JSONRPCController', () => {
     await app.init()
 
     service = app.get<JSONRPCService>(JSONRPCService)
-    safenetService = app.get(SafenetService)
+    balanceService = app.get(BalanceService)
   })
 
   afterAll(async () => {
@@ -169,7 +169,7 @@ describe('JSONRPCController', () => {
     describe('override balanceOf', () => {
       it('should override a USDC.balanceOf eth_call with the safenet balance', async () => {
         const spy = jest.spyOn(service, 'forward')
-        jest.spyOn(safenetService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
+        jest.spyOn(balanceService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
 
         const knownContract = USDC_ADDRESS
         const data = encodeFunctionData({
@@ -192,7 +192,7 @@ describe('JSONRPCController', () => {
 
     describe('override tryAggregate', () => {
       it('should override a MultiCall3.tryAggregate eth_call and decoding each sub-call', async () => {
-        jest.spyOn(safenetService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
+        jest.spyOn(balanceService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
 
         const spy = jest.spyOn(service, 'forward')
 

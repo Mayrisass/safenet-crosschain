@@ -1,23 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import crypto, { randomUUID } from 'crypto'
-import { Address, Hex } from 'viem'
+import crypto from 'crypto'
 import { createMock } from '@golevelup/ts-jest'
-import { getRepositoryToken } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
 import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
-import { SafenetService } from './safenet.service'
+import { TransactionService } from './transaction.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { SafeService } from '../../libs/safe/safe.service'
-import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
-import { SafenetScheduler } from './safenet.scheduler'
+import { TransactionScheduler } from './transaction.scheduler'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { RelayerService } from '../relayer/relayer.service'
-import { SafenetModule } from './safenet.module'
+import { BalanceService } from '../balance/balance.service'
+import { SafePersistence } from '../persistence/safe.persistence'
+import { TransactionModule } from './transaction.module'
+import { SafeService } from '../../libs/safe/safe.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -76,14 +73,14 @@ const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
   }
 }
 
-describe('SafenetScheduler', () => {
+describe('TransactionScheduler', () => {
   let relayerService: RelayerService
-  let safenetService: SafenetService
-  let safenetScheduler: SafenetScheduler
+  let transactionService: TransactionService
+  let transactionScheduler: TransactionScheduler
   let safeTransactionService: SafeTransactionService
   let transactionPersistence: TransactionPersistence
-  let settlementPersistence: SettlementPersistence
-  let txRepository: Repository<SafenetTransactionEntity>
+  let safePersistence: SafePersistence
+  let balanceService: BalanceService
   let ethereumERC20Service: EthereumERC20Service
   let app: TestingModule
 
@@ -96,7 +93,7 @@ describe('SafenetScheduler', () => {
     // 2. Mock the EthereumEventListenerService
     // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     app = await Test.createTestingModule({
-      imports: [TestDbModule, SafenetModule],
+      imports: [TestDbModule, TransactionModule],
       controllers: []
     })
       .overrideProvider(EthereumEventListenerService)
@@ -106,19 +103,19 @@ describe('SafenetScheduler', () => {
       .useMocker(createMock)
       .compile()
 
+    transactionScheduler = app.get<TransactionScheduler>(TransactionScheduler)
+    transactionService = app.get<TransactionService>(TransactionService)
     relayerService = app.get<RelayerService>(RelayerService)
-    safenetService = app.get<SafenetService>(SafenetService)
-    safenetScheduler = app.get<SafenetScheduler>(SafenetScheduler)
+    balanceService = app.get<BalanceService>(BalanceService)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
-    settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
-    txRepository = app.get<Repository<SafenetTransactionEntity>>(getRepositoryToken(SafenetTransactionEntity))
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
+    safePersistence = app.get<SafePersistence>(SafePersistence)
   })
 
   beforeEach(async () => {
-    await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
-    await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
+    await safePersistence.store(SRC_CHAIN_ID, SAFE_ADDR, GUARD_ADDR)
+    await safePersistence.store(DEST_CHAIN_ID, SAFE_ADDR, GUARD_ADDR)
 
     // Mock SafeTransactionService
     jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => {
@@ -170,7 +167,7 @@ describe('SafenetScheduler', () => {
         }
       })
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 10000n,
         breakdown: {
           [SRC_CHAIN_ID]: 10000n,
@@ -180,7 +177,7 @@ describe('SafenetScheduler', () => {
       })
       jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-      await safenetScheduler.findAndExecutePendingMultisigTransactions()
+      await transactionScheduler.findAndExecutePendingMultisigTransactions()
       const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
 
       expect(tx).toEqual({
@@ -248,15 +245,15 @@ describe('SafenetScheduler', () => {
         }
       })
 
-      const ogExec = safenetService.execSafenetTransaction.bind(safenetService)
-      jest.spyOn(safenetService, 'execSafenetTransaction').mockImplementation(async (params) => {
+      const ogExec = transactionService.execSafenetTransaction.bind(transactionService)
+      jest.spyOn(transactionService, 'execSafenetTransaction').mockImplementation(async (params) => {
         if (params.safe.toLowerCase() === secondSafe.toLowerCase()) {
           throw new Error('Bad Safe')
         }
 
         return ogExec(params)
       })
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
         breakdown: {
           [SRC_CHAIN_ID]: 10000n,
@@ -266,7 +263,7 @@ describe('SafenetScheduler', () => {
       })
       jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-      expect(await safenetScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
+      expect(await transactionScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
     })
 
     it('should execute transactions with 0 pre-fund, but without a 0 value pre-fund ERC20 transfer', async () => {
@@ -305,7 +302,7 @@ describe('SafenetScheduler', () => {
         }
       })
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 0n,
         breakdown: {
           [SRC_CHAIN_ID]: 0n,
@@ -315,69 +312,9 @@ describe('SafenetScheduler', () => {
       })
       const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-      expect(await safenetScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
+      expect(await transactionScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
 
       expect(relayMock.mock.calls[0][0].transactions).toHaveLength(1)
-    })
-  })
-
-  describe('settleProcessingSafenetSettlements', () => {
-    it('should find one processing safenet transaction and settle it', async () => {
-      jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
-
-      const transaction: SafenetTransactionEntity = {
-        id: randomUUID(),
-        safe: SAFE_ADDR,
-        chainId: DEST_CHAIN_ID,
-        safeTxHash: SAFE_TX_HASH,
-        to: PENDING_MULTISIG_TX.to,
-        value: BigInt(PENDING_MULTISIG_TX.value),
-        data: PENDING_MULTISIG_TX.data as Hex,
-        operation: PENDING_MULTISIG_TX.operation.toString(),
-        safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
-        baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
-        gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
-        gasToken: PENDING_MULTISIG_TX.gasToken,
-        refundReceiver: PENDING_MULTISIG_TX.refundReceiver as Address,
-        signatures: '0x112233',
-        fundsReqToken: 'USDC',
-        fundsReqAmount: 10000n,
-        processor: '0xe126b356879d351A97FC6fb93fcb49A7F0e43675',
-        executionHash: EXECUTION_HASH,
-        fundsSettlements: [],
-        createdAt: new Date(),
-        updatedAt: new Date()
-      }
-
-      // Making typescript happy, it wants the whole transaction instance for settlements
-      const settlementId = randomUUID()
-      transaction.fundsSettlements = [
-        {
-          id: settlementId,
-          chainId: SRC_CHAIN_ID,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-          transaction: transaction,
-          token: 'USDC',
-          amount: 10000n,
-          status: 'PROCESSING'
-        }
-      ]
-      await txRepository.save(transaction)
-
-      await safenetScheduler.settleProcessingSafenetSettlements()
-
-      const settlement = await settlementPersistence.getById(settlementId)
-      expect(settlement).toEqual({
-        id: settlementId,
-        chainId: SRC_CHAIN_ID,
-        createdAt: expect.any(Date),
-        updatedAt: expect.any(Date),
-        token: 'USDC',
-        amount: 10000n,
-        settlementHash: EXECUTION_HASH,
-        status: 'SETTLED'
-      })
     })
   })
 })

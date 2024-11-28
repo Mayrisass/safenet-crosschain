@@ -4,21 +4,19 @@ import { Address, Hash, Hex } from 'viem'
 import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested, FundsSource } from './dto/exectransaction.dto'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
-import { SafenetService } from './safenet.service'
-import { FundsSourceNotFoundError } from './safenet.error'
+import { FundsSourceNotFoundError } from './transaction.error'
 import { SafeService } from '../../libs/safe/safe.service'
+import { BalanceService } from '../balance/balance.service'
 
 @Injectable()
-export class SafenetMultisigTxParser {
-  private readonly logger: Logger = new Logger(SafenetMultisigTxParser.name)
+export class TransactionMultisigTxParser {
+  private readonly logger: Logger = new Logger(TransactionMultisigTxParser.name)
 
   constructor(
     @Inject(EthereumERC20Service)
     private readonly ethereumERC20Service: EthereumERC20Service,
-    @Inject(SafenetService)
-    private readonly safenetService: SafenetService,
-    @Inject(SafeService)
-    private readonly safeService: SafeService
+    @Inject(BalanceService)
+    private readonly balanceService: BalanceService
   ) {}
 
   /**
@@ -101,7 +99,7 @@ export class SafenetMultisigTxParser {
     }
 
     // Grab the token balance on all chains
-    const balances = await this.safenetService.getTokenBalanceBreakdown(safe, fundsRequested.token)
+    const balances = await this.balanceService.getTokenBalanceBreakdown(safe, fundsRequested.token)
 
     // Find the source chains with enough funds
     const fundsSource: FundsSource[] = []

@@ -9,10 +9,10 @@ import { SafeService } from '../src/libs/safe/safe.service'
 import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
 import { CHAINS } from '../src/libs/config/config.static'
 import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
-import { SafenetService } from '../src/modules/safenet/safenet.service'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { DbModule } from '../src/libs/db/db.module'
+import { AccountService } from '../src/modules/account/account.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -85,7 +85,7 @@ const PENDING_MULTISIG_TX = {
 describe('SafenetController (e2e)', () => {
   let app: INestApplication
   let configService: ConfigService
-  let safenetService: SafenetService
+  let accountService: AccountService
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -165,11 +165,11 @@ describe('SafenetController (e2e)', () => {
     await app.init()
 
     configService = app.get<ConfigService>(ConfigService)
-    safenetService = app.get<SafenetService>(SafenetService)
+    accountService = app.get<AccountService>(AccountService)
   })
 
   const registerSafe = async ({ chainId, safe, guarantees = [] }) => {
-    await safenetService.registerSafe({
+    await accountService.registerSafe({
       chainId,
       safe,
       guarantees
@@ -298,7 +298,7 @@ describe('SafenetController (e2e)', () => {
 
     // Settle on the source chain
     await request(app.getHttpServer())
-      .post('/tx/settleProcessingSafenetSettlements')
+      .post('/settlement/settleProcessingSafenetSettlements')
       .send()
       .expect(HttpStatus.OK)
       .expect({ count: 1 })

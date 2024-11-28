@@ -1,76 +1,27 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
+import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
 import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
-import { SafenetService } from './safenet.service'
-import { Address, zeroAddress } from 'viem'
-import { SafenetScheduler } from './safenet.scheduler'
+import { zeroAddress } from 'viem'
 import { zc } from '../../libs/validation/zod.custom'
-import { BalanceDTO, BalanceDTOSchema } from './dto/balance.dto'
-import { SafenetSafeDTO, SafenetSafeDTOSchema } from './dto/safenet-safe.dto'
-import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
 import { SimulationResultDTO, simulationResultDTOSchema, SimulationResultStatus } from './dto/simulation.dto'
 import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zodToOpenAPI } from 'nestjs-zod'
 import { z } from 'zod'
+import { TransactionScheduler } from './transaction.scheduler'
+import { TransactionService } from './transaction.service'
+import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 
-@Controller()
-export class SafenetController {
+@Controller('tx')
+@ApiTags('Transactions')
+export class TransactionController {
   constructor(
-    @Inject(SafenetService)
-    private readonly safenetService: SafenetService,
-    @Inject(SafenetScheduler)
-    private readonly safenetScheduler: SafenetScheduler,
-    @Inject(SafenetMultisigTxParser)
-    private readonly safenetMultisigTxParser: SafenetMultisigTxParser
+    @Inject(TransactionService)
+    private readonly transactionService: TransactionService,
+    @Inject(TransactionScheduler)
+    private readonly transactionScheduler: TransactionScheduler,
+    @Inject(TransactionMultisigTxParser)
+    private readonly transactionMultisigTxParser: TransactionMultisigTxParser
   ) {}
 
-  @ApiTags('Account')
-  @ApiOperation({ summary: 'Get a Safenet account' })
-  @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(zc.chain()) })
-  @ApiParam({ name: 'safe', description: 'The Safe address', schema: zodToOpenAPI(zc.address()) })
-  @ApiResponse({
-    status: 200,
-    description: 'Returns a Safenet account',
-    schema: zodToOpenAPI(SafenetSafeDTOSchema),
-    example: {
-      safe: zeroAddress,
-      guard: zeroAddress,
-      chainId: 1,
-      guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-    }
-  })
-  @Get('/account/:chainId/:safe')
-  async getAccount(
-    @Param('chainId', new ZodValidationPipe(zc.chain()))
-    chainId: number,
-    @Param('safe', new ZodValidationPipe(zc.address()))
-    safeAddress: Address
-  ): Promise<SafenetSafeDTO> {
-    const safe = await this.safenetService.getSafe(chainId, safeAddress)
-    return safe
-  }
-
-  @ApiTags('Balances')
-  @ApiOperation({ summary: 'Get a safenet balance' })
-  @ApiParam({ name: 'safe', description: 'The Safe address', schema: zodToOpenAPI(zc.address()) })
-  @ApiResponse({
-    status: 200,
-    description: 'Returns a Safenet balance',
-    schema: zodToOpenAPI(BalanceDTOSchema),
-    example: {
-      '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238': 1000000000000000000000000n,
-      '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D': 2000000000000000000000000n
-    }
-  })
-  @Get('/balances/:safe')
-  async balances(
-    @Param('safe', new ZodValidationPipe(zc.address()))
-    safeAddress: Address
-  ): Promise<BalanceDTO> {
-    const balance = await this.safenetService.getBalance(safeAddress)
-    return balance
-  }
-
-  @ApiTags('Transactions')
   @ApiOperation({ summary: 'Simulate a multisig transaction against Safenet guarantees' })
   @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(zc.chain()) })
   @ApiBody({
@@ -154,7 +105,7 @@ export class SafenetController {
       ]
     }
   })
-  @Post('/tx/simulate/:chainId')
+  @Post('/simulate/:chainId')
   @HttpCode(HttpStatus.OK)
   //@UsePipes(new ZodValidationPipe(MultisigTransactionSchema)) /* change me */
   async simulate(
@@ -163,29 +114,19 @@ export class SafenetController {
     @Body()
     body: any /* change me */
   ): Promise<SimulationResultDTO> {
-    const data = await this.safenetMultisigTxParser.parse({ safe: body.safe, chainId, tx: body })
-    return this.safenetService.runGuaranteeChecks(data)
+    const data = await this.transactionMultisigTxParser.parse({ safe: body.safe, chainId, tx: body })
+    return this.transactionService.runGuaranteeChecks(data)
   }
 
   /**
    * This is an endpoint to facilitate e2e tests and trigger the scheduler
    * TODO: Should be using a `DevOnlyGuard` (see https://github.com/nestjs/nest/issues/10700#issuecomment-1346823401)
    */
-  @ApiTags('Transactions')
   @ApiOperation({ summary: 'Find and execute pending multisig transactions' })
-  @Post('/tx/findAndExecutePendingMultisigTransactions')
+  @Post('/findAndExecutePendingMultisigTransactions')
   @HttpCode(HttpStatus.OK)
   async findAndExecutePendingMultisigTransactions(): Promise<{ count: number }> {
-    const count = await this.safenetScheduler.findAndExecutePendingMultisigTransactions()
-    return { count }
-  }
-
-  @ApiTags('Transactions')
-  @ApiOperation({ summary: 'Settle processing Safenet transactions' })
-  @Post('/tx/settleProcessingSafenetSettlements')
-  @HttpCode(HttpStatus.OK)
-  async settleProcessingSafenetSettlements(): Promise<{ count: number }> {
-    const count = await this.safenetScheduler.settleProcessingSafenetSettlements()
+    const count = await this.transactionScheduler.findAndExecutePendingMultisigTransactions()
     return { count }
   }
 }

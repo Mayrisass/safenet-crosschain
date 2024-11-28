@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common'
 import { JSONRPCController } from './json-rpc.controller'
 import { JSONRPCService } from './json-rpc.service'
-import { SafenetModule } from '../safenet/safenet.module'
+import { BalanceModule } from '../balance/balance.module'
 
 @Module({
-  imports: [SafenetModule],
+  imports: [BalanceModule],
   providers: [JSONRPCService],
   controllers: [JSONRPCController],
   exports: [JSONRPCService]

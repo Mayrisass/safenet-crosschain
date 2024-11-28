@@ -1,22 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
-import { SafenetService } from './safenet.service'
+import { TransactionService } from './transaction.service'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { getRepositoryToken } from '@nestjs/typeorm'
-import { InsufficientAllowanceError, NoGuardError, ProcessorInsufficientBalanceError } from './safenet.error'
+import { InsufficientAllowanceError, NoGuardError, ProcessorInsufficientBalanceError } from './transaction.error'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { ConsoleLogger } from '@nestjs/common'
 import { ExecTransactionDTO } from './dto/exectransaction.dto'
+import { ConsoleLogger } from '@nestjs/common'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
-import { Address, Hex, Log, padHex, zeroAddress } from 'viem'
-import { SafeNotFoundException } from '../persistence/persistence.error'
-import { Repository } from 'typeorm'
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { SafenetModule } from './safenet.module'
 import { createMock } from '@golevelup/ts-jest'
 import { RelayerService } from '../relayer/relayer.service'
+import { AccountService } from '../account/account.service'
+import { TransactionModule } from './transaction.module'
+import { BalanceService } from '../balance/balance.service'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -80,13 +77,14 @@ const EXEC_TX: ExecTransactionDTO = {
   ]
 }
 
-describe('SafenetService', () => {
-  let safenetService: SafenetService
+describe('TransactionService', () => {
+  let transactionService: TransactionService
   let safeTransactionService: SafeTransactionService
   let ethereumERC20Service: EthereumERC20Service
   let transactionPersistence: TransactionPersistence
   let relayerService: RelayerService
-  let safeRepository: Repository<SafenetSafeEntity>
+  let accountService: AccountService
+  let balanceService: BalanceService
   let app: TestingModule
 
   beforeEach(async () => {
@@ -98,7 +96,7 @@ describe('SafenetService', () => {
     // 2. Mock the EthereumEventListenerService
     // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     app = await Test.createTestingModule({
-      imports: [TestDbModule, SafenetModule],
+      imports: [TestDbModule, TransactionModule],
       controllers: []
     })
       .overrideProvider(EthereumEventListenerService)
@@ -106,76 +104,13 @@ describe('SafenetService', () => {
       .setLogger(new ConsoleLogger())
       .compile()
 
-    safenetService = app.get<SafenetService>(SafenetService)
+    transactionService = app.get<TransactionService>(TransactionService)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     relayerService = app.get<RelayerService>(RelayerService)
-    safeRepository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
-  })
-
-  describe('register/unregister a Safenet-enabled Safe', () => {
-    const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
-      ({
-        eventName: 'ChangedGuard',
-        address: safeAddress,
-        blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
-        blockNumber: 5338747n,
-        data: '0x',
-        logIndex: 65,
-        removed: false,
-        topics: [
-          '0x1151116914515bc0891ff9047a6cb32cf902546f83066499bcf8ba33d2353fa2',
-          padHex(guardAddress as Hex, { size: 32 })
-        ],
-        transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
-        transactionIndex: 50
-      }) as Log
-
-    it('should register sucessfully a Safenet-enabled Safe with some guarantees', async () => {
-      const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
-      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
-
-      expect(await safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
-        chainId: CHAIN_ID_SEPOLIA,
-        safe: SAFE_ADDR,
-        guard: GUARD_ADDR,
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-      })
-    })
-
-    it('should do nothing if the Safe is already registered', async () => {
-      const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
-      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
-      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
-      expect(await safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
-        chainId: CHAIN_ID_SEPOLIA,
-        safe: SAFE_ADDR,
-        guard: GUARD_ADDR,
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
-      })
-    })
-
-    it('should unregister a Safenet-enabled Safe', async () => {
-      const event1 = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
-      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event1)
-      const event2 = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
-      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event2)
-
-      await expect(safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
-
-      const safe = await safeRepository.findOneBy({ safe: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
-      expect(safe).toMatchObject({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guard: GUARD_ADDR, active: false })
-    })
-
-    it('should do nothing if the Safe is not registered', async () => {
-      const event = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
-      await safenetService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
-
-      const safe = await safeRepository.findOneBy({ safe: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
-      expect(safe).toBeNull()
-      await expect(safenetService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
-    })
+    accountService = app.get<AccountService>(AccountService)
+    balanceService = app.get<BalanceService>(BalanceService)
   })
 
   afterEach(async () => {
@@ -188,17 +123,22 @@ describe('SafenetService', () => {
 
   describe('execSafenetTransaction', () => {
     beforeEach(async () => {
-      await safenetService.registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
-      await safenetService.registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR, guarantees: [] })
+      jest.spyOn(accountService, 'getSafe').mockResolvedValueOnce({
+        chainId: SRC_CHAIN_ID,
+        safe: SAFE_ADDR,
+        guard: GUARD_ADDR,
+        guarantees: []
+      })
     })
 
     it('should fail due to a low USDC balance of the processor safe (liquidity pool)', async () => {
-      jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => ({
-        ...SAFE,
-        address: safe.safeAddress
-      }))
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
-      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(ProcessorInsufficientBalanceError)
+
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce(SAFE)
+
+      await expect(transactionService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(
+        ProcessorInsufficientBalanceError
+      )
     })
 
     it('should fail if the guard is not enabled on user-safe', async () => {
@@ -215,7 +155,7 @@ describe('SafenetService', () => {
         guard: '0x0000000000000000000000000000000000000000'
       })
 
-      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(NoGuardError)
+      await expect(transactionService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(NoGuardError)
     })
 
     it('should fail if user-safe has an insufficient allowance', async () => {
@@ -225,18 +165,9 @@ describe('SafenetService', () => {
       }))
 
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(1000000000n)
-
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
-        availableBalance: 10000n,
-        breakdown: {
-          [SRC_CHAIN_ID]: 10000n,
-          [DEST_CHAIN_ID]: 0n
-        },
-        pendingPayment: 0n
-      })
       jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValueOnce(0n)
 
-      await expect(safenetService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(InsufficientAllowanceError)
+      await expect(transactionService.execSafenetTransaction(EXEC_TX)).rejects.toThrow(InsufficientAllowanceError)
     })
 
     it('should execute a Safenet transaction, create a settlement and persist both in DB', async () => {
@@ -247,7 +178,7 @@ describe('SafenetService', () => {
 
       jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValue(10000n)
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(10000n)
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
         availableBalance: 10000n,
         breakdown: {
           [SRC_CHAIN_ID]: 10000n,
@@ -257,7 +188,7 @@ describe('SafenetService', () => {
       })
       jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-      await safenetService.execSafenetTransaction(EXEC_TX)
+      await transactionService.execSafenetTransaction(EXEC_TX)
 
       const txFromPersistence = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
       expect(txFromPersistence).toEqual({

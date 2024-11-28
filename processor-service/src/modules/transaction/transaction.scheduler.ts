@@ -1,34 +1,25 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { SafePersistence } from '../persistence/safe.persistence'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
-import { SafenetService } from './safenet.service'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import { SettlementPersistence } from '../persistence/settlement.persistence'
+import { TransactionService } from './transaction.service'
+import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 
 @Injectable()
-export class SafenetScheduler {
-  private readonly logger = new Logger(SafenetScheduler.name)
-  private chainIds: Array<number>
+export class TransactionScheduler {
+  private readonly logger = new Logger(TransactionScheduler.name)
 
   constructor(
-    @Inject(ConfigService)
-    readonly configService: ConfigService,
     @Inject(SafePersistence)
     private readonly safePersistence: SafePersistence,
-    @Inject(SettlementPersistence)
-    private readonly settlementPersistence: SettlementPersistence,
     @Inject(SafeTransactionService)
     private readonly safeTransactionService: SafeTransactionService,
-    @Inject(SafenetService)
-    private readonly safenetService: SafenetService,
-    @Inject(SafenetMultisigTxParser)
-    private readonly safenetMultisigTxParser: SafenetMultisigTxParser
-  ) {
-    this.chainIds = configService.getOrThrow<number[]>('chains')
-  }
+    @Inject(TransactionService)
+    private readonly transactionService: TransactionService,
+    @Inject(TransactionMultisigTxParser)
+    private readonly transactionMultisigTxParser: TransactionMultisigTxParser
+  ) {}
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
   async findAndExecutePendingMultisigTransactions(): Promise<number> {
@@ -62,8 +53,8 @@ export class SafenetScheduler {
     for (const { tx, chainId } of txs) {
       try {
         // TODO: Check if not already executed (race condition with the txs-service)
-        const data = await this.safenetMultisigTxParser.parse({ safe: tx.safe, chainId, tx })
-        const safenetTx = await this.safenetService.execSafenetTransaction(data, {
+        const data = await this.transactionMultisigTxParser.parse({ safe: tx.safe, chainId, tx })
+        const safenetTx = await this.transactionService.execSafenetTransaction(data, {
           nonceIncrement: executedTransactionsCount
         })
         executedTransactionsCount++
@@ -78,25 +69,5 @@ export class SafenetScheduler {
     }
 
     return executedTransactionsCount
-  }
-
-  @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
-  async settleProcessingSafenetSettlements(): Promise<number> {
-    this.logger.debug('settleProcessingSafenetSettlements')
-
-    let settlementsProcessed = 0
-    // Settle on all supported source chains
-    for (const chainId of this.chainIds) {
-      // Find all PROCESSING settlements
-      const settlements = await this.settlementPersistence.getAllProcessingByChainId(chainId)
-      this.logger.debug(`Found ${settlements.length} PROCESSING Settlements on chain ${chainId}`)
-
-      // Run settlement flow
-      await this.safenetService.executeSettlements(chainId, settlements)
-
-      settlementsProcessed += settlements.length
-    }
-
-    return settlementsProcessed
   }
 }

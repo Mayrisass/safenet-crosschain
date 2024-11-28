@@ -1,12 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, CHAIN_ID_CHIADO } from '../../libs/test/test.utils'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { SafenetMultisigTxParser } from './safenet.multisigtx.parser'
-import nock from 'nock'
+import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { Address } from 'viem'
-import { SafenetService } from './safenet.service'
-import { FundsSourceNotFoundError } from './safenet.error'
+import { FundsSourceNotFoundError } from './transaction.error'
 import { TestConfigModule } from '../../libs/test/test-config.module'
+import { BalanceService } from '../balance/balance.service'
 import { createMock } from '@golevelup/ts-jest'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
@@ -62,26 +61,22 @@ const makePendingMultisigTx = (to: Address, dataDecoded) => ({
 })
 
 describe('SafenetMultisigTxParser', () => {
-  let safenetMultisigTxParser: SafenetMultisigTxParser
-  let safenetService: SafenetService
+  let transactionMultisigTxParser: TransactionMultisigTxParser
+  let balanceService: BalanceService
   let ethereumERC20Service: EthereumERC20Service
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
       imports: [TestConfigModule],
       controllers: [],
-      providers: [SafenetMultisigTxParser]
+      providers: [TransactionMultisigTxParser]
     })
       .useMocker(createMock)
       .compile()
 
-    safenetMultisigTxParser = app.get(SafenetMultisigTxParser)
-    safenetService = app.get(SafenetService)
-    ethereumERC20Service = app.get(EthereumERC20Service)
-  })
-
-  afterAll(() => {
-    nock.cleanAll()
+    transactionMultisigTxParser = app.get<TransactionMultisigTxParser>(TransactionMultisigTxParser)
+    balanceService = app.get<BalanceService>(BalanceService)
+    ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
   })
 
   describe('parse', () => {
@@ -102,7 +97,7 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 0n,
         breakdown: {
           [CHAIN_ID_SEPOLIA]: 0n,
@@ -112,7 +107,7 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       await expect(
-        safenetMultisigTxParser.parse({
+        transactionMultisigTxParser.parse({
           safe: SAFE_ADDR,
           chainId: CHAIN_ID_BASE_SEPOLIA,
           tx: pendingTx
@@ -137,7 +132,7 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: BigInt(AMOUNT) - 1n,
         breakdown: {
           [CHAIN_ID_SEPOLIA]: BigInt(AMOUNT) / 2n,
@@ -147,7 +142,7 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       await expect(
-        safenetMultisigTxParser.parse({
+        transactionMultisigTxParser.parse({
           safe: SAFE_ADDR,
           chainId: CHAIN_ID_BASE_SEPOLIA,
           tx: pendingTx
@@ -172,14 +167,7 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementationOnce(async ({ token }) => ({
-        address: token,
-        name: 'USDC',
-        symbol: 'USDC',
-        decimals: 6
-      }))
-
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 10000n,
         breakdown: {
           [CHAIN_ID_SEPOLIA]: 7000n,
@@ -188,8 +176,15 @@ describe('SafenetMultisigTxParser', () => {
         pendingPayment: 0n
       })
 
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
+
       expect(
-        await safenetMultisigTxParser.parse({
+        await transactionMultisigTxParser.parse({
           safe: SAFE_ADDR,
           chainId: CHAIN_ID_BASE_SEPOLIA,
           tx: pendingTx
@@ -238,7 +233,7 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 0n,
         breakdown: {
           [CHAIN_ID_SEPOLIA]: 10000n,
@@ -248,7 +243,7 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       await expect(
-        safenetMultisigTxParser.parse({
+        transactionMultisigTxParser.parse({
           safe: SAFE_ADDR,
           chainId: CHAIN_ID_BASE_SEPOLIA,
           tx: pendingTx
@@ -259,7 +254,7 @@ describe('SafenetMultisigTxParser', () => {
     it('should succesfully parse a tx with no dataDecoded', async () => {
       const pendingTx = makePendingMultisigTx(USDC_TOKEN, {})
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 0n,
         breakdown: {
           [CHAIN_ID_SEPOLIA]: 0n,
@@ -268,7 +263,7 @@ describe('SafenetMultisigTxParser', () => {
         pendingPayment: 0n
       })
 
-      const result = await safenetMultisigTxParser.parse({
+      const result = await transactionMultisigTxParser.parse({
         safe: SAFE_ADDR,
         chainId: CHAIN_ID_BASE_SEPOLIA,
         tx: pendingTx
@@ -317,7 +312,7 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 10000n,
         breakdown: {
           [CHAIN_ID_SEPOLIA]: BigInt(AMOUNT), // Enough funds on the source chain
@@ -326,7 +321,7 @@ describe('SafenetMultisigTxParser', () => {
         pendingPayment: 0n
       })
 
-      const result = await safenetMultisigTxParser.parse({
+      const result = await transactionMultisigTxParser.parse({
         safe: SAFE_ADDR,
         chainId: CHAIN_ID_BASE_SEPOLIA,
         tx: pendingTx
@@ -369,7 +364,7 @@ describe('SafenetMultisigTxParser', () => {
 
       const AMOUNT_DAI = '100000000000000000000'
 
-      jest.spyOn(safenetService, 'getTokenBalanceBreakdown').mockResolvedValue({
+      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: BigInt(AMOUNT_DAI),
         breakdown: {
           [CHAIN_ID_SEPOLIA]: 0n,
@@ -378,7 +373,7 @@ describe('SafenetMultisigTxParser', () => {
         pendingPayment: 0n
       })
 
-      jest.spyOn(safenetMultisigTxParser as any, 'getCowSwapOrder').mockResolvedValue({
+      jest.spyOn(transactionMultisigTxParser as any, 'getCowSwapOrder').mockResolvedValue({
         creationDate: '2024-10-07T08:12:04.353524Z',
         owner: '0x7ae26fd7ba5891c2d043541e470207badd0bca94',
         uid: COW_ORDER_ID,
@@ -473,7 +468,7 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      const result = await safenetMultisigTxParser.parse({
+      const result = await transactionMultisigTxParser.parse({
         safe: SAFE_ADDR,
         chainId: CHAIN_ID_SEPOLIA,
         tx: pendingTx

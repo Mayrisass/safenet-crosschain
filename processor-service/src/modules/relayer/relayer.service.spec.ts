@@ -8,8 +8,11 @@ import { CHAIN_ID_SEPOLIA, generateAccount, randomHex } from '../../libs/test/te
 import { Hex, zeroAddress } from 'viem'
 import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
 import { ConfigService } from '@nestjs/config'
+import { INestApplication } from '@nestjs/common'
+import { RelayerModule } from './relayer.module'
 
 describe('RelayerService', () => {
+  let app: INestApplication
   let relayerService: RelayerService
   let configService: ConfigService
   let safeService: SafeService
@@ -17,16 +20,18 @@ describe('RelayerService', () => {
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [TestConfigModule],
-      providers: [RelayerService]
+      imports: [TestConfigModule, RelayerModule]
     })
       .useMocker(createMock)
       .compile()
 
-    relayerService = moduleFixture.get<RelayerService>(RelayerService)
-    configService = moduleFixture.get<ConfigService>(ConfigService)
-    safeService = moduleFixture.get<SafeService>(SafeService)
-    safeTransactionService = moduleFixture.get<SafeTransactionService>(SafeTransactionService)
+    app = moduleFixture.createNestApplication()
+    await app.init()
+
+    relayerService = app.get<RelayerService>(RelayerService)
+    configService = app.get<ConfigService>(ConfigService)
+    safeService = app.get<SafeService>(SafeService)
+    safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
   })
 
   it('should relay a transaction successfully', async () => {

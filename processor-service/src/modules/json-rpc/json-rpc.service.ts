@@ -10,7 +10,6 @@ import {
   numberToHex
 } from 'viem'
 import { MultiCallAbi } from './abis/multicall.abi'
-import { SafenetService } from '../safenet/safenet.service'
 import { NetworkNotSupportedError } from './json-rpc.error'
 import { decode, parseEthCall } from './json-rpc.utils'
 import { JSONRPCRequest } from './dto/json-rpc.request.dto'
@@ -19,6 +18,7 @@ import fetch from 'node-fetch'
 import { ConfigService } from '@nestjs/config'
 import { Token } from '../../libs/types'
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
+import { BalanceService } from '../balance/balance.service'
 
 type OverrideFunction = (chainId: number, decoded: any) => Promise<Hex | undefined>
 type EthCallOverride = {
@@ -37,8 +37,8 @@ export class JSONRPCService {
   constructor(
     @Inject(ConfigService)
     private readonly configService: ConfigService,
-    @Inject(SafenetService)
-    private readonly safenetService: SafenetService
+    @Inject(BalanceService)
+    private readonly balanceService: BalanceService
   ) {
     this.overrideBalanceOf = this.overrideBalanceOf.bind(this)
     this.overrideTryAggregate = this.overrideTryAggregate.bind(this)
@@ -118,7 +118,7 @@ export class JSONRPCService {
   ): Promise<Hex | undefined> {
     try {
       const account = getAddress(decoded.args[0]!) // TODO: might want to check if the address is a safenet-enabled safe
-      const balance = await this.safenetService.getBalance(account)
+      const balance = await this.balanceService.getBalance(account)
       return numberToHex(balance[token]!, { size: 32 })
     } catch (e) {
       this.logger.error(`Error in overrideBalanceOf`, e)
