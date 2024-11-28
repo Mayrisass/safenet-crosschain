@@ -74,7 +74,16 @@ contract Guard is ITransactionGuard, ProcessorManager {
 
         uint256 nonce = ISafe(msg.sender).nonce() - 1;
         bytes32 txHash = ISafe(msg.sender).getTransactionHash(
-            to, value, data, operation, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver, nonce
+            to,
+            value,
+            data,
+            operation,
+            safeTxGas,
+            baseGas,
+            gasPrice,
+            gasToken,
+            refundReceiver,
+            nonce
         );
 
         if (approvedHashes[msg.sender][txHash] == 0) {
@@ -100,13 +109,18 @@ contract Guard is ITransactionGuard, ProcessorManager {
         emit ApprovedTxHash(msg.sender, txHash, approvedAfter);
     }
 
-    function _isApproveTxWithDelayCall(address to, uint256 value, bytes calldata data, Enum.Operation operation)
-        internal
-        view
-        returns (bool)
-    {
-        return to == address(this) && value == 0 && data.length >= 36
-            && bytes4(data[0:4]) == this.approveTxWithDelay.selector && operation == Enum.Operation.Call;
+    function _isApproveTxWithDelayCall(
+        address to,
+        uint256 value,
+        bytes calldata data,
+        Enum.Operation operation
+    ) internal view returns (bool) {
+        return
+            to == address(this) &&
+            value == 0 &&
+            data.length >= 36 &&
+            bytes4(data[0:4]) == this.approveTxWithDelay.selector &&
+            operation == Enum.Operation.Call;
     }
 
     function _checkSignature(bytes32 hash, bytes memory signature) internal view {

@@ -26,18 +26,21 @@ interface ISettlementEngine {
     /**
      * @notice Initiates the settlement process.
      * @param settlement The settlement details.
-     * @dev Once the Safenet action is executed in the spend chain, the amount spent can be debited in the debit chain after certain delay (or by verifying if need to be settled quickly).
-     *      This process is initiated by the processor and the LP gets the debited amount after the delay is passed or verification is completed by calling the execute function.
-     *      Once the settlement is initiated, a validator can check the settlement and challenge it if it is invalid until the delay period passes.
+     * @dev Once the Safenet action is executed in the spend chain, the amount spent can be debited in the debit chain
+     *      after certain delay (or by verifying if need to be settled quickly). This process is initiated by the
+     *      processor and the LP gets the debited amount after the delay is passed or verification is completed by
+     *      calling the execute function. Once the settlement is initiated, a validator can check the settlement and
+     *      challenge it if it is invalid until the delay period passes.
      */
     function init(Settlement memory settlement) external;
 
     /**
      * @notice Challenges the settlement process.
      * @param settlementHash The hash of the settlement.
-     * @dev This function allows the validator to challenge the settlement process once the initiator initiates the settlement.
-     *      The challenge can be done until the delay period passes. Once the challenge is initiated, the validator is required to provide a deposit for the same,
-     *      and the processor is required to call the verify function to verify the challenge from home chain.
+     * @dev This function allows the validator to challenge the settlement process once the initiator initiates the
+     *      settlement. The challenge can be done until the delay period passes. Once the challenge is initiated, the
+     *      validator is required to provide a deposit for the same, and the processor is required to call the verify
+     *      function to verify the challenge from home chain.
      */
     function challenge(bytes32 settlementHash) external;
 

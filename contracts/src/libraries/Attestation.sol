@@ -18,7 +18,8 @@ library Attestation {
 
     /**
      * @notice The attestation details (V1)
-     * @dev Attestations contain all information related to the execution of a Safenet action, and are used in validity proofs for Safenet settlements on the home chain.
+     * @dev Attestations contain all information related to the execution of a Safenet action, and are used in validity
+     *      proofs for Safenet settlements on the home chain.
      * @custom:member entryPoint The address of the entry point contract.
      * @custom:member timestamp Timestamp of when the Safenet action executed.
      * @custom:member safeTxHash The hash of the Safe transaction.

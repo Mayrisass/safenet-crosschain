@@ -4,8 +4,12 @@
   "license": "LGPL-3.0-only",
   "scripts": {
     "build": "hardhat compile",
-    "lint": "eslint",
-    "lint:fix": "eslint --fix",
+    "lint": "npm run lint:sol && npm run lint:ts",
+    "lint:sol": "solhint 'src/**/*.sol'",
+    "lint:ts": "eslint",
+    "lint:fix": "npm run lint:fix:sol && npm run lint:fix:ts",
+    "lint:fix:sol": "prettier -w src/ && solhint 'src/**/*.sol' --fix --noPrompt",
+    "lint:fix:ts": "eslint --fix",
     "deploy": "hardhat run script/deploy.ts",
     "test": "hardhat test"
   },
@@ -17,6 +21,8 @@
     "@safe-global/safe-contracts": "^1.4.1-2",
     "@safe-global/safe-singleton-factory": "^1.0.36",
     "dotenv": "^16.4.5",
-    "hardhat": "^2.22.16"
+    "hardhat": "^2.22.16",
+    "solhint": "^5.0.3",
+    "solhint-plugin-prettier": "^0.1.0"
   }
 }
