@@ -1,21 +1,21 @@
-import type { HardhatUserConfig } from "hardhat/config";
-import "@nomicfoundation/hardhat-toolbox";
-import "dotenv/config";
+import type { HardhatUserConfig } from 'hardhat/config'
+import '@nomicfoundation/hardhat-toolbox'
+import 'dotenv/config'
 
 const config: HardhatUserConfig = {
   solidity: {
-    version: "0.8.26",
+    version: '0.8.26',
     settings: {
       optimizer: {
         enabled: true,
-        runs: 10_000_000,
+        runs: 10_000_000
       },
-      viaIR: true,
+      viaIR: true
     }
   },
   paths: {
-    sources: "src",
-  },
-};
+    sources: 'src'
+  }
+}
 
-export default config;
+export default config

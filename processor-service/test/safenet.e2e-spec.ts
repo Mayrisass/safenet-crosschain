@@ -127,7 +127,7 @@ describe('SafenetController (e2e)', () => {
           }
           return 0n
         },
-        getAllowance: ({}) => Promise.resolve(1000000000n) // 1000.000000 USDC
+        getAllowance: () => Promise.resolve(1000000000n) // 1000.000000 USDC
       })
       .overrideProvider(SafeService)
       .useValue({

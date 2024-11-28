@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/contracts.yml
+      - .prettierrc
+      - eslint.config.mjs
       - contracts/**
   push:
     branches:
@@ -18,16 +20,24 @@ env:
   NODE_VERSION: 22
 
 jobs:
-  check:
-    name: check
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-      - run: npm ci
+      - run: npm ci --include-workspace-root
+      - run: npm run lint
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci --include-workspace-root
       - run: npm test
