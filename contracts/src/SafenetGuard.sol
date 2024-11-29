@@ -2,7 +2,7 @@
 pragma solidity 0.8.26;
 
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
-import {BaseGuard, Guard as IGuard} from "@safe-global/safe-contracts/contracts/base/GuardManager.sol";
+import {BaseGuard, Guard} from "@safe-global/safe-contracts/contracts/base/GuardManager.sol";
 import {ProcessorManager} from "./base/ProcessorManager.sol";
 import {ISafe, Enum} from "./interfaces/ISafe.sol";
 
@@ -12,7 +12,7 @@ import {ISafe, Enum} from "./interfaces/ISafe.sol";
  *         This enables many Safenet enabled features by having a cosigner enforce things such as credible commitments
  *         and additional security guarantees.
  */
-contract Guard is BaseGuard, ProcessorManager {
+contract SafenetGuard is BaseGuard, ProcessorManager {
     /**
      * @notice Delay period in seconds required to execute a transaction without a verifier signature.
      */
@@ -44,7 +44,7 @@ contract Guard is BaseGuard, ProcessorManager {
     }
 
     /**
-     * @inheritdoc IGuard
+     * @inheritdoc Guard
      */
     function checkTransaction(
         address to,
@@ -87,7 +87,7 @@ contract Guard is BaseGuard, ProcessorManager {
     }
 
     /**
-     * @inheritdoc IGuard
+     * @inheritdoc Guard
      */
     function checkAfterExecution(bytes32, bool) external override {}
 
