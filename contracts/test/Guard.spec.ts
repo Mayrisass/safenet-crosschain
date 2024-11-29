@@ -77,9 +77,9 @@ describe('Guard', function () {
         )
       ).to.be.revertedWithCustomError(
         {
-          interface: new ethers.Interface(['error InvalidSignature()'])
+          interface: new ethers.Interface(['error ECDSAInvalidSignature()'])
         },
-        'InvalidSignature'
+        'ECDSAInvalidSignature'
       )
       await expect(
         safe.execTransaction(

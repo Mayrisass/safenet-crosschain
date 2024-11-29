@@ -10,6 +10,7 @@ on:
       - .github/workflows/contracts.yml
       - .prettierrc
       - eslint.config.mjs
+      - package-lock.json
       - contracts/**
   push:
     branches:

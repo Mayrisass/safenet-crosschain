@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.26;
 
-import {ECDSA} from "solady/src/utils/ECDSA.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {BaseGuard, Guard as IGuard} from "@safe-global/safe-contracts/contracts/base/GuardManager.sol";
 import {ProcessorManager} from "./base/ProcessorManager.sol";
-import {IERC165} from "./interfaces/IERC165.sol";
-import {ITransactionGuard} from "./interfaces/IGuard.sol";
 import {ISafe, Enum} from "./interfaces/ISafe.sol";
 
 /**
- * @title Guard
- * @notice A Guard for Safe accounts that requires signature from a verifier address for Safe transactions.
- *         The verifier address is set during deployment.
+ * @title Safenet Guard
+ * @notice A Guard for Safenet enabled Safe accounts that requires signature from a guarantor to execute transactions.
+ *         This enables many Safenet enabled features by having a cosigner enforce things such as credible commitments
+ *         and additional security guarantees.
  */
-contract Guard is ITransactionGuard, ProcessorManager {
+contract Guard is BaseGuard, ProcessorManager {
     /**
      * @notice Delay period in seconds required to execute a transaction without a verifier signature.
      */
@@ -44,15 +44,7 @@ contract Guard is ITransactionGuard, ProcessorManager {
     }
 
     /**
-     * @notice Checks if the contract supports an interface.
-     * @param interfaceId The interface ID to check.
-     */
-    function supportsInterface(bytes4 interfaceId) public pure override(IERC165) returns (bool) {
-        return interfaceId == type(ITransactionGuard).interfaceId || interfaceId == type(IERC165).interfaceId;
-    }
-
-    /**
-     * @notice Checks if the transaction is valid based on either signatures data or scheduled transaction.
+     * @inheritdoc IGuard
      */
     function checkTransaction(
         address to,
@@ -95,7 +87,7 @@ contract Guard is ITransactionGuard, ProcessorManager {
     }
 
     /**
-     * @notice A post-execution hook function called by Safe.
+     * @inheritdoc IGuard
      */
     function checkAfterExecution(bytes32, bool) external override {}
 

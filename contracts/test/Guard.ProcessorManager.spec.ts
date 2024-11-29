@@ -31,10 +31,9 @@ describe('Guard', function () {
 
       it('Should revert if a not called by the manager', async function () {
         const { other, processor, guard } = await loadFixture(fixture)
-        await expect(guard.connect(other).approveProcessor(processor)).to.be.revertedWithCustomError(
-          guard,
-          'Unauthorized'
-        )
+        await expect(guard.connect(other).approveProcessor(processor))
+          .to.be.revertedWithCustomError(guard, 'OwnableUnauthorizedAccount')
+          .withArgs(other.address)
       })
     })
 
@@ -52,10 +51,9 @@ describe('Guard', function () {
 
       it('Should revert if a not called by the manager', async function () {
         const { other, processor, guard } = await loadFixture(fixture)
-        await expect(guard.connect(other).revokeProcessor(processor)).to.be.revertedWithCustomError(
-          guard,
-          'Unauthorized'
-        )
+        await expect(guard.connect(other).revokeProcessor(processor))
+          .to.be.revertedWithCustomError(guard, 'OwnableUnauthorizedAccount')
+          .withArgs(other.address)
       })
     })
 

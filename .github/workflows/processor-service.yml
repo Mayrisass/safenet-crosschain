@@ -10,6 +10,7 @@ on:
       - .github/workflows/processor-service.yml
       - .prettierrc
       - eslint.config.mjs
+      - package-lock.json
       - processor-service/**
   push:
     branches:

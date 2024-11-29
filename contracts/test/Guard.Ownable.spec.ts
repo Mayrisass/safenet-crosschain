@@ -42,7 +42,9 @@ describe('Guard', function () {
       it('Should revert if not called by owner', async function () {
         const { other, guard } = await loadFixture(fixture)
 
-        await expect(guard.connect(other).transferOwnership(other)).to.be.revertedWithCustomError(guard, 'Unauthorized')
+        await expect(guard.connect(other).transferOwnership(other))
+          .to.be.revertedWithCustomError(guard, 'OwnableUnauthorizedAccount')
+          .withArgs(other.address)
       })
     })
   })

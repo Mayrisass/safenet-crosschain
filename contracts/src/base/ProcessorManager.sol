@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.26;
 
-import {Ownable} from "solady/src/auth/Ownable.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
 /**
- * @title ProcessorManager
+ * @title Processor Manager
  * @notice Manages a list of processors
  */
 abstract contract ProcessorManager is Ownable {
@@ -32,9 +32,7 @@ abstract contract ProcessorManager is Ownable {
      * @notice Constructor
      * @param manager The address of the manager that can add and remove processors.
      */
-    constructor(address manager) {
-        _initializeOwner(manager);
-    }
+    constructor(address manager) Ownable(manager) {}
 
     function approveProcessor(address processor) external onlyOwner {
         processors[processor] = block.timestamp;
