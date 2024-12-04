@@ -6,7 +6,7 @@ import { INestApplication } from '@nestjs/common'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 // Wait time for job processing during tests
-const WAIT_TIME_MS = 100
+export const WAIT_TIME_MS = 200
 
 describe('QueueManager Integration', () => {
   let app: INestApplication
@@ -33,7 +33,7 @@ describe('QueueManager Integration', () => {
     const queueName = 'queue-test'
 
     // Register the queue
-    const queue = await queueManager.registerQueue({ queueName, executor: jest.fn() })
+    await queueManager.registerQueue({ queueName, executor: jest.fn() })
 
     // Try to register the queue again
     await expect(queueManager.registerQueue({ queueName, executor: jest.fn() })).rejects.toThrow(
@@ -43,9 +43,6 @@ describe('QueueManager Integration', () => {
     // Give worker time to launch
     // Note: This is a quick fix to avoid flaky tests
     await sleep(WAIT_TIME_MS)
-
-    // Clean up the queue
-    await queue.close()
   })
 
   it('should add a job to the queue, process it, and call the onCompleted callback', async () => {
@@ -82,9 +79,6 @@ describe('QueueManager Integration', () => {
     await sleep(WAIT_TIME_MS) // Give worker time to process
 
     expect(executor).toHaveBeenCalledWith(jobPayload)
-
-    // Clean up the queue
-    await queue.close()
   })
 
   it('should add a job to the queue, process it, and call the onFailed callback', async () => {
@@ -119,8 +113,5 @@ describe('QueueManager Integration', () => {
     await sleep(WAIT_TIME_MS) // Give worker time to process
 
     expect(executor).toHaveBeenCalledWith(jobPayload)
-
-    // Clean up the queue
-    await queue.close()
   })
 })

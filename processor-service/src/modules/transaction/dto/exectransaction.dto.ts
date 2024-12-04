@@ -38,3 +38,10 @@ export const execTransactionDTOSchema = z
   .required()
 
 export type ExecTransactionDTO = z.infer<typeof execTransactionDTOSchema>
+
+export const execTransactionRequestDTOSchema = z.object({
+  safe: zc.address(),
+  chainId: zc.chain(),
+  safeTxHash: zc.hash()
+})
+export type ExecTransactionRequestDTO = z.infer<typeof execTransactionRequestDTOSchema>

@@ -5,6 +5,7 @@ import { SafeTransactionService } from '../../libs/safe/safe.transaction.service
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { TransactionService } from './transaction.service'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
+import { Hash } from 'viem'
 
 @Injectable()
 export class TransactionScheduler {
@@ -22,8 +23,8 @@ export class TransactionScheduler {
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
-  async findAndExecutePendingMultisigTransactions(): Promise<number> {
-    this.logger.debug('findAndExecutePendingMultisigTransaction')
+  async findAndEnqueuePendingMultisigTransactionsForExecution(): Promise<void> {
+    this.logger.debug('findAndEnqueuePendingMultisigTransactionsForExecution')
 
     // Read all Safenet-enabled Safe from DB
     const safes = await this.safePersistence.getAll()
@@ -45,29 +46,16 @@ export class TransactionScheduler {
     this.logger.debug(`Found ${txs.length} Pending Safe Transactions`)
 
     if (txs.length === 0) {
-      return 0
+      return
     }
 
     // For each Pending multisig transactions: execute Transaction through Safenet
-    let executedTransactionsCount = 0
     for (const { tx, chainId } of txs) {
-      try {
-        // TODO: Check if not already executed (race condition with the txs-service)
-        const data = await this.transactionMultisigTxParser.parse({ safe: tx.safe, chainId, tx })
-        const safenetTx = await this.transactionService.execSafenetTransaction(data, {
-          nonceIncrement: executedTransactionsCount
-        })
-        executedTransactionsCount++
-        this.logger.debug('Safenet Transaction:', safenetTx)
-      } catch (error: unknown) {
-        if (error instanceof Error) {
-          this.logger.error({ message: 'Error executing Safenet Transaction:', tx, chainId, error: error.message })
-        } else {
-          this.logger.error({ message: 'Error executing Safenet Transaction:', tx, chainId, error })
-        }
-      }
+      await this.transactionService.addTransactionToExecutionQueue({
+        safe: tx.safe,
+        chainId,
+        safeTxHash: tx.safeTxHash as Hash
+      })
     }
-
-    return executedTransactionsCount
   }
 }

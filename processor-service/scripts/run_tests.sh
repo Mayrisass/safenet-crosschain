@@ -4,6 +4,12 @@ set -euo pipefail
 
 SAFENET_JEST_NUM_WORKERS=${SAFENET_JEST_NUM_WORKERS:-4}
 
+# Ensure stop() is always executed
+function stop() {
+  docker compose -f docker-compose.yml --profile test down
+}
+trap stop EXIT
+
 docker compose -f docker-compose.yml --profile test up --build --force-recreate -d
 
 ARG="${@:-""}" # Get all arguments passed to the script
@@ -18,5 +24,3 @@ if [ "$ARG" == "e2e" ]; then
 else
   npx jest $ARG --maxWorkers=${SAFENET_JEST_NUM_WORKERS}
 fi
-
-docker compose -f docker-compose.yml --profile test down

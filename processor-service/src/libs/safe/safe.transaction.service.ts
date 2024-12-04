@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { Address } from 'viem'
+import { Address, Hash } from 'viem'
 import SafeApiKit, { SafeMultisigTransactionListResponse } from '@safe-global/api-kit'
 import { Safe } from './safe.type'
 import { ConfigService } from '@nestjs/config'
@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { zc } from '../validation/zod.custom'
 import { ZodValidationError } from '../validation/zod.error'
 import fetch from 'node-fetch'
+import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 
 export const KnownContractResponseSchema = z.object({
   address: zc.address(),
@@ -58,6 +59,18 @@ export class SafeTransactionService {
       }
       throw error
     }
+  }
+
+  /**
+   * Get a multisig transaction by safeTxHash
+   * @param chainId Chain ID
+   * @param safeTxHash Safe transaction hash
+   * @returns SafeMultisigTransactionResponse
+   */
+  async getMultisigTransaction(chainId: number, safeTxHash: Hash): Promise<SafeMultisigTransactionResponse> {
+    const apiKit = this.init(chainId)
+    const tx = await apiKit.getTransaction(safeTxHash)
+    return tx
   }
 
   /**

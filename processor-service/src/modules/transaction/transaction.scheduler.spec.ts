@@ -1,4 +1,4 @@
-import { Test, TestingModule } from '@nestjs/testing'
+import { Test } from '@nestjs/testing'
 import crypto from 'crypto'
 import { createMock } from '@golevelup/ts-jest'
 import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
@@ -15,6 +15,9 @@ import { BalanceService } from '../balance/balance.service'
 import { SafePersistence } from '../persistence/safe.persistence'
 import { TransactionModule } from './transaction.module'
 import { SafeService } from '../../libs/safe/safe.service'
+import { INestApplication } from '@nestjs/common'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { WAIT_TIME_MS } from '../../libs/queue/queue.manager.spec'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -82,7 +85,7 @@ describe('TransactionScheduler', () => {
   let safePersistence: SafePersistence
   let balanceService: BalanceService
   let ethereumERC20Service: EthereumERC20Service
-  let app: TestingModule
+  let app: INestApplication
 
   beforeEach(async () => {
     // Why we're mocking the EthereumEventListenerService:
@@ -92,7 +95,7 @@ describe('TransactionScheduler', () => {
     // 1. Figure out which mock is causing the issue and fix that one
     // 2. Mock the EthereumEventListenerService
     // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
-    app = await Test.createTestingModule({
+    const moduleFixture = await Test.createTestingModule({
       imports: [TestDbModule, TransactionModule],
       controllers: []
     })
@@ -102,6 +105,9 @@ describe('TransactionScheduler', () => {
       .useValue(createMock<SafeService>())
       .useMocker(createMock)
       .compile()
+
+    app = moduleFixture.createNestApplication()
+    await app.init()
 
     transactionScheduler = app.get<TransactionScheduler>(TransactionScheduler)
     transactionService = app.get<TransactionService>(TransactionService)
@@ -152,8 +158,10 @@ describe('TransactionScheduler', () => {
     await app.close()
   })
 
-  describe('findAndExecutePendingMultisigTransactions', () => {
+  describe('findAndEnqueuePendingMultisigTransactionsForExecution', () => {
     it('should find a pending Multisig transaction and execute a Safenet transaction', async () => {
+      jest.spyOn(safeTransactionService, 'getMultisigTransaction').mockResolvedValueOnce(PENDING_MULTISIG_TX)
+
       jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementation(async (params) => {
         if (params.chainId === DEST_CHAIN_ID) {
           return {
@@ -177,7 +185,10 @@ describe('TransactionScheduler', () => {
       })
       jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-      await transactionScheduler.findAndExecutePendingMultisigTransactions()
+      await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
+
+      await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
+
       const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
 
       expect(tx).toEqual({
@@ -218,7 +229,7 @@ describe('TransactionScheduler', () => {
 
     it('should skip bad transactions', async () => {
       const { address: secondSafe } = generateAccount()
-      jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementation(async (params) => {
+      jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementationOnce(async (params) => {
         if (params.chainId !== DEST_CHAIN_ID) {
           return {
             count: 0,
@@ -246,7 +257,7 @@ describe('TransactionScheduler', () => {
       })
 
       const ogExec = transactionService.execSafenetTransaction.bind(transactionService)
-      jest.spyOn(transactionService, 'execSafenetTransaction').mockImplementation(async (params) => {
+      jest.spyOn(transactionService, 'execSafenetTransaction').mockImplementationOnce(async (params) => {
         if (params.safe.toLowerCase() === secondSafe.toLowerCase()) {
           throw new Error('Bad Safe')
         }
@@ -261,9 +272,12 @@ describe('TransactionScheduler', () => {
         },
         pendingPayment: 0n
       })
-      jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
+      const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-      expect(await transactionScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
+      await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
+      await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
+
+      expect(relayMock).not.toHaveBeenCalled()
     })
 
     it('should execute transactions with 0 pre-fund, but without a 0 value pre-fund ERC20 transfer', async () => {
@@ -287,6 +301,8 @@ describe('TransactionScheduler', () => {
           ]
         }
       }
+
+      jest.spyOn(safeTransactionService, 'getMultisigTransaction').mockResolvedValueOnce(ZERO_PREFUND_TX)
 
       jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementation(async (params) => {
         if (params.chainId !== DEST_CHAIN_ID) {
@@ -312,8 +328,10 @@ describe('TransactionScheduler', () => {
       })
       const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-      expect(await transactionScheduler.findAndExecutePendingMultisigTransactions()).toEqual(1)
+      await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
+      await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
 
+      expect(relayMock).toHaveBeenCalledTimes(1)
       expect(relayMock.mock.calls[0][0].transactions).toHaveLength(1)
     })
   })

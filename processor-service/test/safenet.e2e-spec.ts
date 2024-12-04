@@ -13,6 +13,8 @@ import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { DbModule } from '../src/libs/db/db.module'
 import { AccountService } from '../src/modules/account/account.service'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { WAIT_TIME_MS } from '../src/libs/queue/queue.manager.spec'
 
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
@@ -146,6 +148,9 @@ describe('SafenetController (e2e)', () => {
             version: '1.3.0',
             guard: GUARD_ADDR
           }),
+        getMultisigTransaction: () => {
+          return PENDING_MULTISIG_TX
+        },
         getPendingMultisigTransactions: ({ chainId }) => {
           if (chainId === CHAINS.BASE_SEPOLIA) {
             return {
@@ -262,9 +267,11 @@ describe('SafenetController (e2e)', () => {
 
     // Execute a job to find and create a processing safenet transaction
     await request(app.getHttpServer())
-      .post(`/tx/findAndExecutePendingMultisigTransactions`)
+      .post(`/tx/findAndEnqueuePendingMultisigTransactionsForExecution`)
       .send()
       .expect(HttpStatus.OK)
+
+    await sleep(WAIT_TIME_MS) // Wait for the job to be processed
 
     // Recall get balance
     await request(app.getHttpServer())
@@ -291,10 +298,11 @@ describe('SafenetController (e2e)', () => {
 
     // Find pending transaction and execute it through Safenet on the destination chain
     await request(app.getHttpServer())
-      .post(`/tx/findAndExecutePendingMultisigTransactions`)
+      .post(`/tx/findAndEnqueuePendingMultisigTransactionsForExecution`)
       .send()
       .expect(HttpStatus.OK)
-      .expect({ count: 1 })
+
+    await sleep(WAIT_TIME_MS) // Wait for the job to be processed
 
     // Settle on the source chain
     await request(app.getHttpServer())

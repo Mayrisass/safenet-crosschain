@@ -14,6 +14,7 @@ import { TransactionScheduler } from './transaction.scheduler'
 import { TransactionService } from './transaction.service'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionController } from './transaction.controller'
+import { QueueModule } from '../../libs/queue/queue.module'
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { TransactionController } from './transaction.controller'
     AccountModule,
     BalanceModule,
     RelayerModule,
+    QueueModule,
     TypeOrmModule.forFeature([RecipientSignatureRequestEntity])
   ],
   providers: [

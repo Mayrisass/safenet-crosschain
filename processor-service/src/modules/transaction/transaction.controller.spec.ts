@@ -15,6 +15,7 @@ import { AccountService } from '../account/account.service'
 import { createMock } from '@golevelup/ts-jest'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionModule } from './transaction.module'
+import { QueueManager } from '../../libs/queue/queue.manager'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -89,6 +90,8 @@ describe('TransactionController', () => {
     })
       .overrideProvider(EthereumEventListenerService) // EthereumEventListenerService has to be mocked to prevent memory leaks
       .useValue(createMock<EthereumEventListenerService>())
+      .overrideProvider(QueueManager) // QueueManager has to be mocked to prevent memory leaks
+      .useValue(createMock<QueueManager>())
       .useMocker(createMock)
       .compile()
 

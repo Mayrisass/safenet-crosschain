@@ -8,6 +8,7 @@ import { TestConfigModule } from '../test/test-config.module'
 
 const CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
+const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const SAFE_INFO_RESPONSE = {
   address: SAFE_ADDR,
   nonce: 5,
@@ -42,7 +43,7 @@ const PENDING_MULTISIG_TXS_RESPONSE = {
       modified: '2024-09-24T13:56:30.287748Z',
       blockNumber: null,
       transactionHash: null,
-      safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
+      safeTxHash: SAFE_TX_HASH,
       proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
       executor: null,
       isExecuted: false,
@@ -193,6 +194,18 @@ describe('SafeTransactionService', () => {
           }
         ])
       )
+    })
+  })
+
+  describe('getMultisigTransaction', () => {
+    beforeEach(() => {
+      nock('https://safe-transaction-base-sepolia.safe.global/')
+        .get(`/api/v1/multisig-transactions/${SAFE_TX_HASH}/`)
+        .reply(HttpStatus.OK, PENDING_MULTISIG_TXS_RESPONSE.results[0])
+    })
+    it('should load a Safe Multisig transaction', async () => {
+      const tx = await safeTransactionService.getMultisigTransaction(CHAIN_ID, SAFE_TX_HASH)
+      expect(tx).toEqual(PENDING_MULTISIG_TXS_RESPONSE.results[0])
     })
   })
 

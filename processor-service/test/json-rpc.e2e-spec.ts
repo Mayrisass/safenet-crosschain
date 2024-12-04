@@ -7,6 +7,8 @@ import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../src/libs/test/t
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { DbModule } from '../src/libs/db/db.module'
+import { QueueManager } from '../src/libs/queue/queue.manager'
+import { createMock } from '@golevelup/ts-jest'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
@@ -53,6 +55,8 @@ describe('JSONRPCController (e2e)', () => {
       .useModule(TestConfigModule)
       .overrideModule(DbModule)
       .useModule(TestDbModule)
+      .overrideProvider(QueueManager) // QueueManager has to be mocked to prevent memory leaks
+      .useValue(createMock<QueueManager>())
       .compile()
 
     app = moduleFixture.createNestApplication()
@@ -60,7 +64,7 @@ describe('JSONRPCController (e2e)', () => {
   })
 
   afterEach(async () => {
-    // This is needed to close the connection to the database
+    // This is needed to close the connection to the database and the workers/queues
     await app.close()
   })
 

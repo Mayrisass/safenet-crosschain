@@ -8,7 +8,7 @@ export class QueueManager implements OnModuleDestroy {
   private readonly logger = new Logger(QueueManager.name)
 
   private readonly connection: ConnectionOptions
-  private readonly registry: Map<string, Worker> = new Map()
+  private readonly registry: Map<string, { worker: Worker; queue: Queue }> = new Map()
 
   constructor(
     @Inject(ConfigService)
@@ -16,13 +16,17 @@ export class QueueManager implements OnModuleDestroy {
   ) {
     this.connection = {
       host: configService.getOrThrow<string>('redis.host'),
-      port: configService.getOrThrow<number>('redis.port')
+      port: configService.getOrThrow<number>('redis.port'),
+      // Graceful shutdown
+      // Prevent the worker from being stuck in a loop during tests
+      enableReadyCheck: false
     }
   }
 
   async onModuleDestroy() {
-    for (const worker of this.registry.values()) {
+    for (const { worker, queue } of this.registry.values()) {
       await worker.close()
+      await queue.close()
     }
   }
 
@@ -82,8 +86,8 @@ export class QueueManager implements OnModuleDestroy {
       if (job && onFailed) await onFailed(job, error)
     })
 
-    // Add worker to the map
-    this.registry.set(queueName, worker)
+    // Add worker and queue to the map
+    this.registry.set(queueName, { worker, queue })
 
     return queue
   }

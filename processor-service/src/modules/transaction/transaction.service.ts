@@ -1,5 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common'
-import { ExecTransactionDTO } from './dto/exectransaction.dto'
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
+import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { ConfigService } from '@nestjs/config'
 import { Address, concat, Hex } from 'viem'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
@@ -23,9 +23,12 @@ import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature
 import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
 import { AccountService } from '../account/account.service'
 import { RelayerService } from '../relayer/relayer.service'
+import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
+import { QueueManager } from '../../libs/queue/queue.manager'
+import { Job, Queue } from 'bullmq'
 
 @Injectable()
-export class TransactionService {
+export class TransactionService implements OnModuleInit {
   private readonly logger: Logger = new Logger(TransactionService.name)
 
   private readonly processorSafes: Record<number, Address>
@@ -33,10 +36,13 @@ export class TransactionService {
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
   private readonly guaranteesCheckServices = new Map<string, GuaranteeCheck>()
+  private queue!: Queue<ExecTransactionRequestDTO, SafenetTransactionEntity>
 
   constructor(
     @Inject(ConfigService)
-    configService: ConfigService,
+    private readonly configService: ConfigService,
+    @Inject(TransactionMultisigTxParser)
+    private readonly transactionMultisigTxParser: TransactionMultisigTxParser,
     @Inject(EthereumERC20Service)
     private readonly ethereumERC20Service: EthereumERC20Service,
     @Inject(SafeTransactionService)
@@ -47,6 +53,8 @@ export class TransactionService {
     private readonly accountService: AccountService,
     @Inject(RelayerService)
     private readonly relayerService: RelayerService,
+    @Inject(QueueManager)
+    private readonly queueManager: QueueManager,
     @Inject(NoContractRecipientGuaranteeCheck)
     noContractRecipientGuaranteeCheck: NoContractRecipientGuaranteeCheck,
     @Inject(NoDelegateCallGuaranteeCheck)
@@ -63,6 +71,18 @@ export class TransactionService {
     this.guaranteesCheckServices.set(noContractRecipientGuaranteeCheck.id, noContractRecipientGuaranteeCheck)
     this.guaranteesCheckServices.set(noDelegateCallGuaranteeCheck.id, noDelegateCallGuaranteeCheck)
     this.guaranteesCheckServices.set(recipientSignatureGuaranteeCheck.id, recipientSignatureGuaranteeCheck)
+  }
+
+  async onModuleInit() {
+    this.queue = await this.queueManager.registerQueue<ExecTransactionRequestDTO, SafenetTransactionEntity>({
+      queueName: 'safenet_transaction_queue',
+      executor: this.execSafenetTransaction.bind(this),
+      config: {
+        worker: {
+          concurrency: 1
+        }
+      }
+    })
   }
 
   /**
@@ -99,7 +119,20 @@ export class TransactionService {
   }
 
   /**
+   * Add a request for Safenet transaction task to the queue
+   * @param request ExecTransactionRequestDTO
+   * @returns Job
+   */
+  async addTransactionToExecutionQueue(
+    request: ExecTransactionRequestDTO
+  ): Promise<Job<ExecTransactionRequestDTO, SafenetTransactionEntity>> {
+    const job = await this.queue.add('safenet_transaction_execution', request)
+    return job
+  }
+
+  /**
    * Execute a Safenet transaction.
+   * This method is executed asynchronously by a worker
    * @param request ExecTransactionDTO
    * @param options {nonceIncrement: number} Increment to apply to the processor-safe nonce
    * @returns SafenetTransactionEntity
@@ -109,23 +142,33 @@ export class TransactionService {
    * @throws InvalidGuaranteeIdError
    */
   async execSafenetTransaction(
-    request: ExecTransactionDTO,
+    request: ExecTransactionRequestDTO,
     options: { nonceIncrement?: number } = { nonceIncrement: 0 }
   ): Promise<SafenetTransactionEntity> {
     this.logger.log({ msg: 'execSafenetTransaction', request })
 
-    const transactions: MetaTransactionData[] = []
+    // Fetch the multisig transaction from the transactions-service
+    const multisigTx = await this.safeTransactionService.getMultisigTransaction(request.chainId, request.safeTxHash)
+
+    // Parse the multisig transaction
+    const execTransactionData = await this.transactionMultisigTxParser.parse({
+      safe: request.safe,
+      chainId: request.chainId,
+      tx: multisigTx
+    })
 
     // Run guarantee checks
-    const result = await this.runGuaranteeChecks(request)
+    const result = await this.runGuaranteeChecks(execTransactionData)
     if (result.hasError || result.hasPending) {
       throw new SkipExecutionError(result)
     }
 
+    const transactions: MetaTransactionData[] = []
+
     // Perform extra verification if the transaction requires prefunding from the processor
-    if (request.fundsRequested && request.fundsSources.length > 0) {
+    if (execTransactionData.fundsRequested && execTransactionData.fundsSources.length > 0) {
       // Load user-safe on source chains
-      const sourceGuardChecks = request.fundsSources.map(({ chainId }) =>
+      const sourceGuardChecks = execTransactionData.fundsSources.map(({ chainId }) =>
         this.safeTransactionService
           .loadSafe({
             chainId,
@@ -141,7 +184,7 @@ export class TransactionService {
       await Promise.all(sourceGuardChecks)
 
       // Tokens on source and destination chains
-      const tokenDestAddress = this.tokens[request.fundsRequested.token][request.chainId]
+      const tokenDestAddress = this.tokens[execTransactionData.fundsRequested.token][request.chainId]
 
       // Check balance of the processor-safe (liquidity pool)
       const processorTokenBalance = await this.ethereumERC20Service.getBalance({
@@ -149,14 +192,14 @@ export class TransactionService {
         token: tokenDestAddress,
         account: this.processorSafes[request.chainId]
       })
-      if (processorTokenBalance < request.fundsRequested.amount) {
+      if (processorTokenBalance < execTransactionData.fundsRequested.amount) {
         throw new ProcessorInsufficientBalanceError(tokenDestAddress, request.chainId)
       }
 
       // Verify the allowances on all source chains
       const allowanceChecks: Promise<void>[] = []
-      request.fundsSources.forEach(({ chainId, amount }) => {
-        const tokenSrcAddress = this.tokens[request.fundsRequested!.token][chainId]
+      execTransactionData.fundsSources.forEach(({ chainId, amount }) => {
+        const tokenSrcAddress = this.tokens[execTransactionData.fundsRequested!.token][chainId]
 
         allowanceChecks.push(
           this.ethereumERC20Service
@@ -190,7 +233,7 @@ export class TransactionService {
         value: '0',
         data: EthereumERC20Service.encodeERC20Transfer({
           recipient: request.safe,
-          amount: request.fundsRequested.amount
+          amount: execTransactionData.fundsRequested.amount
         })
       })
     }
@@ -209,16 +252,16 @@ export class TransactionService {
       to: request.safe,
       value: '0',
       data: SafeService.encodeSafeExecTransaction({
-        to: request.to,
-        value: request.value,
-        data: request.data,
-        operation: parseInt(request.operation),
-        safeTxGas: request.safeTxGas,
-        baseGas: request.baseGas,
-        gasPrice: request.gasPrice,
-        gasToken: request.gasToken,
-        refundReceiver: request.refundReceiver,
-        signatures: concat([request.signatures, processorSignature]) // Inject the processor signature at the end
+        to: execTransactionData.to,
+        value: execTransactionData.value,
+        data: execTransactionData.data,
+        operation: parseInt(execTransactionData.operation),
+        safeTxGas: execTransactionData.safeTxGas,
+        baseGas: execTransactionData.baseGas,
+        gasPrice: execTransactionData.gasPrice,
+        gasToken: execTransactionData.gasToken,
+        refundReceiver: execTransactionData.refundReceiver,
+        signatures: concat([execTransactionData.signatures, processorSignature]) // Inject the processor signature at the end
       })
     })
 
@@ -232,7 +275,7 @@ export class TransactionService {
     })
 
     // Log the safenet transaction in DB
-    const tx = await this.transactionPersistence.store(request, this.processorSafes[request.chainId], hash)
+    const tx = await this.transactionPersistence.store(execTransactionData, this.processorSafes[request.chainId], hash)
 
     return tx
   }

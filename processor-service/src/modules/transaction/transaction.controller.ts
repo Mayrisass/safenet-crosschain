@@ -123,10 +123,9 @@ export class TransactionController {
    * TODO: Should be using a `DevOnlyGuard` (see https://github.com/nestjs/nest/issues/10700#issuecomment-1346823401)
    */
   @ApiOperation({ summary: 'Find and execute pending multisig transactions' })
-  @Post('/findAndExecutePendingMultisigTransactions')
+  @Post('/findAndEnqueuePendingMultisigTransactionsForExecution')
   @HttpCode(HttpStatus.OK)
-  async findAndExecutePendingMultisigTransactions(): Promise<{ count: number }> {
-    const count = await this.transactionScheduler.findAndExecutePendingMultisigTransactions()
-    return { count }
+  async findAndEnqueuePendingMultisigTransactionsForExecution(): Promise<void> {
+    await this.transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
   }
 }
