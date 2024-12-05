@@ -18,3 +18,6 @@ broadcast/
 
 # NodeJS
 node_modules/
+
+# Certora
+.certora_internal
