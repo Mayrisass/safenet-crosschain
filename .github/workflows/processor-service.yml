@@ -90,7 +90,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           file: processor-service/Dockerfile
-          context: ./processor-service
+          context: ./
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
@@ -121,7 +121,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           file: processor-service/Dockerfile
-          context: ./processor-service
+          context: ./
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |

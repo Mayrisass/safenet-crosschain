@@ -37,7 +37,8 @@ ENV APPLICATION_VERSION=${VERSION} \
 
 # Copy build and node_modules from base image
 COPY --from=base /app/processor-service/dist ./dist
-COPY --from=base /app/processor-service/node_modules ./node_modules
+COPY --from=base /app/node_modules ./node_modules
+COPY --from=base /app/nestjs-shared ./nestjs-shared
 
 # Copy default env file
 COPY --from=base /app/processor-service/.env.sample.yaml ./.env.yaml
