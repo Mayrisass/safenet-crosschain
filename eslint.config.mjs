@@ -2,6 +2,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import prettier from 'eslint-plugin-prettier/recommended'
 import eslint from '@eslint/js'
+import noOnlyTests from 'eslint-plugin-no-only-tests'
 
 export default [
   {
@@ -16,7 +17,6 @@ export default [
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
-
       '@typescript-eslint/no-unused-vars': [
         'error',
         {
@@ -25,7 +25,11 @@ export default [
           varsIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^_'
         }
-      ]
+      ],
+      'noOnlyTests/no-only-tests': 'error'
+    },
+    plugins: {
+      noOnlyTests
     }
   },
   {
