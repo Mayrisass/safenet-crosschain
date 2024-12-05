@@ -1,14 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { Address, Hash } from 'viem'
-import SafeApiKit, { SafeMultisigTransactionListResponse } from '@safe-global/api-kit'
-import { Safe } from './safe.type'
 import { ConfigService } from '@nestjs/config'
-import { SafeNotDeployedError } from './safe.error'
+import SafeApiKit, { SafeMultisigTransactionListResponse } from '@safe-global/api-kit'
+import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import fetch from 'node-fetch'
+import { Address, Hash } from 'viem'
 import { z } from 'zod'
+
 import { zc } from '../validation/zod.custom'
 import { ZodValidationError } from '../validation/zod.error'
-import fetch from 'node-fetch'
-import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { SafeNotDeployedError } from './safe.error'
+import { Safe } from './safe.type'
 
 export const KnownContractResponseSchema = z.object({
   address: zc.address(),

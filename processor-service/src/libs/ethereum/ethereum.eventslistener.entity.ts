@@ -1,6 +1,7 @@
-import { bigintTransformer } from '../db/db.utils'
 import { Column, CreateDateColumn, PrimaryColumn, UpdateDateColumn } from 'typeorm'
 import { Entity } from 'typeorm'
+
+import { bigintTransformer } from '../db/db.utils'
 
 @Entity('safenet_events_listener')
 export class EventsListenerEntity {

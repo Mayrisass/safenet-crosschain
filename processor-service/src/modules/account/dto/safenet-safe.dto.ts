@@ -1,5 +1,6 @@
-import { zc } from '../../../libs/validation/zod.custom'
 import { z } from 'zod'
+
+import { zc } from '../../../libs/validation/zod.custom'
 
 export const SafenetSafeDTOSchema = z
   .object({

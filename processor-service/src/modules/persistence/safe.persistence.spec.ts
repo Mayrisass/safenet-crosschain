@@ -1,11 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
-import { SafeAlreadyExistException, SafeNotFoundException } from './persistence.error'
-import { SafenetSafeEntity } from './entity/safenet-safe.entity'
-import { SafePersistence } from './safe.persistence'
 import { Repository } from 'typeorm'
+
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
+import { SafenetSafeEntity } from './entity/safenet-safe.entity'
+import { SafeAlreadyExistException, SafeNotFoundException } from './persistence.error'
+import { SafePersistence } from './safe.persistence'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'

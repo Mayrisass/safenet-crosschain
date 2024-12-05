@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Cron, CronExpression } from '@nestjs/schedule'
+
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { SettlementService } from './settlement.service'
 

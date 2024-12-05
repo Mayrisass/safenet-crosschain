@@ -1,12 +1,13 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Address, Hash, Hex } from 'viem'
-import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested, FundsSource } from './dto/exectransaction.dto'
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
+
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
-import { FundsSourceNotFoundError } from './transaction.error'
+import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { SafeService } from '../../libs/safe/safe.service'
 import { BalanceService } from '../balance/balance.service'
+import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested, FundsSource } from './dto/exectransaction.dto'
+import { FundsSourceNotFoundError } from './transaction.error'
 
 @Injectable()
 export class TransactionMultisigTxParser {

@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
+import { Address, Hash, Hex } from 'viem'
+
 import { SafeService } from '../../libs/safe/safe.service'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
-import { Address, Hash, Hex } from 'viem'
 
 @Injectable()
 export class RelayerService {

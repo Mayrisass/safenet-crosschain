@@ -1,11 +1,12 @@
-import { Test, TestingModule } from '@nestjs/testing'
-import { NoDelegateCallGuaranteeCheck } from './guarantee.check.nodelegatecall'
-import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
-import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
+import { Test, TestingModule } from '@nestjs/testing'
+import nock from 'nock'
+
 import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
-import { SimulationResultStatus } from '../../dto/simulation.dto'
 import { TestConfigModule } from '../../../../libs/test/test-config.module'
+import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
+import { SimulationResultStatus } from '../../dto/simulation.dto'
+import { NoDelegateCallGuaranteeCheck } from './guarantee.check.nodelegatecall'
 
 const request: ExecTransactionDTO = {
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',

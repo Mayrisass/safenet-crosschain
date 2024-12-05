@@ -1,17 +1,18 @@
-import { Test, TestingModule } from '@nestjs/testing'
 import { createMock } from '@golevelup/ts-jest'
-import { signMessage } from 'viem/accounts'
-import { Address, Hex } from 'viem'
+import { Test, TestingModule } from '@nestjs/testing'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { generateAccount } from '../../../../libs/test/test.utils'
-import { RecipientSignatureGuaranteeCheck } from './guarantee.check.recipientsignature'
-import { RecipientSignatureRequestEntity } from './recipientsignature.request.entity'
+import { Address, Hex } from 'viem'
+import { signMessage } from 'viem/accounts'
+
 import { EthereumERC20Service } from '../../../../libs/ethereum/ethereum.erc20.service'
-import { InvalidRecipientSignatureError } from './guarantee.check.recipientsignature.error'
+import { TestConfigModule } from '../../../../libs/test/test-config.module'
+import { TestDbModule } from '../../../../libs/test/test-db.module'
+import { generateAccount } from '../../../../libs/test/test.utils'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
-import { TestDbModule } from '../../../../libs/test/test-db.module'
-import { TestConfigModule } from '../../../../libs/test/test-config.module'
+import { RecipientSignatureGuaranteeCheck } from './guarantee.check.recipientsignature'
+import { InvalidRecipientSignatureError } from './guarantee.check.recipientsignature.error'
+import { RecipientSignatureRequestEntity } from './recipientsignature.request.entity'
 
 const makeRequest = (address: Address): ExecTransactionDTO => ({
   safe: '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE',

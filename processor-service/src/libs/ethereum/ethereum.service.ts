@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { AbiEvent, Address, BlockTag, createPublicClient, Hex, http, Log, PublicClient } from 'viem'
 import { ConfigService } from '@nestjs/config'
+import { AbiEvent, Address, BlockTag, createPublicClient, Hex, http, Log, PublicClient } from 'viem'
 
 export type EventDefinition = { address?: Address | Address[] | undefined } & (
   | {

@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Address, encodeFunctionData, erc20Abi, Hex } from 'viem'
+
 import { EthereumService } from './ethereum.service'
 
 export type Token = Readonly<{

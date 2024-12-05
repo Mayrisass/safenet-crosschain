@@ -1,15 +1,16 @@
-import nock from 'nock'
-import { Test } from '@nestjs/testing'
-import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
-import { JSONRPCService } from './json-rpc.service'
-import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
-import { TestConfigModule } from '../../libs/test/test-config.module'
+import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import nock from 'nock'
 import supertest from 'supertest'
+import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
+
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { TestConfigModule } from '../../libs/test/test-config.module'
+import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
 import { BalanceService } from '../balance/balance.service'
 import { JSONRPCModule } from './json-rpc.module'
-import { createMock } from '@golevelup/ts-jest'
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { JSONRPCService } from './json-rpc.service'
 
 const CHAIN_ID = CHAIN_ID_SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml

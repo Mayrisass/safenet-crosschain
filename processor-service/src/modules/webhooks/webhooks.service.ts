@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { NewConfirmationEventDTO, PendingMultisigTxEventDTO } from './dto/webhooks.event.dto'
+
 import { TransactionService } from '../transaction/transaction.service'
+import { NewConfirmationEventDTO, PendingMultisigTxEventDTO } from './dto/webhooks.event.dto'
 
 @Injectable()
 export class WebhooksService {

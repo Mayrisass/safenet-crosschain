@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
 import { FindOptionsWhere } from 'typeorm'
 import { Address } from 'viem'
+
 import { SafenetTransactionEntity, SafenetTransactionFundsSettlementEntity } from './entity/safenet-transaction.entity'
 
 export class SafeAlreadyExistException extends HttpException {

@@ -1,6 +1,7 @@
-import { zc } from '../../../libs/validation/zod.custom'
-import { z } from 'zod'
 import { zeroAddress } from 'viem'
+import { z } from 'zod'
+
+import { zc } from '../../../libs/validation/zod.custom'
 
 export const FundsRequestedSchema = z.object({
   token: zc.token(),

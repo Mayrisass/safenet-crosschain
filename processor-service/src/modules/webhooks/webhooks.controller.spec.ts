@@ -1,20 +1,21 @@
+import { createMock } from '@golevelup/ts-jest'
+import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import supertest from 'supertest'
-import { HttpStatus, INestApplication } from '@nestjs/common'
+import { Address, Hash } from 'viem'
+
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { QueueManager } from '../../libs/queue/queue.manager'
 import { TestConfigModule } from '../../libs/test/test-config.module'
+import { CHAIN_ID_SEPOLIA, generateAccount, randomHex } from '../../libs/test/test.utils'
+import { TransactionService } from '../transaction/transaction.service'
 import {
   ExecutedMultisigTxEventDTO,
   NewConfirmationEventDTO,
   PendingMultisigTxEventDTO,
   WebhookAllEventDTO
 } from './dto/webhooks.event.dto'
-import { CHAIN_ID_SEPOLIA, generateAccount, randomHex } from '../../libs/test/test.utils'
-import { Address, Hash } from 'viem'
-import { createMock } from '@golevelup/ts-jest'
 import { WebhooksModule } from './webhooks.module'
-import { TransactionService } from '../transaction/transaction.service'
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { QueueManager } from '../../libs/queue/queue.manager'
 
 const authorization = `Basic ${Buffer.from('testUser:testPass').toString('base64')}`
 

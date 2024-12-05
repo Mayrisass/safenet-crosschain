@@ -1,12 +1,12 @@
-import { NestFactory } from '@nestjs/core'
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'
-import { AppModule } from './app.module'
-import { Logger as PinoLogger } from 'nestjs-pino'
-import { ConfigService } from '@nestjs/config'
 import { Logger as NestLogger } from '@nestjs/common'
-import { join } from 'path'
+import { ConfigService } from '@nestjs/config'
+import { NestFactory } from '@nestjs/core'
 import { NestExpressApplication } from '@nestjs/platform-express'
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'
+import { Logger as PinoLogger } from 'nestjs-pino'
+import { join } from 'path'
 
+import { AppModule } from './app.module'
 // Keep this import so the patch to BigInt is applied (JS "executes" the file when imported)
 import './libs/utils'
 

@@ -1,10 +1,11 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { Address, getAddress, Hex, Log, parseAbiItem, slice } from 'viem'
+
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { SafeNotFoundException } from '../persistence/persistence.error'
 import { SafePersistence } from '../persistence/safe.persistence'
 import { SafenetSafeDTO } from './dto/safenet-safe.dto'
-import { SafeNotFoundException } from '../persistence/persistence.error'
 
 @Injectable()
 export class AccountService implements OnModuleInit {

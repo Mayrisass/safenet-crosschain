@@ -1,10 +1,11 @@
 import { Controller, Get, HttpStatus, INestApplication, UseGuards } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { BasicAuthGuard } from './guard.basicauth'
 import { Test } from '@nestjs/testing'
 import { TestingModule } from '@nestjs/testing'
 import supertest from 'supertest'
+
 import { TestConfigModule } from '../test/test-config.module'
+import { BasicAuthGuard } from './guard.basicauth'
 
 @Controller('test')
 class TestController {

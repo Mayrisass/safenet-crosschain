@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { SafenetTransactionFundsSettlementEntity } from '../persistence/entity/safenet-transaction.entity'
 import { ConfigService } from '@nestjs/config'
-import { Address, Hex } from 'viem'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
+import { Address, Hex } from 'viem'
+
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
+import { SafenetTransactionFundsSettlementEntity } from '../persistence/entity/safenet-transaction.entity'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 

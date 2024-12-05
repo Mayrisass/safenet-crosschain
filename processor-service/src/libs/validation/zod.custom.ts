@@ -1,5 +1,6 @@
 import { getAddress, isAddress, isHash, isHex, Hex, Hash } from 'viem'
 import { z } from 'zod'
+
 import { CHAINS, TOKENS } from '../config/config.static'
 
 const zc = {

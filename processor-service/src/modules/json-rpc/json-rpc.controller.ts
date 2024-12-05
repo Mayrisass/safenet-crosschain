@@ -1,11 +1,12 @@
 import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
-import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
-import { JSONRPCService } from './json-rpc.service'
-import { JSONRPCBodyDTO, JSONRPCBodyDTOSchema } from './dto/json-rpc.request.dto'
-import { JSONRPCResponseDTO, JSONRPCResponseDTOSchema } from './dto/json-rpc.response.dto'
-import { zc } from '../../libs/validation/zod.custom'
 import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zodToOpenAPI } from 'nestjs-zod'
+
+import { zc } from '../../libs/validation/zod.custom'
+import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
+import { JSONRPCBodyDTO, JSONRPCBodyDTOSchema } from './dto/json-rpc.request.dto'
+import { JSONRPCResponseDTO, JSONRPCResponseDTOSchema } from './dto/json-rpc.response.dto'
+import { JSONRPCService } from './json-rpc.service'
 
 @ApiTags('JSON-RPC')
 @Controller('/jsonrpc')

@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common'
+
+import { BalanceModule } from '../balance/balance.module'
 import { JSONRPCController } from './json-rpc.controller'
 import { JSONRPCService } from './json-rpc.service'
-import { BalanceModule } from '../balance/balance.module'
 
 @Module({
   imports: [BalanceModule],

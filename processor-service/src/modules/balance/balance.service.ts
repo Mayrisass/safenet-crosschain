@@ -1,10 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'
-import { Address } from 'viem'
 import { ConfigService } from '@nestjs/config'
-import { SafePersistence } from '../persistence/safe.persistence'
+import { Address } from 'viem'
+
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
+import { SafePersistence } from '../persistence/safe.persistence'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
+import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'
 
 @Injectable()
 export class BalanceService {

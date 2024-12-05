@@ -1,13 +1,14 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
-import { Log } from 'viem'
-import { EthereumService, EventDefinition } from './ethereum.service'
+import { ConfigService } from '@nestjs/config'
 import { SchedulerRegistry } from '@nestjs/schedule'
+import { InjectRepository } from '@nestjs/typeorm'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
-import { EventsListenerEntity } from './ethereum.eventslistener.entity'
-import { InjectRepository } from '@nestjs/typeorm'
-import { ConfigService } from '@nestjs/config'
+import { Log } from 'viem'
+
 import { EventsListenerConfig } from '../config/config.schema'
+import { EventsListenerEntity } from './ethereum.eventslistener.entity'
+import { EthereumService, EventDefinition } from './ethereum.service'
 
 export type EventListenerOptions = EventsListenerConfig & { startBlock?: bigint }
 export type OnEventCallback = (chainId: number, log: Log) => Promise<void>

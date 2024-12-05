@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { Address } from 'viem'
+
 import { SafenetSafeEntity } from './entity/safenet-safe.entity'
 import { SafeAlreadyExistException, SafeNotFoundException } from './persistence.error'
 

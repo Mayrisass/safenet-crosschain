@@ -1,8 +1,9 @@
 import { Controller, Get, Inject, Logger } from '@nestjs/common'
-import { AboutDTO, AboutDTOSchema } from './dto/about.dto'
-import { HealthDTO, HealthDTOSchema } from './dto/health.dto'
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zodToOpenAPI } from 'nestjs-zod'
+
+import { AboutDTO, AboutDTOSchema } from './dto/about.dto'
+import { HealthDTO, HealthDTOSchema } from './dto/health.dto'
 import { StatusService } from './status.service'
 
 @ApiTags('Status')

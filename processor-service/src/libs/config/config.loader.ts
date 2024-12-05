@@ -1,8 +1,9 @@
 import { ConfigFactory, ConfigObject } from '@nestjs/config'
 import fs from 'fs'
 import yaml from 'js-yaml'
-import { ConfigSchema } from './config.schema'
+
 import { InvalidConfigurationError } from './config.error'
+import { ConfigSchema } from './config.schema'
 
 const getConfig = (path: string): ConfigFactory<ConfigObject> => {
   // Load default config file

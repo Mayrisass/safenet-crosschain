@@ -1,5 +1,6 @@
 import { ConfigModule } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
+
 import { load } from './config.loader'
 
 describe('ConfigSchema', () => {

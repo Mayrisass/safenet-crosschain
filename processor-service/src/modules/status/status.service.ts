@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
-import { ConnectionStatus } from './dto/health.dto'
 import { Inject } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { DataSource } from 'typeorm'
 import { Address } from 'viem'
-import { ConfigDTO } from './dto/about.dto'
+
 import { JSONRPCService } from '../json-rpc/json-rpc.service'
+import { ConfigDTO } from './dto/about.dto'
+import { ConnectionStatus } from './dto/health.dto'
 
 @Injectable()
 export class StatusService {

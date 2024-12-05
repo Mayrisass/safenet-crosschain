@@ -1,11 +1,12 @@
-import '../utils'
-import { Address, Hex } from 'viem'
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { JSONRPCRequest } from 'src/modules/json-rpc/dto/json-rpc.request.dto'
-import { JSONRPCResponse } from 'src/modules/json-rpc/dto/json-rpc.response.dto'
-import nock from 'nock'
 import { HttpStatus } from '@nestjs/common'
 import { randomBytes } from 'crypto'
+import nock from 'nock'
+import { JSONRPCRequest } from 'src/modules/json-rpc/dto/json-rpc.request.dto'
+import { JSONRPCResponse } from 'src/modules/json-rpc/dto/json-rpc.response.dto'
+import { Address, Hex } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+
+import '../utils'
 
 export const CHAIN_ID_SEPOLIA = 11155111
 export const CHAIN_ID_BASE_SEPOLIA = 84532

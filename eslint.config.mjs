@@ -1,8 +1,8 @@
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
-import prettier from 'eslint-plugin-prettier/recommended'
 import eslint from '@eslint/js'
 import noOnlyTests from 'eslint-plugin-no-only-tests'
+import prettier from 'eslint-plugin-prettier/recommended'
+import globals from 'globals'
+import tseslint from 'typescript-eslint'
 
 export default [
   {
@@ -10,6 +10,7 @@ export default [
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
+  prettier,
   {
     rules: {
       'no-console': 'error',
@@ -48,5 +49,5 @@ export default [
       'no-console': 'off'
     }
   },
-  prettier
+  { ignores: ['**/node_modules', '**/.data'] }
 ]

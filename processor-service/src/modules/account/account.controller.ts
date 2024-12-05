@@ -1,10 +1,11 @@
 import { Controller, Get, Inject, Param } from '@nestjs/common'
-import { AccountService } from './account.service'
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zodToOpenAPI, ZodValidationPipe } from 'nestjs-zod'
-import { zc } from '../../libs/validation/zod.custom'
-import { SafenetSafeDTO, SafenetSafeDTOSchema } from './dto/safenet-safe.dto'
 import { Address, zeroAddress } from 'viem'
+
+import { zc } from '../../libs/validation/zod.custom'
+import { AccountService } from './account.service'
+import { SafenetSafeDTO, SafenetSafeDTOSchema } from './dto/safenet-safe.dto'
 
 @Controller('account')
 @ApiTags('Account')

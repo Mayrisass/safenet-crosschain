@@ -1,11 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { SafePersistence } from '../persistence/safe.persistence'
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-import { TransactionService } from './transaction.service'
-import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { Hash } from 'viem'
+
+import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
+import { SafePersistence } from '../persistence/safe.persistence'
+import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
+import { TransactionService } from './transaction.service'
 
 @Injectable()
 export class TransactionScheduler {

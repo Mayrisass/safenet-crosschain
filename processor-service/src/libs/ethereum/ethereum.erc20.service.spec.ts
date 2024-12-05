@@ -1,6 +1,7 @@
 import { Hex, numberToHex, padHex } from 'viem'
-import { EthereumERC20Service } from './ethereum.erc20.service'
+
 import { generateAccount, randomBigInt } from '../test/test.utils'
+import { EthereumERC20Service } from './ethereum.erc20.service'
 
 describe('Ethereum ERC20', () => {
   describe('encodeERC20Transfer', () => {

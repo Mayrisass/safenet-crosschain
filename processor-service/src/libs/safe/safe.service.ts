@@ -1,14 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import ProtocolKit from '@safe-global/protocol-kit'
-import { Address, concatHex, encodeFunctionData, Hash, Hex, padHex, sliceHex, toHex } from 'viem'
-import { SafeNotDeployedError } from './safe.error'
 import {
   MetaTransactionData,
   safe_1_4_1_ContractArtifacts,
   SafeMultisigConfirmationResponse,
   SafeTransaction
 } from '@safe-global/safe-core-sdk-types'
-import { ConfigService } from '@nestjs/config'
+import { Address, concatHex, encodeFunctionData, Hash, Hex, padHex, sliceHex, toHex } from 'viem'
+
+import { SafeNotDeployedError } from './safe.error'
 
 // Ideally, this should be imported from safe-core-sdk-types, but it's not available there yet
 // I created a PR for this https://github.com/safe-global/safe-core-sdk/pull/1043

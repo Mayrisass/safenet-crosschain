@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common'
+
+import { JSONRPCModule } from '../json-rpc/json-rpc.module'
 import { StatusController } from './status.controller'
 import { StatusService } from './status.service'
-import { JSONRPCModule } from '../json-rpc/json-rpc.module'
 
 @Module({
   imports: [JSONRPCModule],

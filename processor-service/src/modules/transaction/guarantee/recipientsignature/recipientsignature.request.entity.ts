@@ -1,9 +1,10 @@
-import { bigintTransformer } from '../../../../libs/db/db.utils'
 import { Token } from 'src/libs/types'
 import { Column, CreateDateColumn, UpdateDateColumn } from 'typeorm'
 import { Entity } from 'typeorm'
 import { PrimaryGeneratedColumn } from 'typeorm'
 import { Address, Hex } from 'viem'
+
+import { bigintTransformer } from '../../../../libs/db/db.utils'
 
 @Entity('safenet_recipient_signature_request')
 export class RecipientSignatureRequestEntity {

@@ -1,4 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import fetch from 'node-fetch'
 import {
   Abi,
   Address,
@@ -9,16 +11,15 @@ import {
   Hex,
   numberToHex
 } from 'viem'
+
+import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
+import { Token } from '../../libs/types'
+import { BalanceService } from '../balance/balance.service'
 import { MultiCallAbi } from './abis/multicall.abi'
-import { NetworkNotSupportedError } from './json-rpc.error'
-import { decode, parseEthCall } from './json-rpc.utils'
 import { JSONRPCRequest } from './dto/json-rpc.request.dto'
 import { JSONRPCResponse } from './dto/json-rpc.response.dto'
-import fetch from 'node-fetch'
-import { ConfigService } from '@nestjs/config'
-import { Token } from '../../libs/types'
-import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
-import { BalanceService } from '../balance/balance.service'
+import { NetworkNotSupportedError } from './json-rpc.error'
+import { decode, parseEthCall } from './json-rpc.utils'
 
 type OverrideFunction = (chainId: number, decoded: any) => Promise<Hex | undefined>
 type EthCallOverride = {

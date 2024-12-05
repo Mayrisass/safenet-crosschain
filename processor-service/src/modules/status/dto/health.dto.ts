@@ -1,5 +1,6 @@
-import { zc } from '../../../libs/validation/zod.custom'
 import { z } from 'zod'
+
+import { zc } from '../../../libs/validation/zod.custom'
 
 const StatusSchema = z.union([z.literal('UP'), z.literal('DOWN'), z.literal('DEGRADED')])
 export const ConnectionStatusSchema = z.object({

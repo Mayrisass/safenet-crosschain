@@ -1,4 +1,5 @@
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm'
+
 import { SafenetSafeEntity } from './safenet-safe.entity'
 
 @Entity('safenet_safe_guarantee')

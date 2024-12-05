@@ -2,9 +2,10 @@ import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { Address, Hash } from 'viem'
+
+import { Token } from '../../libs/types'
 import { SafenetTransactionFundsSettlementEntity } from './entity/safenet-transaction.entity'
 import { SettlementNotFoundException } from './persistence.error'
-import { Token } from '../../libs/types'
 
 @Injectable()
 export class SettlementPersistence {

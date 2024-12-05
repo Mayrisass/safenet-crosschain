@@ -1,12 +1,13 @@
-import { Test, TestingModule } from '@nestjs/testing'
 import { createMock } from '@golevelup/ts-jest'
-import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
-import { NoContractRecipientGuaranteeCheck } from './guarantee.check.nocontractrecipient'
-import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
+import { Test, TestingModule } from '@nestjs/testing'
+
 import { EthereumService } from '../../../../libs/ethereum/ethereum.service'
-import { CHAIN_ID_SEPOLIA } from '../../../../libs/test/test.utils'
 import { SafeNotDeployedError } from '../../../../libs/safe/safe.error'
+import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
+import { CHAIN_ID_SEPOLIA } from '../../../../libs/test/test.utils'
+import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
+import { NoContractRecipientGuaranteeCheck } from './guarantee.check.nocontractrecipient'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const RECIPIENT = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'

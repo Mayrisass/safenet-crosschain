@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { ConnectionOptions, DefaultJobOptions, Job, Queue, Worker, WorkerOptions } from 'bullmq'
+
 import { QueueAlreadyRegisteredError } from './queue.manager.error'
 
 @Injectable()

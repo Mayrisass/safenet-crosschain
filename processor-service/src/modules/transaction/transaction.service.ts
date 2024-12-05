@@ -1,8 +1,24 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
-import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { ConfigService } from '@nestjs/config'
-import { Address, concat, Hex } from 'viem'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
+import { Job, Queue } from 'bullmq'
+import * as ethers from 'ethers'
+import { Address, concat, Hex } from 'viem'
+
+import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
+import { QueueManager } from '../../libs/queue/queue.manager'
+import { SafeService } from '../../libs/safe/safe.service'
+import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
+import { AccountService } from '../account/account.service'
+import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
+import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { RelayerService } from '../relayer/relayer.service'
+import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
+import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
+import { GuaranteeCheck } from './guarantee/guarantee.check'
+import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
+import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
+import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import {
   InsufficientAllowanceError,
   InvalidGuaranteeIdError,
@@ -11,22 +27,7 @@ import {
   SkipExecutionConfirmationMissingError,
   SkipExecutionError
 } from './transaction.error'
-import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { SafeService } from '../../libs/safe/safe.service'
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
-import * as ethers from 'ethers'
-import { GuaranteeCheck } from './guarantee/guarantee.check'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
-import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
-import { AccountService } from '../account/account.service'
-import { RelayerService } from '../relayer/relayer.service'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
-import { QueueManager } from '../../libs/queue/queue.manager'
-import { Job, Queue } from 'bullmq'
 
 @Injectable()
 export class TransactionService implements OnModuleInit {

@@ -1,15 +1,16 @@
+import { createMock } from '@golevelup/ts-jest'
+import { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
+import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
+import { Hex, zeroAddress } from 'viem'
+
 import { SafeService } from '../../libs/safe/safe.service'
 import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
-import { RelayerService } from './relayer.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
-import { createMock } from '@golevelup/ts-jest'
 import { CHAIN_ID_SEPOLIA, generateAccount, randomHex } from '../../libs/test/test.utils'
-import { Hex, zeroAddress } from 'viem'
-import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
-import { ConfigService } from '@nestjs/config'
-import { INestApplication } from '@nestjs/common'
 import { RelayerModule } from './relayer.module'
+import { RelayerService } from './relayer.service'
 
 describe('RelayerService', () => {
   let app: INestApplication

@@ -1,3 +1,4 @@
+import { Token } from 'src/libs/types'
 import {
   Column,
   CreateDateColumn,
@@ -10,8 +11,8 @@ import {
   UpdateDateColumn
 } from 'typeorm'
 import { Address, Hash, Hex } from 'viem'
+
 import { bigintTransformer } from '../../../libs/db/db.utils'
-import { Token } from 'src/libs/types'
 
 @Entity('safenet_transaction')
 export class SafenetTransactionEntity {

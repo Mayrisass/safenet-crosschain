@@ -1,9 +1,10 @@
-import { Test, TestingModule } from '@nestjs/testing'
-import { QueueManager } from './queue.manager'
-import { TestConfigModule } from '../test/test-config.module'
-import { QueueAlreadyRegisteredError } from './queue.manager.error'
 import { INestApplication } from '@nestjs/common'
+import { Test, TestingModule } from '@nestjs/testing'
 import { setTimeout as sleep } from 'node:timers/promises'
+
+import { TestConfigModule } from '../test/test-config.module'
+import { QueueManager } from './queue.manager'
+import { QueueAlreadyRegisteredError } from './queue.manager.error'
 
 // Wait time for job processing during tests
 export const WAIT_TIME_MS = 200

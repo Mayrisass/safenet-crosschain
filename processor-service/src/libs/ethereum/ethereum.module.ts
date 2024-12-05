@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common'
-import { EthereumService } from './ethereum.service'
-import { EthereumERC20Service } from './ethereum.erc20.service'
-import { EthereumEventListenerService } from './ethereum.eventslistener.service'
 import { TypeOrmModule } from '@nestjs/typeorm'
+
+import { EthereumERC20Service } from './ethereum.erc20.service'
 import { EventsListenerEntity } from './ethereum.eventslistener.entity'
+import { EthereumEventListenerService } from './ethereum.eventslistener.service'
+import { EthereumService } from './ethereum.service'
 
 @Module({
   imports: [TypeOrmModule.forFeature([EventsListenerEntity])],
