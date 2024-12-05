@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
 import { Address } from 'viem'
 import { SimulationResultDTO } from './dto/simulation.dto'
+import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 
 export class ProcessorInsufficientBalanceError extends HttpException {
   constructor(token: Address, chaindId: number) {
@@ -35,6 +36,15 @@ export class InsufficientAllowanceError extends HttpException {
 export class InvalidGuaranteeIdError extends HttpException {
   constructor(guaranteeId: string) {
     super(`No Guarantee implementation found for ID: ${guaranteeId}`, HttpStatus.UNPROCESSABLE_ENTITY)
+  }
+}
+
+export class SkipExecutionConfirmationMissingError extends HttpException {
+  constructor({ chainId, safe, safeTxHash }: ExecTransactionRequestDTO) {
+    super(
+      `Skipping execution due to missing confirmations for safe ${safe} and safeTxHash ${safeTxHash} on chain ${chainId}`,
+      HttpStatus.UNPROCESSABLE_ENTITY
+    )
   }
 }
 

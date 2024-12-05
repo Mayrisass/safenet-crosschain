@@ -9,6 +9,7 @@ import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
 import { load } from './libs/config/config.loader'
 import { StatusModule } from './modules/status/status.module'
 import { DbModule } from './libs/db/db.module'
+import { WebhooksModule } from './modules/webhooks/webhooks.module'
 import { QueueModule } from './libs/queue/queue.module'
 import { RelayerModule } from './modules/relayer/relayer.module'
 import { AccountModule } from './modules/account/account.module'
@@ -38,7 +39,8 @@ import { SettlementModule } from './modules/settlement/settlement.module'
     PersistenceModule,
     JSONRPCModule,
     TransactionModule,
-    SettlementModule
+    SettlementModule,
+    WebhooksModule
   ]
 })
 export class AppModule {}

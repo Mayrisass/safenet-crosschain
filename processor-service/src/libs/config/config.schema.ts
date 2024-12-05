@@ -34,6 +34,13 @@ export const ConfigSchema = z.object({
     })
     .optional(),
   url: z.string().url(),
+  basic_auth: z
+    .object({
+      enabled: z.boolean().default(false),
+      username: z.string().default(''),
+      password: z.string().default('')
+    })
+    .optional(),
   chains: zc.chain().array(),
   short_names: z.record(zc.chain(), z.string()),
   processors: z.object({

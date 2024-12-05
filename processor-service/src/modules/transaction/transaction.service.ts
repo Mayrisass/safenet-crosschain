@@ -8,6 +8,7 @@ import {
   InvalidGuaranteeIdError,
   NoGuardError,
   ProcessorInsufficientBalanceError,
+  SkipExecutionConfirmationMissingError,
   SkipExecutionError
 } from './transaction.error'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -149,6 +150,11 @@ export class TransactionService implements OnModuleInit {
 
     // Fetch the multisig transaction from the transactions-service
     const multisigTx = await this.safeTransactionService.getMultisigTransaction(request.chainId, request.safeTxHash)
+    const hasRequiredConfirmations = (multisigTx.confirmations ?? []).length >= multisigTx.confirmationsRequired
+    if (!hasRequiredConfirmations) {
+      // skip execution if the transaction does not have the required number of confirmations
+      throw new SkipExecutionConfirmationMissingError(request)
+    }
 
     // Parse the multisig transaction
     const execTransactionData = await this.transactionMultisigTxParser.parse({
