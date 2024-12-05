@@ -1,10 +1,10 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
+import { SafeService } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hash, Hex } from 'viem'
 
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { SafeService } from '../../libs/safe/safe.service'
 import { BalanceService } from '../balance/balance.service'
 import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested, FundsSource } from './dto/exectransaction.dto'
 import { FundsSourceNotFoundError } from './transaction.error'
@@ -54,7 +54,7 @@ export class TransactionMultisigTxParser {
       if (CONTRACT_ADDRESS_BOOK[chainId] && to === CONTRACT_ADDRESS_BOOK[chainId]['CowSwapGPv2Settlement']) {
         const orderId = dataDecoded['parameters'].find((param) => param.name === 'orderUid').value
         const order = await this.getCowSwapOrder(chainId, orderId)
-        const { symbol } = await this.ethereumERC20Service.getToken({ chainId, token: order.sellToken })
+        const { symbol } = await this.ethereumERC20Service.getToken({ chainId, token: order.sellToken as Address })
         const amount = BigInt(order.sellAmount)
         return {
           token: symbol,

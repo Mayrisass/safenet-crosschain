@@ -1,8 +1,8 @@
 import { HttpStatus } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
+import { SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import nock from 'nock'
 
-import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
 import { TestConfigModule } from '../../../../libs/test/test-config.module'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'

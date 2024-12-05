@@ -1,13 +1,13 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { CHAINS, generateAccount, randomHex } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 import { Address, Hash } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { QueueManager } from '../../libs/queue/queue.manager'
 import { TestConfigModule } from '../../libs/test/test-config.module'
-import { CHAIN_ID_SEPOLIA, generateAccount, randomHex } from '../../libs/test/test.utils'
 import { TransactionService } from '../transaction/transaction.service'
 import {
   ExecutedMultisigTxEventDTO,
@@ -21,7 +21,7 @@ const authorization = `Basic ${Buffer.from('testUser:testPass').toString('base64
 
 export const makeWebhookEvent = ({
   type,
-  chainId = CHAIN_ID_SEPOLIA,
+  chainId = CHAINS.SEPOLIA,
   safeAddress,
   safeTxHash,
   owner

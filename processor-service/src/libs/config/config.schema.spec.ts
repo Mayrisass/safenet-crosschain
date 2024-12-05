@@ -1,14 +1,15 @@
 import { ConfigModule } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
+import { load as loadConfig } from '@safe-global/safenet-nestjs-shared'
 
-import { load } from './config.loader'
+import { ConfigSchema } from './config.schema'
 
 describe('ConfigSchema', () => {
   it('should read and parse .env.test', async () => {
     const app: TestingModule = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
-          load: [load('.env.test.yaml')]
+          load: [loadConfig('.env.test.yaml', ConfigSchema)]
         })
       ],
       controllers: [],

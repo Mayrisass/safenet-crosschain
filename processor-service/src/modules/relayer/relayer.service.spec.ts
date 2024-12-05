@@ -3,12 +3,16 @@ import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
 import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
+import {
+  CHAINS,
+  generateAccount,
+  randomHex,
+  SafeService,
+  SafeTransactionService
+} from '@safe-global/safenet-nestjs-shared'
 import { Hex, zeroAddress } from 'viem'
 
-import { SafeService } from '../../libs/safe/safe.service'
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
-import { CHAIN_ID_SEPOLIA, generateAccount, randomHex } from '../../libs/test/test.utils'
 import { RelayerModule } from './relayer.module'
 import { RelayerService } from './relayer.service'
 
@@ -37,7 +41,7 @@ describe('RelayerService', () => {
 
   it('should relay a transaction successfully', async () => {
     const signerKey = generateAccount().privateKey
-    const chainId = CHAIN_ID_SEPOLIA
+    const chainId = CHAINS.SEPOLIA
     const safeAddress = generateAccount().address
     const tx = { to: zeroAddress, value: '1000', data: '0x' }
 

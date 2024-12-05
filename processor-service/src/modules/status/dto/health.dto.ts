@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-import { zc } from '../../../libs/validation/zod.custom'
-
 const StatusSchema = z.union([z.literal('UP'), z.literal('DOWN'), z.literal('DEGRADED')])
 export const ConnectionStatusSchema = z.object({
   status: StatusSchema.describe('The status of the connection'),
@@ -14,7 +12,7 @@ export const HealthDTOSchema = z
     status: StatusSchema.describe('The health status of the service'),
     connections: z.object({
       database: ConnectionStatusSchema.describe('The status of the database connection'),
-      rpc: z.record(zc.chain(), ConnectionStatusSchema).describe('The status of the RPC connections')
+      rpc: z.record(z.number(), ConnectionStatusSchema).describe('The status of the RPC connections')
     })
   })
   .required()

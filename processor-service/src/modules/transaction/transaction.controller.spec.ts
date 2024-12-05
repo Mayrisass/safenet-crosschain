@@ -2,6 +2,7 @@ import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 import { Hex } from 'viem'
 import { Address } from 'viem'
@@ -11,12 +12,15 @@ import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { QueueManager } from '../../libs/queue/queue.manager'
+import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { SimulationResultStatus } from './dto/simulation.dto'
 import { TransactionModule } from './transaction.module'
+
+const CHAIN_ID_BASE_SEPOLIA = CHAINS.BASE_SEPOLIA
+const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -87,7 +91,7 @@ describe('TransactionController', () => {
     // 2. Mock the EthereumEventListenerService
     // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, TransactionModule]
+      imports: [TestConfigModule, TestDbModule, TransactionModule]
     })
       .overrideProvider(EthereumEventListenerService) // EthereumEventListenerService has to be mocked to prevent memory leaks
       .useValue(createMock<EthereumEventListenerService>())

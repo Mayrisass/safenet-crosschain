@@ -12,6 +12,7 @@ on:
       - eslint.config.mjs
       - package-lock.json
       - processor-service/**
+      - nestjs-shared/**
   push:
     branches:
       - main
@@ -32,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
+          cache: 'npm'
       - run: npm ci --include-workspace-root
       - run: npm run lint
 
@@ -43,11 +44,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
+          cache: 'npm'
       - run: npm ci --include-workspace-root
       - run: npm run test:ci
         env:
-          NODE_OPTIONS: "--max_old_space_size=4096"
+          NODE_OPTIONS: '--max_old_space_size=4096'
       - uses: ArtiomTr/jest-coverage-report-action@v2.3.1
         with:
           test-script: npm run test:ci
@@ -62,12 +63,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-          cache-dependency-path: "./package-lock.json"
+          cache: 'npm'
+          cache-dependency-path: './package-lock.json'
       - run: npm ci --include-workspace-root
       - run: npm run test:e2e
         env:
-          NODE_OPTIONS: "--max_old_space_size=4096"
+          NODE_OPTIONS: '--max_old_space_size=4096'
 
   docker-publish-staging:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main')

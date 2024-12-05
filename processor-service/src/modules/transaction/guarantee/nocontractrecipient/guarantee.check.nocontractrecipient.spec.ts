@@ -1,10 +1,8 @@
 import { createMock } from '@golevelup/ts-jest'
 import { Test, TestingModule } from '@nestjs/testing'
+import { CHAINS, Safe, SafeNotDeployedError, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 
 import { EthereumService } from '../../../../libs/ethereum/ethereum.service'
-import { SafeNotDeployedError } from '../../../../libs/safe/safe.error'
-import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
-import { CHAIN_ID_SEPOLIA } from '../../../../libs/test/test.utils'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
 import { NoContractRecipientGuaranteeCheck } from './guarantee.check.nocontractrecipient'
@@ -12,8 +10,8 @@ import { NoContractRecipientGuaranteeCheck } from './guarantee.check.nocontractr
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const RECIPIENT = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 
-const SAFE = {
-  chainId: CHAIN_ID_SEPOLIA,
+const SAFE: Safe = {
+  chainId: CHAINS.SEPOLIA,
   address: SAFE_ADDR,
   owners: ['0x0000000000000000000000000000000000000001'],
   threshold: 1,
@@ -79,7 +77,7 @@ describe('NoContractRecipientGuaranteeCheck', () => {
   it('should return an error the recipient is not a safe nor an EOA', async () => {
     jest
       .spyOn(safeTransactionService, 'loadSafe')
-      .mockRejectedValue(new SafeNotDeployedError(CHAIN_ID_SEPOLIA, SAFE_ADDR))
+      .mockRejectedValue(new SafeNotDeployedError(CHAINS.SEPOLIA, SAFE_ADDR))
     jest.spyOn(ethereumService, 'getCode').mockResolvedValue('0x1122')
 
     const result = await service.check(request)
@@ -98,7 +96,7 @@ describe('NoContractRecipientGuaranteeCheck', () => {
   it('should succeed if the recipient is an EOA', async () => {
     jest
       .spyOn(safeTransactionService, 'loadSafe')
-      .mockRejectedValue(new SafeNotDeployedError(CHAIN_ID_SEPOLIA, SAFE_ADDR))
+      .mockRejectedValue(new SafeNotDeployedError(CHAINS.SEPOLIA, SAFE_ADDR))
     jest.spyOn(ethereumService, 'getCode').mockResolvedValue(undefined)
 
     const result = await service.check(request)
@@ -108,7 +106,7 @@ describe('NoContractRecipientGuaranteeCheck', () => {
   it('should skipped if the request is not a transfer', async () => {
     jest
       .spyOn(safeTransactionService, 'loadSafe')
-      .mockRejectedValue(new SafeNotDeployedError(CHAIN_ID_SEPOLIA, SAFE_ADDR))
+      .mockRejectedValue(new SafeNotDeployedError(CHAINS.SEPOLIA, SAFE_ADDR))
     jest.spyOn(ethereumService, 'getCode').mockResolvedValue(undefined)
 
     const result = await service.check({ ...request, dataDecoded: { method: 'not_a_transfer' } })

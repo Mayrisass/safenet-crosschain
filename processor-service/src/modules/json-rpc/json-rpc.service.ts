@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { JSONRPCRequest, JSONRPCResponse } from '@safe-global/safenet-nestjs-shared'
 import fetch from 'node-fetch'
 import {
   Abi,
@@ -16,8 +17,6 @@ import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 import { Token } from '../../libs/types'
 import { BalanceService } from '../balance/balance.service'
 import { MultiCallAbi } from './abis/multicall.abi'
-import { JSONRPCRequest } from './dto/json-rpc.request.dto'
-import { JSONRPCResponse } from './dto/json-rpc.response.dto'
 import { NetworkNotSupportedError } from './json-rpc.error'
 import { decode, parseEthCall } from './json-rpc.utils'
 
@@ -144,7 +143,6 @@ export class JSONRPCService {
     // const client = new Client(new RequestManager([transport]))
     // const result = await client.request({ method, params })
 
-    // use node-fetch instead
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

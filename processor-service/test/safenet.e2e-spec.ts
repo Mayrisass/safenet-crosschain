@@ -1,24 +1,21 @@
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
-import { setTimeout as sleep } from 'node:timers/promises'
+import { CHAINS, mockRPCCall, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
+import { setTimeout as sleep } from 'timers/promises'
 
 import { AppModule } from '../src/app.module'
-import { CHAINS } from '../src/libs/config/config.static'
 import { DbModule } from '../src/libs/db/db.module'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { WAIT_TIME_MS } from '../src/libs/queue/queue.manager.spec'
-import { SafeService } from '../src/libs/safe/safe.service'
-import { SafeTransactionService } from '../src/libs/safe/safe.transaction.service'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, mockRPCCall } from '../src/libs/test/test.utils'
 import { AccountService } from '../src/modules/account/account.service'
 import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
 
-const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
-const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
+const SRC_CHAIN_ID = CHAINS.SEPOLIA
+const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
 const USDC_ADDRESS_SEPOLIA = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 const USDC_ADDRESS_BASE_SEPOLIA = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
 const DAI_ADDRESS_SEPOLIA = '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D'

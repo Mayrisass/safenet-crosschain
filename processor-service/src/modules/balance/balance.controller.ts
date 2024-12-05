@@ -4,14 +4,13 @@ import { Inject } from '@nestjs/common'
 import { ApiOperation, ApiResponse } from '@nestjs/swagger'
 import { ApiParam } from '@nestjs/swagger'
 import { ApiTags } from '@nestjs/swagger'
-import { ZodValidationPipe } from 'nestjs-zod'
-import { zodToOpenAPI } from 'nestjs-zod'
+import { zc } from '@safe-global/safenet-nestjs-shared'
+import { ZodValidationPipe, zodToOpenAPI } from 'nestjs-zod'
 import { Address } from 'viem'
 
-import { zc } from '../../libs/validation/zod.custom'
 import { BalanceService } from './balance.service'
-import { BalanceDTO } from './dto/balance.dto'
 import { BalanceDTOSchema } from './dto/balance.dto'
+import { BalanceDTO } from './dto/balance.dto'
 
 @Controller('balances')
 @ApiTags('Balances')

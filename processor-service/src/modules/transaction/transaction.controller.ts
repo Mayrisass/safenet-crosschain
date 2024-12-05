@@ -1,11 +1,11 @@
 import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { ChainIdPipe } from '@safe-global/safenet-nestjs-shared'
 import { zodToOpenAPI } from 'nestjs-zod'
 import { zeroAddress } from 'viem'
 import { z } from 'zod'
 
-import { zc } from '../../libs/validation/zod.custom'
-import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 import { SimulationResultDTO, simulationResultDTOSchema, SimulationResultStatus } from './dto/simulation.dto'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionScheduler } from './transaction.scheduler'
@@ -20,11 +20,17 @@ export class TransactionController {
     @Inject(TransactionScheduler)
     private readonly transactionScheduler: TransactionScheduler,
     @Inject(TransactionMultisigTxParser)
-    private readonly transactionMultisigTxParser: TransactionMultisigTxParser
+    private readonly transactionMultisigTxParser: TransactionMultisigTxParser,
+    @Inject(ConfigService)
+    private readonly configService: ConfigService
   ) {}
 
   @ApiOperation({ summary: 'Simulate a multisig transaction against Safenet guarantees' })
-  @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(zc.chain()) })
+  @ApiParam({
+    name: 'chainId',
+    description: 'The chain ID',
+    schema: zodToOpenAPI(z.number())
+  })
   @ApiBody({
     schema: zodToOpenAPI(z.any()) /* change me */,
     examples: {
@@ -110,8 +116,7 @@ export class TransactionController {
   @HttpCode(HttpStatus.OK)
   //@UsePipes(new ZodValidationPipe(MultisigTransactionSchema)) /* change me */
   async simulate(
-    @Param('chainId', new ZodValidationPipe(zc.chain()))
-    chainId: number,
+    @Param('chainId', ChainIdPipe) chainId: number,
     @Body()
     body: any /* change me */
   ): Promise<SimulationResultDTO> {

@@ -1,12 +1,11 @@
+import { zc } from '@safe-global/safenet-nestjs-shared'
 import { z } from 'zod'
-
-import { zc } from '../../../libs/validation/zod.custom'
 
 // BASE
 export const BaseEventDTOSchema = z
   .object({
     address: zc.address().describe('The address of the safe'),
-    chainId: zc.chain().describe('The chain on which the safe is deployed')
+    chainId: z.number().describe('The chain on which the safe is deployed')
   })
   .required()
 

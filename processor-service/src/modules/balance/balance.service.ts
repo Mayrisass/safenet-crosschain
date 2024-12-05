@@ -49,7 +49,7 @@ export class BalanceService {
     const balanceRequests = safes.map(async ({ chainId }) => {
       const balance = await this.ethereumERC20Service.getBalance({
         chainId,
-        token: this.tokens[token][chainId],
+        token: this.tokens[token][chainId] as Address,
         account: safe
       })
       return { balance, chainId }

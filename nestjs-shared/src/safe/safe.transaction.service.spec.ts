@@ -1,13 +1,17 @@
 import { HttpStatus } from '@nestjs/common'
+import { ConfigModule } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
 import nock from 'nock'
+import { checksumAddress } from 'viem'
+import { z } from 'zod'
 
-import { TestConfigModule } from '../test/test-config.module'
-import { CHAIN_ID_BASE_SEPOLIA, generateAccount } from '../test/test.utils'
+import { load } from '../config/config.loader'
+import { CHAINS } from '../constants'
+import { randomHex } from '../test/test.utils'
 import { SafeNotDeployedError } from './safe.error'
 import { SafeTransactionService } from './safe.transaction.service'
 
-const CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
+const CHAIN_ID = CHAINS.BASE_SEPOLIA
 const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const SAFE_INFO_RESPONSE = {
@@ -88,12 +92,21 @@ const PENDING_MULTISIG_TXS_RESPONSE = {
   countUniqueNonce: 6
 }
 
+const testConfigSchemaWithTransactionService = z.object({
+  txs_services: z.record(z.coerce.number(), z.string().url())
+})
+
 describe('SafeTransactionService', () => {
   let safeTransactionService: SafeTransactionService
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
-      imports: [TestConfigModule],
+      imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          load: [load(`${__dirname}/../test/config.test.yaml`, testConfigSchemaWithTransactionService)]
+        })
+      ],
       controllers: [],
       providers: [SafeTransactionService]
     }).compile()
@@ -212,7 +225,7 @@ describe('SafeTransactionService', () => {
 
   describe('getKnownContracts', () => {
     it('should query the known contracts endpoint', async () => {
-      const { address } = generateAccount()
+      const address = checksumAddress(randomHex({ size: 20 }))
 
       nock('https://safe-transaction-base-sepolia.safe.global/')
         .get(`/api/v1/contracts/${address}/`)
@@ -226,12 +239,12 @@ describe('SafeTransactionService', () => {
         })
 
       const knownContract = await safeTransactionService.getKnownContracts(CHAIN_ID, address)
-      expect(knownContract!.address).toEqual(address)
-      expect(knownContract!.trustedForDelegateCall).toEqual(true)
+      expect(knownContract?.address).toEqual(address)
+      expect(knownContract?.trustedForDelegateCall).toEqual(true)
     })
 
     it('should throw a TransactionServiceError expection', async () => {
-      const { address } = generateAccount()
+      const address = checksumAddress(randomHex({ size: 20 }))
 
       nock('https://safe-transaction-base-sepolia.safe.global/')
         .get(`/api/v1/contracts/${address}/`)

@@ -2,12 +2,11 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { CHAINS, Safe, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -18,6 +17,9 @@ import { TransactionModule } from './transaction.module'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionService } from './transaction.service'
 
+const CHAIN_ID_BASE_SEPOLIA = CHAINS.BASE_SEPOLIA
+const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
+
 const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
 const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
@@ -25,7 +27,7 @@ const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 
-const SAFE = {
+const SAFE: Safe = {
   chainId: SRC_CHAIN_ID,
   address: SAFE_ADDR,
   nonce: 5,

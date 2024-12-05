@@ -1,8 +1,6 @@
+import { zc, ZodValidationError } from '@safe-global/safenet-nestjs-shared'
 import { Abi, decodeFunctionData, DecodeFunctionDataReturnType, Hex } from 'viem'
 import { z } from 'zod'
-
-import { zc } from '../../libs/validation/zod.custom'
-import { ZodValidationError } from '../../libs/validation/zod.error'
 
 export const decode = <const ABIType extends Abi | readonly unknown[]>(
   abi: ABIType,

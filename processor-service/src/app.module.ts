@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
+import { load as loadConfig, SafeModule } from '@safe-global/safenet-nestjs-shared'
 import { LoggerModule } from 'nestjs-pino'
 
-import { load } from './libs/config/config.loader'
+import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
 import { EthereumModule } from './libs/ethereum/ethereum.module'
 import { QueueModule } from './libs/queue/queue.module'
-import { SafeModule } from './libs/safe/safe.module'
 import { AccountModule } from './modules/account/account.module'
 import { BalanceModule } from './modules/balance/balance.module'
 import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
@@ -24,7 +24,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module'
     LoggerModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [load(process.env.NODE_ENV !== 'test' ? '.env.yaml' : '.env.test.yaml')]
+      load: [loadConfig(process.env.NODE_ENV !== 'test' ? '.env.yaml' : '.env.test.yaml', ConfigSchema)]
     }),
     DbModule,
     ScheduleModule.forRoot(),

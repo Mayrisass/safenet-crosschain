@@ -3,35 +3,35 @@ import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { randomUUID } from 'crypto'
 import { Repository } from 'typeorm'
 import { Address, Hex } from 'viem'
 
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { SettlementModule } from './settlement.module'
 import { SettlementScheduler } from './settlement.scheduler'
 
-const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
-const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
-const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
+const SRC_CHAIN_ID = CHAINS.SEPOLIA
+const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
+const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE' as Address
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 
 const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
   safe: SAFE_ADDR,
-  to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as Address,
   value: '0',
   data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
   operation: 0,
-  gasToken: '0x0000000000000000000000000000000000000000',
+  gasToken: '0x0000000000000000000000000000000000000000' as Address,
   safeTxGas: 0,
   baseGas: 0,
   gasPrice: '0',
-  refundReceiver: '0x0000000000000000000000000000000000000000',
+  refundReceiver: '0x0000000000000000000000000000000000000000' as Address,
   nonce: 5,
   submissionDate: '2024-09-24T13:56:30.241579Z',
   modified: '2024-09-24T13:56:30.287748Z',
@@ -107,14 +107,14 @@ describe('SettlementScheduler', () => {
         safe: SAFE_ADDR,
         chainId: DEST_CHAIN_ID,
         safeTxHash: SAFE_TX_HASH,
-        to: PENDING_MULTISIG_TX.to,
+        to: PENDING_MULTISIG_TX.to as Address,
         value: BigInt(PENDING_MULTISIG_TX.value),
         data: PENDING_MULTISIG_TX.data as Hex,
         operation: PENDING_MULTISIG_TX.operation.toString(),
         safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
         baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
         gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
-        gasToken: PENDING_MULTISIG_TX.gasToken,
+        gasToken: PENDING_MULTISIG_TX.gasToken as Address,
         refundReceiver: PENDING_MULTISIG_TX.refundReceiver as Address,
         signatures: '0x112233',
         fundsReqToken: 'USDC',

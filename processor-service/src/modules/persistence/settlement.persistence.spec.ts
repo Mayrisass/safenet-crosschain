@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { randomUUID } from 'crypto'
 import { Repository } from 'typeorm'
 import { Address, Hash } from 'viem'
 
-import { CHAINS } from '../../libs/config/config.static'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import { SafenetTransactionEntity, SafenetTransactionFundsSettlementEntity } from './entity/safenet-transaction.entity'

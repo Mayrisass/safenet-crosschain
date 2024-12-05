@@ -1,10 +1,9 @@
+import { zc } from '@safe-global/safenet-nestjs-shared'
 import { zeroAddress } from 'viem'
 import { z } from 'zod'
 
-import { zc } from '../../../libs/validation/zod.custom'
-
 export const FundsRequestedSchema = z.object({
-  token: zc.token(),
+  token: z.string(),
   amount: zc.bigint()
 })
 export type FundsRequested = z.infer<typeof FundsRequestedSchema>
@@ -12,7 +11,7 @@ export type FundsRequested = z.infer<typeof FundsRequestedSchema>
 // Using a schema for funds source to allow for future extensibility
 // (e.g., sourcing a different token)
 export const FundsSourceSchema = z.object({
-  chainId: zc.chain(),
+  chainId: z.number(),
   amount: zc.bigint()
 })
 export type FundsSource = z.infer<typeof FundsSourceSchema>
@@ -20,7 +19,7 @@ export type FundsSource = z.infer<typeof FundsSourceSchema>
 export const execTransactionDTOSchema = z
   .object({
     safe: zc.address(),
-    chainId: zc.chain(),
+    chainId: z.number(),
     safeTxHash: zc.hash(),
     to: zc.address(),
     value: zc.bigint().optional().default(0n),
@@ -42,7 +41,7 @@ export type ExecTransactionDTO = z.infer<typeof execTransactionDTOSchema>
 
 export const execTransactionRequestDTOSchema = z.object({
   safe: zc.address(),
-  chainId: zc.chain(),
+  chainId: z.number(),
   safeTxHash: zc.hash()
 })
 export type ExecTransactionRequestDTO = z.infer<typeof execTransactionRequestDTOSchema>

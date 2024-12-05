@@ -1,12 +1,11 @@
+import { zc } from '@safe-global/safenet-nestjs-shared'
 import { z } from 'zod'
 
-import { zc } from '../../../libs/validation/zod.custom'
-
 export const ConfigDTOSchema = z.object({
-  chains: zc.chain().array().describe('List of supported chains'),
-  guards: z.record(zc.chain(), zc.address()).describe('List of guards for each chain'),
-  tokens: z.record(zc.token(), z.record(zc.chain(), zc.address())).describe('List of tokens supported by the service'),
-  processors: z.record(zc.chain(), zc.address()).describe('List of processors for each chain'),
+  chains: z.number().array().describe('List of supported chains'),
+  guards: z.record(z.number(), zc.address()).describe('List of guards for each chain'),
+  tokens: z.record(z.string(), z.record(z.number(), zc.address())).describe('List of tokens supported by the service'),
+  processors: z.record(z.number(), zc.address()).describe('List of processors for each chain'),
   guarantees: z.string().array().describe('List of guarantees supported by the service')
 })
 export type ConfigDTO = z.infer<typeof ConfigDTOSchema>

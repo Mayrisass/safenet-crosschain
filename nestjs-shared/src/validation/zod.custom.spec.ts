@@ -42,24 +42,29 @@ describe('ZodCustom', () => {
     })
   })
 
-  describe('chain', () => {
-    it('should parse a valid chain id', () => {
-      expect(zc.chain().parse(11155111)).toBe(11155111)
+  describe('allowedNumberValues', () => {
+    it('should parse a valid number value', () => {
+      expect(zc.allowedNumberValues([1, 2, 3]).parse(1)).toBe(1)
     })
 
-    it('should fail with an invalid chain Id', () => {
-      expect(() => zc.chain().parse('invalid')).toThrow()
-      expect(() => zc.chain().parse('999')).toThrow()
+    it('should fail with an invalid value for an array of numbers', () => {
+      expect(() => zc.allowedNumberValues([1, 2, 3], 'Invalid Chain ID').parse('invalid')).toThrow('Expected number')
+      expect(() => zc.allowedNumberValues([1, 2, 3], 'Invalid Chain ID').parse('999')).toThrow('Invalid Chain ID')
     })
   })
 
-  describe('token', () => {
-    it('should parse a valid token', () => {
-      expect(zc.token().parse('USDC')).toBe('USDC')
+  describe('allowedStringValues', () => {
+    it('should parse a valid string value', () => {
+      expect(zc.allowedStringValues(['usdc', 'weth', 'usdt']).parse('usdc')).toBe('usdc')
     })
 
-    it('should fail with an invalid token', () => {
-      expect(() => zc.token().parse('invalid')).toThrow()
+    it('should fail with an invalid value for an array of strings', () => {
+      expect(() => zc.allowedStringValues(['usdc', 'weth', 'usdt'], 'Invalid Token').parse('invalid')).toThrow(
+        'Invalid Token'
+      )
+      expect(() => zc.allowedStringValues(['usdc', 'weth', 'usdt'], 'Invalid Token').parse('999')).toThrow(
+        'Invalid Token'
+      )
     })
   })
 

@@ -2,15 +2,17 @@ import { createMock, DeepMocked } from '@golevelup/ts-jest'
 import { SchedulerRegistry } from '@nestjs/schedule'
 import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
 import { Log, parseAbiItem } from 'viem'
 
 import { TestDbModule } from '../test/test-db.module'
-import { CHAIN_ID_SEPOLIA } from '../test/test.utils'
 import { EventsListenerEntity } from './ethereum.eventslistener.entity'
 import { EthereumEventListenerService } from './ethereum.eventslistener.service'
 import { EthereumService } from './ethereum.service'
+
+const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
 const JOB_NAME = 'erc20-transfer'
 const EVENT_DEFINITION = {

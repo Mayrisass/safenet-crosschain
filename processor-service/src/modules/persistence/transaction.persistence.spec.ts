@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { TypeOrmModule } from '@nestjs/typeorm'
+import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hash } from 'viem'
 
-import { CHAINS } from '../../libs/config/config.static'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'

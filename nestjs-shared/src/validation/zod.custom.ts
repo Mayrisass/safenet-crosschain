@@ -1,8 +1,6 @@
 import { getAddress, isAddress, isHash, isHex, Hex, Hash } from 'viem'
 import { z } from 'zod'
 
-import { CHAINS, TOKENS } from '../config/config.static'
-
 const zc = {
   address: () =>
     z
@@ -25,19 +23,6 @@ const zc = {
       .refine(isHash, 'Invalid Hash')
       .transform((val) => <Hash>val)
       .describe('A 32 bytes hash'),
-
-  chain: () =>
-    z.coerce
-      .number()
-      .refine((c) => Object.values(CHAINS).includes(c), 'Invalid Chain ID')
-      .transform((c) => {
-        const entry = Object.values(CHAINS).find((x) => x === c)
-        if (!entry) throw new Error('Invalid Chain ID')
-        return entry
-      })
-      .describe('A supported chain ID'),
-
-  token: () => z.nativeEnum(TOKENS).describe('A supported token (symbol)'),
 
   bigint: () =>
     z
@@ -63,7 +48,19 @@ const zc = {
           .transform((s) => BigInt(s))
       ])
       .transform((val) => BigInt(val))
-      .describe('A BigInt')
+      .describe('A BigInt'),
+
+  allowedNumberValues: (values: number[], message: string = `Invalid value. Allowed values: ${values.join(', ')}`) =>
+    z.coerce
+      .number()
+      .refine((val) => values.includes(val), { message })
+      .describe('A value from the allowed list'),
+
+  allowedStringValues: (values: string[], message: string = `Invalid value. Allowed values: ${values.join(', ')}`) =>
+    z
+      .string()
+      .refine((val) => values.includes(val), { message })
+      .describe('A value from the allowed list')
 }
 
 export { zc }

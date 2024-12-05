@@ -53,7 +53,15 @@ export class SafeTransactionService {
     const apiKit = this.init(chainId)
     try {
       const { owners, threshold, nonce, version, guard } = await apiKit.getSafeInfo(safeAddress)
-      return { chainId, address: safeAddress, owners, threshold, nonce, version, guard }
+      return {
+        chainId,
+        address: safeAddress,
+        owners: owners as Address[],
+        threshold,
+        nonce,
+        version,
+        guard: guard as Address
+      }
     } catch (error: unknown) {
       if (error instanceof Error && error.message === 'Not Found') {
         throw new SafeNotDeployedError(chainId, safeAddress)
@@ -98,6 +106,7 @@ export class SafeTransactionService {
   async getKnownContracts(chainId: number, contractAddress: Address): Promise<KnownContractResponse | undefined> {
     const txServiceUrl = this.configService.getOrThrow<string>(`txs_services.${chainId}`)
     const response = await fetch(`${txServiceUrl}/v1/contracts/${contractAddress}/`)
+
     if (!response.ok) {
       return
     }

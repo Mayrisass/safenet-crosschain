@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common'
+import { SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 
-import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResult } from '../../dto/simulation.dto'
 import { GuaranteeCheck } from '../guarantee.check'

@@ -1,20 +1,30 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { CHAINS, randomHex } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { CHAIN_ID_SEPOLIA } from '../../libs/test/test.utils'
 import { SafenetSafeEntity } from './entity/safenet-safe.entity'
 import { SafeAlreadyExistException, SafeNotFoundException } from './persistence.error'
 import { SafePersistence } from './safe.persistence'
 
-const CHAIN_ID = CHAIN_ID_SEPOLIA
+const CHAIN_ID = CHAINS.SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const SAFE_ADDR2 = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FF'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 
-const SAFE1 = { chainId: CHAIN_ID, safe: SAFE_ADDR, guard: GUARD_ADDR }
-const SAFE2 = { chainId: CHAIN_ID, safe: SAFE_ADDR2, guard: GUARD_ADDR }
+const SAFE1: Omit<SafenetSafeEntity, 'guarantees'> = {
+  chainId: CHAIN_ID,
+  safe: SAFE_ADDR,
+  guard: GUARD_ADDR,
+  active: true
+}
+const SAFE2: Omit<SafenetSafeEntity, 'guarantees'> = {
+  chainId: CHAIN_ID,
+  safe: SAFE_ADDR2,
+  guard: GUARD_ADDR,
+  active: true
+}
 
 describe('SafePersistence', () => {
   let safePersistence: SafePersistence
@@ -38,9 +48,9 @@ describe('SafePersistence', () => {
 
   describe('getByChainIdAndSafeAddress', () => {
     it('should return undefined if not found', async () => {
-      expect(
-        await safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, 'd950591e-e517-4cd2-a1eb-42ee2a2ff3d6')
-      ).toBeUndefined()
+      const randomAddress = randomHex({ size: 20 })
+
+      expect(await safePersistence.getByChainIdAndSafeAddress(CHAIN_ID, randomAddress)).toBeUndefined()
     })
   })
 

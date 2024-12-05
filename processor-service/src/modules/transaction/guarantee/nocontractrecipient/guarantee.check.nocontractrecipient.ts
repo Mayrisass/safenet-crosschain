@@ -1,8 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common'
+import { SafeTransactionService, SafeNotDeployedError } from '@safe-global/safenet-nestjs-shared'
 
 import { EthereumService } from '../../../../libs/ethereum/ethereum.service'
-import { SafeNotDeployedError } from '../../../../libs/safe/safe.error'
-import { SafeTransactionService } from '../../../../libs/safe/safe.transaction.service'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResult } from '../../dto/simulation.dto'
 import { GuaranteeCheck } from '../guarantee.check'

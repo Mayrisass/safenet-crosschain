@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-import { Hash } from 'viem'
+import { SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { Address, Hash } from 'viem'
 
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { SafePersistence } from '../persistence/safe.persistence'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionService } from './transaction.service'
@@ -53,7 +53,7 @@ export class TransactionScheduler {
     // For each Pending multisig transactions: execute Transaction through Safenet
     for (const { tx, chainId } of txs) {
       await this.transactionService.addTransactionToExecutionQueue({
-        safe: tx.safe,
+        safe: tx.safe as Address,
         chainId,
         safeTxHash: tx.safeTxHash as Hash
       })

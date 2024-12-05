@@ -1,18 +1,18 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { CHAINS, JSONRPCSample, mockRPCCall } from '@safe-global/safenet-nestjs-shared'
 import nock from 'nock'
 import supertest from 'supertest'
 import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
-import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
 import { BalanceService } from '../balance/balance.service'
 import { JSONRPCModule } from './json-rpc.module'
 import { JSONRPCService } from './json-rpc.service'
 
-const CHAIN_ID = CHAIN_ID_SEPOLIA
+const CHAIN_ID = CHAINS.SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
 const USDC_ADDRESS = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' // match .env.test.yaml
 const SAFENET_BALANCE = 1000000000n // 1000.000000 USDC
@@ -105,10 +105,13 @@ describe('JSONRPCController', () => {
   describe('POST /jsonrpc/:chainId', () => {
     describe('forwarding requests', () => {
       it('should fail with a non supported network', async () => {
-        await supertest(app.getHttpServer()).post('/jsonrpc/0').send(eth_getTransactionCount.request).expect({
-          statusCode: HttpStatus.BAD_REQUEST,
-          message: 'Validation failed: : Invalid Chain ID'
-        })
+        await supertest(app.getHttpServer())
+          .post('/jsonrpc/0')
+          .send(eth_getTransactionCount.request)
+          .expect((res) => {
+            expect(res.statusCode).toBe(HttpStatus.BAD_REQUEST)
+            expect(res.body.message).toMatch(/Invalid Chain ID/i)
+          })
       })
 
       it('should succesfully forward a single request (eth_getTransactionCount)', async () => {

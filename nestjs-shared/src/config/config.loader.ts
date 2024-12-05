@@ -1,11 +1,11 @@
-import { ConfigFactory, ConfigObject } from '@nestjs/config'
+import { ConfigFactory } from '@nestjs/config'
 import fs from 'fs'
 import yaml from 'js-yaml'
+import { z } from 'zod'
 
-import { InvalidConfigurationError } from './config.error'
-import { ConfigSchema } from './config.schema'
+import { InvalidConfigurationError } from './config.errors'
 
-const getConfig = (path: string): ConfigFactory<ConfigObject> => {
+const getConfig = <T extends Record<string, unknown>>(path: string, schema: z.ZodSchema<T>): T => {
   // Load default config file
   const defaultConfig = yaml.load(fs.readFileSync(path, 'utf8')) as Record<string, any>
 
@@ -20,13 +20,18 @@ const getConfig = (path: string): ConfigFactory<ConfigObject> => {
   }
 
   // Merge and parse the final config file
-  const { success, error, data } = ConfigSchema.safeParse(externalConfig || defaultConfig)
+  const { success, error, data } = schema.safeParse(externalConfig || defaultConfig)
 
   if (!success) {
     throw new InvalidConfigurationError(error)
   }
 
-  return data as Record<string, any> as ConfigFactory<ConfigObject>
+  return data
 }
 
-export const load = (path: string) => (): ConfigFactory<ConfigObject> => getConfig(path)
+const load =
+  <T extends Record<string, unknown>>(path: string, schema: z.ZodSchema<T>): ConfigFactory<T> =>
+  () =>
+    getConfig<T>(path, schema)
+
+export { load }

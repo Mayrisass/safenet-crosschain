@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common'
+import { SafeModule } from '@safe-global/safenet-nestjs-shared'
 
-import { SafeModule } from '../../libs/safe/safe.module'
 import { RelayerService } from './relayer.service'
 
 @Module({

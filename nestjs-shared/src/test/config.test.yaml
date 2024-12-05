@@ -1,0 +1,101 @@
+node_env: development
+port: 3000
+
+cors:
+  origins: ''
+
+db:
+  type: postgresql
+  logging: [] ## query,error,info (see https://orkhan.gitbook.io/typeorm/docs/logging)
+  postgresql:
+    host: localhost
+    port: 5433
+    username: postgres
+    password: postgres
+    database: 'safenet-test'
+
+redis:
+  host: localhost
+  port: 6389
+
+url: http://localhost:3000
+
+chains:
+  - 84532 ## Base Sepolia
+  - 11155111 ## Sepolia
+  - 11155420 ## OP Sepolia
+  - 10200 ## Gnosis Chiado
+
+short_names:
+  84532: basesep
+  11155111: sep
+  11155420: opsep
+  10200: chiado
+
+processors:
+  safes:
+    11155111: '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
+    84532: '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
+    11155420: '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
+    10200: '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
+  signing_key: '0x0000000000000000000000000000000000000000000000000000000000000001'
+
+relayer:
+  signing_key: '0x0000000000000000000000000000000000000000000000000000000000000001'
+
+guards:
+  11155111: '0x865544E0599589BA604b0449858695937d571382'
+  84532: '0x865544E0599589BA604b0449858695937d571382'
+  11155420: '0x865544E0599589BA604b0449858695937d571382'
+  10200: '0xe777Da45d25a39D2425736e71a8aC55842B5b508'
+
+rpc_endpoints:
+  11155111: 'https://rpc_sepolia.m00ck.com'
+  84532: 'https://rpc_base_sepolia.m00ck.com'
+  11155420: 'https://rpc_op_sepolia.m00ck.com'
+  10200: 'https://rpc_op_gnosis_chiado.m00ck.com'
+
+## Transaction Service
+## Overwrite default (production) transaction service
+txs_services:
+  11155111: 'https://safe-transaction-sepolia.safe.global/api'
+  84532: 'https://safe-transaction-base-sepolia.safe.global/api'
+  11155420: 'https://transaction-optimism-sepolia.safe.optimism.io/api'
+  10200: 'https://safe-transaction-chiado.safe.global/api'
+
+tokens:
+  USDC:
+    11155111: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+    84532: '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
+    11155420: '0x5fd84259d66Cd46123540766Be93DFE6D43130D7'
+    10200: '0x15b589aaF6Fb3f8F0DAB783F57a0e0B3AC31177a'
+  DAI:
+    11155111: '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D'
+    84532: '0xE6F6e27c0BF1a4841E3F09d03D7D31Da8eAd0a27'
+    11155420: '0x0091f4e75a03C11cB9be8E3717219005eb780D89'
+    10200: '0xA916c50a541510C5400EF71E5419C766851b9D44'
+
+## List of enabled guarantees by the processor
+guarantees:
+  - no_delegatecall
+  - recipient_signature
+  - no_contract_recipient
+
+## Events listener configuration
+events_listener:
+  11155111:
+    cron: '*/15 * * * * *' # every 15sec
+    maxBlocksToProcess: 1000000
+    blockConfirmations: 10
+  84532:
+    cron: '*/15 * * * * *'
+    maxBlocksToProcess: 1000000
+    blockConfirmations: 10
+  11155420:
+    cron: '*/15 * * * * *'
+    maxBlocksToProcess: 1000000
+    blockConfirmations: 10
+  10200:
+    cron: '*/15 * * * * *'
+    maxBlocksToProcess: 1000000
+    blockConfirmations: 10

@@ -6,6 +6,7 @@ services:
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=safenet
     container_name: processor-db-postgresql
     volumes:
       - ./.data/pgdata:/var/lib/postgresql/data

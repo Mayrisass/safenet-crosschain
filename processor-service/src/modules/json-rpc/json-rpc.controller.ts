@@ -1,11 +1,15 @@
 import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
 import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
-import { zodToOpenAPI } from 'nestjs-zod'
+import {
+  ChainIdPipe,
+  JSONRPCBodyDTO,
+  JSONRPCBodyDTOSchema,
+  JSONRPCResponseDTO,
+  JSONRPCResponseDTOSchema
+} from '@safe-global/safenet-nestjs-shared'
+import { ZodValidationPipe, zodToOpenAPI } from 'nestjs-zod'
+import { z } from 'zod'
 
-import { zc } from '../../libs/validation/zod.custom'
-import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
-import { JSONRPCBodyDTO, JSONRPCBodyDTOSchema } from './dto/json-rpc.request.dto'
-import { JSONRPCResponseDTO, JSONRPCResponseDTOSchema } from './dto/json-rpc.response.dto'
 import { JSONRPCService } from './json-rpc.service'
 
 @ApiTags('JSON-RPC')
@@ -17,7 +21,7 @@ export class JSONRPCController {
   ) {}
 
   @ApiOperation({ summary: 'Process a JSON-RPC request' })
-  @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(zc.chain()) })
+  @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(z.number()) })
   @ApiBody({
     schema: zodToOpenAPI(JSONRPCBodyDTOSchema),
     examples: {
@@ -58,8 +62,7 @@ export class JSONRPCController {
   @Post('/:chainId')
   @HttpCode(HttpStatus.OK)
   async onRequest(
-    @Param('chainId', new ZodValidationPipe(zc.chain()))
-    chainId: number,
+    @Param('chainId', ChainIdPipe) chainId: number,
     @Body(new ZodValidationPipe(JSONRPCBodyDTOSchema))
     body: JSONRPCBodyDTO
   ): Promise<JSONRPCResponseDTO> {

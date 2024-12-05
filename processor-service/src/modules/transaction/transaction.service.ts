@@ -1,14 +1,13 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
+import { SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import * as ethers from 'ethers'
 import { Address, concat, Hex } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { QueueManager } from '../../libs/queue/queue.manager'
-import { SafeService } from '../../libs/safe/safe.service'
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { AccountService } from '../account/account.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -65,8 +64,8 @@ export class TransactionService implements OnModuleInit {
     recipientSignatureGuaranteeCheck: RecipientSignatureGuaranteeCheck
   ) {
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
-    this.guards = configService.getOrThrow<Address>('guards')
-    this.processorSafes = configService.getOrThrow<Address>('processors.safes')
+    this.guards = configService.getOrThrow<Record<number, Address>>('guards')
+    this.processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
 
     // Configure Guarantees Check Services

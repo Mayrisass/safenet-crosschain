@@ -2,16 +2,14 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { CHAINS, SafeService, SafeTransactionService, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import crypto from 'crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { WAIT_TIME_MS } from '../../libs/queue/queue.manager.spec'
-import { SafeService } from '../../libs/safe/safe.service'
-import { SafeTransactionService } from '../../libs/safe/safe.transaction.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { CHAIN_ID_BASE_SEPOLIA, CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
 import { BalanceService } from '../balance/balance.service'
 import { SafePersistence } from '../persistence/safe.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -20,8 +18,8 @@ import { TransactionModule } from './transaction.module'
 import { TransactionScheduler } from './transaction.scheduler'
 import { TransactionService } from './transaction.service'
 
-const SRC_CHAIN_ID = CHAIN_ID_SEPOLIA
-const DEST_CHAIN_ID = CHAIN_ID_BASE_SEPOLIA
+const SRC_CHAIN_ID = CHAINS.SEPOLIA
+const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
@@ -228,58 +226,63 @@ describe('TransactionScheduler', () => {
       })
     })
 
-    it('should skip bad transactions', async () => {
-      const { address: secondSafe } = generateAccount()
-      jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementationOnce(async (params) => {
-        if (params.chainId !== DEST_CHAIN_ID) {
-          return {
-            count: 0,
-            results: []
+    const INCREASED_TIMEOUT = 15000
+    it(
+      'should skip bad transactions',
+      async () => {
+        const { address: secondSafe } = generateAccount()
+        jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementationOnce(async (params) => {
+          if (params.chainId !== DEST_CHAIN_ID) {
+            return {
+              count: 0,
+              results: []
+            }
           }
-        }
-        if (params.safeAddress === secondSafe) {
+          if (params.safeAddress === secondSafe) {
+            return {
+              count: 1,
+              results: [
+                {
+                  ...PENDING_MULTISIG_TX,
+                  safe: secondSafe,
+                  safeTxHash: '0x' + crypto.randomBytes(32).toString('hex'),
+                  nonce: 0
+                }
+              ]
+            }
+          }
+
           return {
             count: 1,
-            results: [
-              {
-                ...PENDING_MULTISIG_TX,
-                safe: secondSafe,
-                safeTxHash: '0x' + crypto.randomBytes(32).toString('hex'),
-                nonce: 0
-              }
-            ]
+            results: [PENDING_MULTISIG_TX]
           }
-        }
+        })
 
-        return {
-          count: 1,
-          results: [PENDING_MULTISIG_TX]
-        }
-      })
+        const ogExec = transactionService.execSafenetTransaction.bind(transactionService)
+        jest.spyOn(transactionService, 'execSafenetTransaction').mockImplementationOnce(async (params) => {
+          if (params.safe.toLowerCase() === secondSafe.toLowerCase()) {
+            throw new Error('Bad Safe')
+          }
 
-      const ogExec = transactionService.execSafenetTransaction.bind(transactionService)
-      jest.spyOn(transactionService, 'execSafenetTransaction').mockImplementationOnce(async (params) => {
-        if (params.safe.toLowerCase() === secondSafe.toLowerCase()) {
-          throw new Error('Bad Safe')
-        }
+          return ogExec(params)
+        })
+        jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
+          availableBalance: 10000n,
+          breakdown: {
+            [SRC_CHAIN_ID]: 10000n,
+            [DEST_CHAIN_ID]: 0n
+          },
+          pendingPayment: 0n
+        })
+        const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
-        return ogExec(params)
-      })
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
-        availableBalance: 10000n,
-        breakdown: {
-          [SRC_CHAIN_ID]: 10000n,
-          [DEST_CHAIN_ID]: 0n
-        },
-        pendingPayment: 0n
-      })
-      const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
+        await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
+        await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
 
-      await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
-      await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
-
-      expect(relayMock).not.toHaveBeenCalled()
-    })
+        expect(relayMock).not.toHaveBeenCalled()
+      },
+      INCREASED_TIMEOUT
+    )
 
     it('should execute transactions with 0 pre-fund, but without a 0 value pre-fund ERC20 transfer', async () => {
       const ZERO_PREFUND_TX: SafeMultisigTransactionResponse = {

@@ -1,16 +1,10 @@
 import { HttpStatus } from '@nestjs/common'
 import { randomBytes } from 'crypto'
 import nock from 'nock'
-import { JSONRPCRequest } from 'src/modules/json-rpc/dto/json-rpc.request.dto'
-import { JSONRPCResponse } from 'src/modules/json-rpc/dto/json-rpc.response.dto'
 import { Address, Hex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
-import '../utils'
-
-export const CHAIN_ID_SEPOLIA = 11155111
-export const CHAIN_ID_BASE_SEPOLIA = 84532
-export const CHAIN_ID_CHIADO = 10200
+import { JSONRPCRequest, JSONRPCResponse } from '../validation/zod.schemas'
 
 export const generateAccount = <T extends Hex | Address = Address>(
   toLowerCase = false

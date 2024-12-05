@@ -2,6 +2,7 @@ import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
+import { CHAINS, JSONRPCSample, mockRPCCall } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
 import { AppModule } from '../src/app.module'
@@ -9,9 +10,8 @@ import { DbModule } from '../src/libs/db/db.module'
 import { QueueManager } from '../src/libs/queue/queue.manager'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
-import { CHAIN_ID_SEPOLIA, JSONRPCSample, mockRPCCall } from '../src/libs/test/test.utils'
 
-const CHAIN_ID = CHAIN_ID_SEPOLIA
+const CHAIN_ID = CHAINS.SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml
 
 const eth_getTransactionCount: JSONRPCSample = {

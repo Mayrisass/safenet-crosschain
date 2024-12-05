@@ -1,6 +1,6 @@
+import { generateAccount, randomBigInt } from '@safe-global/safenet-nestjs-shared'
 import { Hex, numberToHex, padHex } from 'viem'
 
-import { generateAccount, randomBigInt } from '../test/test.utils'
 import { EthereumERC20Service } from './ethereum.erc20.service'
 
 describe('Ethereum ERC20', () => {

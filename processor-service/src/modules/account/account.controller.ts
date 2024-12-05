@@ -1,9 +1,11 @@
 import { Controller, Get, Inject, Param } from '@nestjs/common'
 import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
+import { ChainIdPipe } from '@safe-global/safenet-nestjs-shared'
+import { zc } from '@safe-global/safenet-nestjs-shared'
 import { zodToOpenAPI, ZodValidationPipe } from 'nestjs-zod'
 import { Address, zeroAddress } from 'viem'
+import { z } from 'zod'
 
-import { zc } from '../../libs/validation/zod.custom'
 import { AccountService } from './account.service'
 import { SafenetSafeDTO, SafenetSafeDTOSchema } from './dto/safenet-safe.dto'
 
@@ -16,7 +18,7 @@ export class AccountController {
   ) {}
 
   @ApiOperation({ summary: 'Get a Safenet account' })
-  @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(zc.chain()) })
+  @ApiParam({ name: 'chainId', description: 'The chain ID', schema: zodToOpenAPI(z.number()) })
   @ApiParam({ name: 'safe', description: 'The Safe address', schema: zodToOpenAPI(zc.address()) })
   @ApiResponse({
     status: 200,
@@ -31,8 +33,7 @@ export class AccountController {
   })
   @Get('/:chainId/:safe')
   async getAccount(
-    @Param('chainId', new ZodValidationPipe(zc.chain()))
-    chainId: number,
+    @Param('chainId', ChainIdPipe) chainId: number,
     @Param('safe', new ZodValidationPipe(zc.address()))
     safeAddress: Address
   ): Promise<SafenetSafeDTO> {

@@ -1,10 +1,10 @@
 import { Body, Controller, HttpCode, HttpStatus, Inject, Logger, Post, UseGuards, UsePipes } from '@nestjs/common'
 import { ApiBody, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zodToOpenAPI } from 'nestjs-zod'
+import { ZodValidationPipe } from 'nestjs-zod'
 import { zeroAddress } from 'viem'
 
 import { BasicAuthGuard } from '../../libs/guard/guard.basicauth'
-import { ZodValidationPipe } from '../../libs/validation/zod.validation.pipe'
 import {
   NewConfirmationEventDTO,
   PendingMultisigTxEventDTO,

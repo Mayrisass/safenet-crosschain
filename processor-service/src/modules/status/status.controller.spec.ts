@@ -2,12 +2,12 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
+import { JSONRPCSample, mockRPCCall } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { JSONRPCSample, mockRPCCall } from '../../libs/test/test.utils'
 import { StatusModule } from './status.module'
 
 export const eth_blockNumber: JSONRPCSample = {

@@ -1,15 +1,17 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { CHAIN_ID_SEPOLIA, generateAccount } from '../../libs/test/test.utils'
 import { SafeNotFoundException } from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
 import { AccountService } from './account.service'
 
+const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 
@@ -19,7 +21,7 @@ describe('AccountController', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, AccountModule]
+      imports: [TestConfigModule, TestDbModule, AccountModule]
     })
       .overrideProvider(EthereumEventListenerService)
       .useValue(createMock<EthereumEventListenerService>())
@@ -53,10 +55,9 @@ describe('AccountController', () => {
 
       await supertest(app.getHttpServer())
         .get(`/account/${unsupportedChainId}/${SAFE_ADDR}`)
-        .expect({
-          statusCode: HttpStatus.BAD_REQUEST,
-          message: 'Validation failed',
-          errors: [{ message: 'Invalid Chain ID', code: 'custom', path: [] }]
+        .expect((res) => {
+          expect(res.statusCode).toBe(HttpStatus.BAD_REQUEST)
+          expect(res.body.message).toMatch(/Invalid chain ID/)
         })
     })
 

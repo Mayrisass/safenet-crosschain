@@ -53,7 +53,7 @@ export class EthereumService {
    * @param address - The address
    * @returns The code of the address
    */
-  async getCode(chainId: number, address: string): Promise<Hex | undefined> {
+  async getCode(chainId: number, address: Address): Promise<Hex | undefined> {
     return this.getClient(chainId).getCode({ address })
   }
 
