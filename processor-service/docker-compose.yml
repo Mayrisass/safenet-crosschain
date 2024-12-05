@@ -68,12 +68,12 @@ services:
   processor-api:
     profiles: ['full-stack']
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: processor-service/Dockerfile
     container_name: processor-api
     environment:
       NODE_ENV: production
-      CONFIG_YAML: .env.yaml
+      CONFIG_YAML: /app/.env.yaml
     ports:
       - '3000:3000'
     depends_on:

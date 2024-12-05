@@ -4,12 +4,12 @@ import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/s
 import { InjectRepository } from '@nestjs/typeorm'
 import { zc } from '@safe-global/safenet-nestjs-shared'
 import { zodToOpenAPI } from 'nestjs-zod'
-import { Token } from 'src/libs/types'
 import { Repository } from 'typeorm'
 import { Address, formatUnits, Hex, recoverMessageAddress } from 'viem'
 import { z } from 'zod'
 
 import { EthereumERC20Service } from '../../../../libs/ethereum/ethereum.erc20.service'
+import { Token } from '../../../../libs/types'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResult } from '../../dto/simulation.dto'
 import { GuaranteeCheck } from '../guarantee.check'
