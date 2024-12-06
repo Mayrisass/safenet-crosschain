@@ -1,11 +1,9 @@
-import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { CHAINS, Safe, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
@@ -159,10 +157,7 @@ describe('TransactionService', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [TestDbModule, TransactionModule],
       controllers: []
-    })
-      .overrideProvider(EthereumEventListenerService)
-      .useValue(createMock<EthereumEventListenerService>())
-      .compile()
+    }).compile()
 
     app = moduleFixture.createNestApplication()
 

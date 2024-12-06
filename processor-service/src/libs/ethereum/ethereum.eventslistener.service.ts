@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { SchedulerRegistry } from '@nestjs/schedule'
 import { InjectRepository } from '@nestjs/typeorm'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
@@ -17,14 +16,13 @@ export type OnEventCallback = (chainId: number, log: Log) => Promise<void>
 export class EthereumEventListenerService implements OnModuleDestroy {
   private logger: Logger = new Logger(EthereumEventListenerService.name)
   private readonly eventListenerConfig: Record<number, EventsListenerConfig>
+  private readonly registry: Map<string, CronJob> = new Map()
 
   constructor(
     @Inject(ConfigService)
     configService: ConfigService,
     @InjectRepository(EventsListenerEntity)
     private readonly eventsListenerRepository: Repository<EventsListenerEntity>,
-    @Inject(SchedulerRegistry)
-    private readonly schedulerRegistry: SchedulerRegistry,
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService
   ) {
@@ -32,9 +30,11 @@ export class EthereumEventListenerService implements OnModuleDestroy {
   }
 
   async onModuleDestroy() {
-    // stop all jobs
-    const jobs = this.schedulerRegistry.getCronJobs()
-    jobs.forEach((_, jobName) => this.schedulerRegistry.deleteCronJob(jobName))
+    // Stop all jobs
+    this.registry.forEach((job, cronName) => {
+      job.stop()
+      this.registry.delete(cronName)
+    })
   }
 
   /**
@@ -66,17 +66,20 @@ export class EthereumEventListenerService implements OnModuleDestroy {
     const cronName = `${jobName}-${chainId}`
 
     // Remove existing job with the same name, if it already exists
-    if (this.schedulerRegistry.doesExist('cron', cronName)) {
-      this.schedulerRegistry.deleteCronJob(cronName)
+    if (this.registry.has(cronName)) {
+      this.registry.get(cronName)?.stop()
+      this.registry.delete(cronName)
     }
 
-    // Create and schedule job
+    // Create job
     const job = new CronJob(optionsFinal.cron, () =>
       this.runJob({ jobName, chainId, onEventCallback, eventDefinition, options: optionsFinal })
     )
-    this.schedulerRegistry.addCronJob(cronName, job)
 
-    // Start the job
+    // Add job to registry
+    this.registry.set(cronName, job)
+
+    // Start job
     job.start()
   }
 

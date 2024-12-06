@@ -4,7 +4,6 @@ import { Test } from '@nestjs/testing'
 import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { SafeNotFoundException } from '../persistence/persistence.error'
@@ -23,8 +22,6 @@ describe('AccountController', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [TestConfigModule, TestDbModule, AccountModule]
     })
-      .overrideProvider(EthereumEventListenerService)
-      .useValue(createMock<EthereumEventListenerService>())
       .useMocker(createMock)
       .compile()
 

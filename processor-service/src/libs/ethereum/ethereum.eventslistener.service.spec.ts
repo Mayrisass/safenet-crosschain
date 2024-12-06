@@ -1,6 +1,6 @@
 import { createMock, DeepMocked } from '@golevelup/ts-jest'
-import { SchedulerRegistry } from '@nestjs/schedule'
-import { Test, TestingModule } from '@nestjs/testing'
+import { INestApplication } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
@@ -47,33 +47,34 @@ const makeTransferEvent = (blockNumber: bigint) =>
   }) as Log
 
 describe('EthereumEventListenerService', () => {
-  let testingModule: TestingModule
+  let app: INestApplication
   let service: EthereumEventListenerService
   let repository: Repository<EventsListenerEntity>
   let ethereumService: DeepMocked<EthereumService>
-  let schedulerRegistry: SchedulerRegistry
 
   beforeEach(async () => {
-    testingModule = await Test.createTestingModule({
+    const moduleFixture = await Test.createTestingModule({
       imports: [TestDbModule, TypeOrmModule.forFeature([EventsListenerEntity])],
-      providers: [EthereumEventListenerService, SchedulerRegistry]
+      providers: [EthereumEventListenerService]
     })
       .useMocker(createMock)
       .compile()
 
-    service = testingModule.get<EthereumEventListenerService>(EthereumEventListenerService)
-    repository = testingModule.get<Repository<EventsListenerEntity>>(getRepositoryToken(EventsListenerEntity))
-    ethereumService = testingModule.get(EthereumService)
-    schedulerRegistry = testingModule.get(SchedulerRegistry)
+    app = moduleFixture.createNestApplication()
+    await app.init()
+
+    service = app.get<EthereumEventListenerService>(EthereumEventListenerService)
+    repository = app.get<Repository<EventsListenerEntity>>(getRepositoryToken(EventsListenerEntity))
+    ethereumService = app.get(EthereumService)
   })
 
   afterEach(async () => {
-    await testingModule.close()
+    await app.close()
   })
 
   describe('registerEventListener', () => {
     it('should register an event listener in the SchedulerRegistry and record the last processed block', async () => {
-      const addCronJobSpy = jest.spyOn(schedulerRegistry, 'addCronJob')
+      const registrySetSpy = jest.spyOn(service['registry'], 'set')
 
       await service.registerEventListener({
         jobName: JOB_NAME,
@@ -88,7 +89,7 @@ describe('EthereumEventListenerService', () => {
         }
       })
 
-      expect(addCronJobSpy).toHaveBeenCalledWith(`${JOB_NAME}-${CHAIN_ID_SEPOLIA}`, expect.any(CronJob))
+      expect(registrySetSpy).toHaveBeenCalledWith(`${JOB_NAME}-${CHAIN_ID_SEPOLIA}`, expect.any(CronJob))
     })
   })
 

@@ -6,7 +6,6 @@ import nock from 'nock'
 import supertest from 'supertest'
 import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { BalanceService } from '../balance/balance.service'
 import { JSONRPCModule } from './json-rpc.module'
@@ -84,8 +83,6 @@ describe('JSONRPCController', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [TestConfigModule, JSONRPCModule]
     })
-      .overrideProvider(EthereumEventListenerService)
-      .useValue(createMock<EthereumEventListenerService>())
       .useMocker(createMock)
       .compile()
 

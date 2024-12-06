@@ -9,9 +9,7 @@ import { Address } from 'viem'
 import { signMessage } from 'viem/accounts'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
-import { QueueManager } from '../../libs/queue/queue.manager'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { AccountService } from '../account/account.service'
@@ -83,20 +81,9 @@ describe('TransactionController', () => {
   let app: INestApplication
 
   beforeEach(async () => {
-    // Why we're mocking the EthereumEventListenerService:
-    // The JSON-RPC Service imports the SafenetService which in turn imports the EthereumEventListenerService
-    // Because we're mocking many dependencies, the EthereumEventListenerService fails to properly clean up because somewhere in the tree something is mocked..
-    // There are two solutions to this:
-    // 1. Figure out which mock is causing the issue and fix that one
-    // 2. Mock the EthereumEventListenerService
-    // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     const moduleFixture = await Test.createTestingModule({
       imports: [TestConfigModule, TestDbModule, TransactionModule]
     })
-      .overrideProvider(EthereumEventListenerService) // EthereumEventListenerService has to be mocked to prevent memory leaks
-      .useValue(createMock<EthereumEventListenerService>())
-      .overrideProvider(QueueManager) // QueueManager has to be mocked to prevent memory leaks
-      .useValue(createMock<QueueManager>())
       .useMocker(createMock)
       .compile()
 

@@ -6,7 +6,6 @@ import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 import { Address, Hex, Log, padHex, zeroAddress } from 'viem'
 
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import { SafeNotFoundException } from '../persistence/persistence.error'
@@ -27,8 +26,6 @@ describe('AccountService', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [TestDbModule, AccountModule]
     })
-      .overrideProvider(EthereumEventListenerService)
-      .useValue(createMock<EthereumEventListenerService>())
       .useMocker(createMock)
       .compile()
 

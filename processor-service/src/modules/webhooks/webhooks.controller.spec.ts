@@ -5,8 +5,6 @@ import { CHAINS, generateAccount, randomHex } from '@safe-global/safenet-nestjs-
 import supertest from 'supertest'
 import { Address, Hash } from 'viem'
 
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { QueueManager } from '../../libs/queue/queue.manager'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TransactionService } from '../transaction/transaction.service'
 import {
@@ -66,10 +64,6 @@ describe('Webhooks Controller', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [TestConfigModule, WebhooksModule]
     })
-      .overrideProvider(EthereumEventListenerService) // EthereumEventListenerService has to be mocked to prevent memory leaks
-      .useValue(createMock<EthereumEventListenerService>())
-      .overrideProvider(QueueManager) // QueueManager has to be mocked to prevent memory leaks
-      .useValue(createMock<QueueManager>())
       .useMocker(createMock)
       .compile()
 

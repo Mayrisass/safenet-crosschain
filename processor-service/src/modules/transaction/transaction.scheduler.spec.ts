@@ -7,7 +7,6 @@ import crypto from 'crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { WAIT_TIME_MS } from '../../libs/queue/queue.manager.spec'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { BalanceService } from '../balance/balance.service'
@@ -98,8 +97,6 @@ describe('TransactionScheduler', () => {
       imports: [TestDbModule, TransactionModule],
       controllers: []
     })
-      .overrideProvider(EthereumEventListenerService)
-      .useValue(createMock<EthereumEventListenerService>())
       .overrideProvider(SafeService)
       .useValue(createMock<SafeService>())
       .useMocker(createMock)

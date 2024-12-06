@@ -5,7 +5,6 @@ import { Test } from '@nestjs/testing'
 import { JSONRPCSample, mockRPCCall } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { StatusModule } from './status.module'
@@ -32,8 +31,6 @@ describe('Status Controller', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [TestConfigModule, TestDbModule, StatusModule]
     })
-      .overrideProvider(EthereumEventListenerService) // EthereumEventListenerService has to be mocked to prevent memory leaks
-      .useValue(createMock<EthereumEventListenerService>())
       .useMocker(createMock)
       .compile()
 
