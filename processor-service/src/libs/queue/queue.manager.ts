@@ -20,14 +20,26 @@ export class QueueManager implements OnModuleDestroy {
       port: configService.getOrThrow<number>('redis.port'),
       // Graceful shutdown
       // Prevent the worker from being stuck in a loop during tests
-      enableReadyCheck: false
+      enableReadyCheck: false,
+      maxRetriesPerRequest: null
     }
   }
 
   async onModuleDestroy() {
-    for (const { worker, queue } of this.registry.values()) {
-      await worker.close()
-      await queue.close()
+    // Close all workers and queues gracefully
+    try {
+      for (const { worker, queue } of this.registry.values()) {
+        // Wait for the worker to be ready
+        await worker.waitUntilReady()
+        // Close the worker
+        await worker.close()
+        // Wait for the queue to be ready
+        await queue.waitUntilReady()
+        // Close the queue
+        await queue.close()
+      }
+    } catch (error) {
+      this.logger.error({ msg: 'Error closing worker or queue', error })
     }
   }
 
@@ -85,6 +97,10 @@ export class QueueManager implements OnModuleDestroy {
     worker.on('failed', async (job: Job<DataType, ReturnType> | undefined, error: Error): Promise<void> => {
       this.logger.error({ msg: 'Job failed', job, error })
       if (job && onFailed) await onFailed(job, error)
+    })
+
+    worker.on('error', (error: Error): void => {
+      this.logger.error({ msg: 'Worker error', error: error.message })
     })
 
     // Add worker and queue to the map
