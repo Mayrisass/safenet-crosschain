@@ -4,10 +4,9 @@ import { Test } from '@nestjs/testing'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { CHAINS, SafeService, SafeTransactionService, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import crypto from 'crypto'
-import { setTimeout as sleep } from 'node:timers/promises'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { WAIT_TIME_MS } from '../../libs/queue/queue.manager.spec'
+import { waitForJobToComplete } from '../../libs/queue/queue.manager.spec'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { BalanceService } from '../balance/balance.service'
 import { SafePersistence } from '../persistence/safe.persistence'
@@ -84,15 +83,9 @@ describe('TransactionScheduler', () => {
   let balanceService: BalanceService
   let ethereumERC20Service: EthereumERC20Service
   let app: INestApplication
+  let addTxToExecQueueSpy: jest.SpyInstance
 
   beforeEach(async () => {
-    // Why we're mocking the EthereumEventListenerService:
-    // The JSON-RPC Service imports the SafenetService which in turn imports the EthereumEventListenerService
-    // Because we're mocking many dependencies, the EthereumEventListenerService fails to properly clean up because somewhere in the tree something is mocked..
-    // There are two solutions to this:
-    // 1. Figure out which mock is causing the issue and fix that one
-    // 2. Mock the EthereumEventListenerService
-    // Since the EthereumEventListenerService is irrelevant to this test suite, we just mock it
     const moduleFixture = await Test.createTestingModule({
       imports: [TestDbModule, TransactionModule],
       controllers: []
@@ -144,6 +137,8 @@ describe('TransactionScheduler', () => {
 
     // Mock SafeService
     jest.spyOn(relayerService, 'relay').mockResolvedValue(EXECUTION_HASH)
+
+    addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
   })
 
   afterEach(async () => {
@@ -183,7 +178,9 @@ describe('TransactionScheduler', () => {
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
 
-      await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
+      // Wait for the job to be processed by the worker
+      const job = await addTxToExecQueueSpy.mock.results[0].value
+      await waitForJobToComplete(job)
 
       const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
 
@@ -271,7 +268,6 @@ describe('TransactionScheduler', () => {
       const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
-      await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
 
       expect(relayMock).not.toHaveBeenCalled()
     })
@@ -325,7 +321,10 @@ describe('TransactionScheduler', () => {
       const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
-      await sleep(WAIT_TIME_MS) // Wait for the job to be processed by the worker
+
+      // Wait for the job to be processed by the worker
+      const job = await addTxToExecQueueSpy.mock.results[0].value
+      await waitForJobToComplete(job)
 
       expect(relayMock).toHaveBeenCalledTimes(1)
       expect(relayMock.mock.calls[0][0].transactions).toHaveLength(1)

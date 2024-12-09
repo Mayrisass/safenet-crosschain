@@ -3,16 +3,16 @@ import { ConfigModule, ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAINS, mockRPCCall, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
-import { setTimeout as sleep } from 'timers/promises'
 
 import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
-import { WAIT_TIME_MS } from '../src/libs/queue/queue.manager.spec'
+import { waitForJobToComplete } from '../src/libs/queue/queue.manager.spec'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { AccountService } from '../src/modules/account/account.service'
 import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
+import { TransactionService } from '../src/modules/transaction/transaction.service'
 
 const SRC_CHAIN_ID = CHAINS.SEPOLIA
 const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
@@ -86,6 +86,8 @@ describe('SafenetController (e2e)', () => {
   let app: INestApplication
   let configService: ConfigService
   let accountService: AccountService
+  let transactionService: TransactionService
+  let addTxToExecQueueSpy: jest.SpyInstance
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -169,6 +171,9 @@ describe('SafenetController (e2e)', () => {
 
     configService = app.get<ConfigService>(ConfigService)
     accountService = app.get<AccountService>(AccountService)
+    transactionService = app.get<TransactionService>(TransactionService)
+
+    addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
   })
 
   const registerSafe = async ({ chainId, safe, guarantees = [] }) => {
@@ -269,7 +274,9 @@ describe('SafenetController (e2e)', () => {
       .send()
       .expect(HttpStatus.OK)
 
-    await sleep(WAIT_TIME_MS) // Wait for the job to be processed
+    // Wait for the job to be processed
+    const job = await addTxToExecQueueSpy.mock.results[0].value
+    await waitForJobToComplete(job)
 
     // Recall get balance
     await request(app.getHttpServer())
@@ -300,7 +307,9 @@ describe('SafenetController (e2e)', () => {
       .send()
       .expect(HttpStatus.OK)
 
-    await sleep(WAIT_TIME_MS) // Wait for the job to be processed
+    // Wait for the job to be processed
+    const job = await addTxToExecQueueSpy.mock.results[0].value
+    await waitForJobToComplete(job)
 
     // Settle on the source chain
     await request(app.getHttpServer())

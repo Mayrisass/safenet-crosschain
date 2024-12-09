@@ -1,13 +1,30 @@
 import { INestApplication } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
-import { setTimeout as sleep } from 'node:timers/promises'
+import { Job, QueueEvents } from 'bullmq'
 
 import { TestConfigModule } from '../test/test-config.module'
 import { QueueManager } from './queue.manager'
 import { QueueAlreadyRegisteredError } from './queue.manager.error'
 
-// Wait time for job processing during tests
-export const WAIT_TIME_MS = 200
+/**
+ * Helper function to wait for a job to complete in tests
+ * @param job
+ */
+export const waitForJobToComplete = async (job: Job): Promise<void> => {
+  const queueEvents = new QueueEvents(job.queueName, {
+    connection: {
+      host: 'localhost', // test redis host
+      port: 6389 // test redis port
+    }
+  })
+  try {
+    await job.waitUntilFinished(queueEvents)
+  } catch (_error) {
+    //do nothing in case the job fails
+  } finally {
+    await queueEvents.close()
+  }
+}
 
 describe('QueueManager Integration', () => {
   let app: INestApplication
@@ -40,10 +57,6 @@ describe('QueueManager Integration', () => {
     await expect(queueManager.registerQueue({ queueName, executor: jest.fn() })).rejects.toThrow(
       QueueAlreadyRegisteredError
     )
-
-    // Give worker time to launch
-    // Note: This is a quick fix to avoid flaky tests
-    await sleep(WAIT_TIME_MS)
   })
 
   it('should add a job to the queue, process it, and call the onCompleted callback', async () => {
@@ -77,7 +90,7 @@ describe('QueueManager Integration', () => {
     expect(job.data).toEqual(jobPayload)
 
     // Wait for job processing
-    await sleep(WAIT_TIME_MS) // Give worker time to process
+    await waitForJobToComplete(job)
 
     expect(executor).toHaveBeenCalledWith(jobPayload)
   })
@@ -111,7 +124,7 @@ describe('QueueManager Integration', () => {
     expect(job.data).toEqual(jobPayload)
 
     // Wait for job processing
-    await sleep(WAIT_TIME_MS) // Give worker time to process
+    await waitForJobToComplete(job)
 
     expect(executor).toHaveBeenCalledWith(jobPayload)
   })
