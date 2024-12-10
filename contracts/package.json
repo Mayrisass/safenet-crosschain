@@ -11,7 +11,9 @@
     "lint:fix:sol": "prettier -w src/ && solhint 'src/**/*.sol' --fix --noPrompt",
     "lint:fix:ts": "eslint --fix",
     "deploy": "hardhat run script/deploy.ts",
-    "test": "hardhat test"
+    "test": "hardhat test",
+    "test:bench": "hardhat test --grep '@bench'",
+    "test:e2e:setup": "hardhat run script/e2e/setup.ts"
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.1.0",

@@ -1,33 +1,20 @@
+import type { Contract } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { deployGuard, deployMintableERC20, deploySafe } from '../../deploy'
 
-const { GUARD_MANAGER_ADDRESS, GUARD_DELAY, E2E_GUARD_MANAGER_PRIVATE_KEY, E2E_PROCESSOR_ADDRESS } = process.env
+const { E2E_GUARD_DELAY, E2E_PROCESSOR_PRIVATE_KEY, E2E_GUARANTOR_ADDRESS } = process.env
 
 async function main() {
-  const {
-    guard,
-    options: { manager: managerAddress }
-  } = await deployGuard({
-    manager: GUARD_MANAGER_ADDRESS,
-    delay: GUARD_DELAY
-  })
-  console.log(`Guard deployed at ${guard.target}`)
-
   const [deployer] = await ethers.getSigners()
-  const manager = E2E_GUARD_MANAGER_PRIVATE_KEY
-    ? new ethers.Wallet(E2E_GUARD_MANAGER_PRIVATE_KEY, ethers.provider)
-    : deployer
-  if ((await manager.getAddress()) !== managerAddress) {
-    throw new Error(`manager private key does not match configured manager address`)
-  }
-  const processor = E2E_PROCESSOR_ADDRESS ?? (await deployer.getAddress())
+  const processor = E2E_PROCESSOR_PRIVATE_KEY ? new ethers.Wallet(E2E_PROCESSOR_PRIVATE_KEY, ethers.provider) : deployer
+  const guarantor = E2E_GUARANTOR_ADDRESS ?? (await processor.getAddress())
 
   const { safeL2, compatibilityFallbackHandler, safeProxyFactory } = await deploySafe()
   console.log(`SafeL2 deployed at ${safeL2.target}`)
 
   const initializer = safeL2.interface.encodeFunctionData('setup', [
-    [processor],
+    [processor.address],
     1,
     ethers.ZeroAddress,
     '0x',
@@ -37,7 +24,7 @@ async function main() {
     ethers.ZeroAddress
   ])
   const saltNonce = 0
-  const processorSafe = ethers.getCreate2Address(
+  const processorSafeAddress = ethers.getCreate2Address(
     await safeProxyFactory.getAddress(),
     ethers.solidityPackedKeccak256(['bytes32', 'uint256'], [ethers.keccak256(initializer), saltNonce]),
     ethers.solidityPackedKeccak256(
@@ -45,12 +32,34 @@ async function main() {
       [await safeProxyFactory.proxyCreationCode(), await safeL2.getAddress()]
     )
   )
-  const processorSafeCode = await ethers.provider.getCode(processorSafe)
+  const processorSafeCode = await ethers.provider.getCode(processorSafeAddress)
   if (ethers.dataLength(processorSafeCode) === 0) {
     const processorSafeCreation = await safeProxyFactory.createProxyWithNonce(safeL2, initializer, saltNonce)
     await processorSafeCreation.wait()
   }
-  console.log(`processor Safe deployed at ${processorSafe}`)
+  const processorSafe = safeL2.attach(processorSafeAddress).connect(processor) as Contract
+  console.log(`processor Safe deployed at ${processorSafeAddress}`)
+
+  const { guard } = await deployGuard({
+    manager: processorSafe,
+    delay: E2E_GUARD_DELAY
+  })
+  console.log(`Guard deployed at ${guard.target}`)
+
+  const setGuarantor = await processorSafe.execTransaction(
+    guard.target,
+    0,
+    guard.interface.encodeFunctionData('setGuarantor', [guarantor]),
+    0,
+    0,
+    0,
+    0,
+    ethers.ZeroAddress,
+    ethers.ZeroAddress,
+    ethers.solidityPacked(['uint256', 'uint256', 'uint8'], [processor.address, 0, 1])
+  )
+  await setGuarantor.wait()
+  console.log(`Guarantor set to ${guarantor}`)
 
   for (const [symbol, decimals] of [
     ['USDC', 6],
@@ -61,11 +70,8 @@ async function main() {
     const minting = await token.mint(processorSafe, ethers.parseUnits('100000.0', decimals))
     await minting.wait()
     const balance = ethers.formatUnits(await token.balanceOf(processorSafe), decimals)
-    console.log(`processor Safe ${processorSafe} funded with ${balance} ${symbol}`)
+    console.log(`processor Safe ${processorSafeAddress} funded with ${balance} ${symbol}`)
   }
-
-  const processorApproval = await guard.connect(manager).approveProcessor(processor)
-  await processorApproval.wait()
 }
 
 main().catch((err) => {

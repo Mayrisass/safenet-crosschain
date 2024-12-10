@@ -3,12 +3,20 @@ import { expect } from 'chai'
 import type { Contract } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployGuard, deploySafe } from '../deploy'
-import { execTransactionParameters, getSafeTxHash, Operation, signSafeTx } from './safe'
+import { deployGuard } from '../deploy'
+import {
+  createGuardedSafe,
+  EMPTY_SAFE_TX,
+  execTransactionParameters,
+  getSafeTxHash,
+  Operation,
+  preApprovedSignature,
+  signSafeTx
+} from './safe'
 
 describe('Guard', function () {
   async function fixture() {
-    const [deployer, manager, processor, signer, other] = await ethers.getSigners()
+    const [deployer, manager, guarantor, owner, other] = await ethers.getSigners()
 
     const {
       guard,
@@ -16,141 +24,158 @@ describe('Guard', function () {
     } = await deployGuard({
       manager: manager.address
     })
-    const { safe: singleton, safeProxyFactory } = await deploySafe()
 
-    await guard.connect(manager).approveProcessor(processor)
+    await guard.connect(manager).setGuarantor(guarantor)
 
-    const initializer = singleton.interface.encodeFunctionData('setup', [
-      [signer.address],
-      1,
-      ethers.ZeroAddress,
-      '0x',
-      ethers.ZeroAddress,
-      ethers.ZeroAddress,
-      0,
-      ethers.ZeroAddress
-    ])
-    const saltNonce = 0
-    const safeAddress = await safeProxyFactory.createProxyWithNonce.staticCall(singleton, initializer, saltNonce)
-    await safeProxyFactory.createProxyWithNonce(singleton, initializer, saltNonce)
-    const safe = singleton.attach(safeAddress).connect(signer) as Contract
-
-    const safeSignatures = ethers.solidityPacked(['uint256', 'uint256', 'uint8'], [signer.address, 0, 1])
-    await safe.execTransaction(
-      safe,
-      0,
-      safe.interface.encodeFunctionData('setGuard', [guard.target]),
-      0,
-      0,
-      0,
-      0,
-      ethers.ZeroAddress,
-      ethers.ZeroAddress,
-      safeSignatures
-    )
+    const safe = await createGuardedSafe({ owner, guard })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })
 
-    return { manager, processor, signer, other, guard, safe, delay, safeSignatures }
+    const tx = {
+      ...EMPTY_SAFE_TX,
+      to: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE',
+      value: ethers.parseEther('0.1')
+    }
+
+    return { manager, guarantor, owner, other, guard, safe, delay, tx }
   }
 
+  describe('constructor', function () {
+    it('Should set the delay', async function () {
+      const { guard, delay } = await loadFixture(fixture)
+      expect(await guard.DELAY()).to.equal(delay)
+    })
+  })
+
   describe('checkTransaction', function () {
-    it('Should check the processor signature', async function () {
-      const { processor, other, guard, safe, safeSignatures } = await loadFixture(fixture)
-
-      const tx = {
-        to: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE',
-        value: ethers.parseEther('0.1'),
-        data: '0x',
-        operation: Operation.Call,
-        safeTxGas: 0,
-        baseGas: 0,
-        gasPrice: 0,
-        gasToken: ethers.ZeroAddress,
-        refundReceiver: ethers.ZeroAddress
-      }
-
-      await expect(
-        safe.execTransaction(
-          ...(await execTransactionParameters({
-            ...tx,
-            signatures: safeSignatures
-          }))
-        )
-      ).to.be.revertedWithCustomError(
-        {
-          interface: new ethers.Interface(['error ECDSAInvalidSignature()'])
-        },
-        'ECDSAInvalidSignature'
-      )
-      await expect(
-        safe.execTransaction(
-          ...(await execTransactionParameters({
-            ...tx,
-            signatures: ethers.concat([
-              safeSignatures,
-              await signSafeTx(other, safe, { ...tx, nonce: await safe.nonce() })
-            ])
-          }))
-        )
-      ).to.be.revertedWithCustomError(guard, 'InvalidProcessor')
+    it('Should allow transactions co-signed by the guarantor', async function () {
+      const { guarantor, owner, safe, tx } = await loadFixture(fixture)
 
       await expect(
         safe.execTransaction(
           ...(await execTransactionParameters({
             ...tx,
             signatures: ethers.concat([
-              safeSignatures,
-              await signSafeTx(processor, safe, { ...tx, nonce: await safe.nonce() })
+              await preApprovedSignature(owner),
+              await signSafeTx(guarantor, safe, { ...tx, nonce: await safe.nonce() })
             ])
           }))
         )
       ).to.be.not.be.reverted
     })
 
-    it('Should allow scheduled transactions', async function () {
-      const { guard, safe, safeSignatures, delay } = await loadFixture(fixture)
+    it('Should allow transactions relayed by the guarantor', async function () {
+      const { guarantor, owner, safe, tx } = await loadFixture(fixture)
 
-      const template = {
-        value: 0,
-        operation: Operation.Call,
-        safeTxGas: 0,
-        baseGas: 0,
-        gasPrice: 0,
-        gasToken: ethers.ZeroAddress,
-        refundReceiver: ethers.ZeroAddress,
-        signatures: safeSignatures
-      }
+      const signatures = await signSafeTx(owner, safe, { ...tx, nonce: await safe.nonce() })
+      await expect(
+        (safe.connect(guarantor) as Contract).execTransaction(
+          ...(await execTransactionParameters({
+            ...tx,
+            signatures
+          }))
+        )
+      ).to.be.not.be.reverted
+    })
+
+    it('Should allow scheduled transactions without a co-signature', async function () {
+      const { owner, guard, safe, delay, tx } = await loadFixture(fixture)
 
       const scheduledTxHash = await getSafeTxHash(safe, {
-        ...template,
-        to: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE',
-        value: ethers.parseEther('0.1'),
-        data: '0x',
+        ...tx,
         nonce: (await safe.nonce()) + 1n
       })
 
       await safe.execTransaction(
         ...(await execTransactionParameters({
-          ...template,
+          ...EMPTY_SAFE_TX,
           to: guard,
-          data: guard.interface.encodeFunctionData('approveTxWithDelay', [scheduledTxHash])
+          value: 0,
+          data: guard.interface.encodeFunctionData('approveTxWithDelay', [scheduledTxHash]),
+          operation: Operation.Call,
+          signatures: await preApprovedSignature(owner)
         }))
       )
 
       const scheduledTx = {
-        ...template,
-        to: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE',
-        value: ethers.parseEther('0.1'),
-        data: '0x',
-        signatures: safeSignatures
+        ...tx,
+        signatures: await preApprovedSignature(owner)
       }
 
       await expect(
         safe.execTransaction(...(await execTransactionParameters(scheduledTx)))
-      ).to.be.revertedWithCustomError(guard, 'DelayPeriodNotOver')
+      ).to.be.revertedWithCustomError(guard, 'NotApproved')
 
       await time.increase(delay)
       await expect(safe.execTransaction(...(await execTransactionParameters(scheduledTx)))).to.not.be.reverted
+    })
+
+    it('Should allow all transaction when no guarantor is set', async function () {
+      const { manager, guard, owner, safe, tx } = await loadFixture(fixture)
+
+      await guard.connect(manager).setGuarantor(ethers.ZeroAddress)
+      await expect(
+        safe.execTransaction(
+          ...(await execTransactionParameters({ ...tx, signatures: await preApprovedSignature(owner) }))
+        )
+      ).to.not.be.reverted
+    })
+
+    it('Should revert on invalid signatures', async function () {
+      const { guard, owner, safe, tx } = await loadFixture(fixture)
+
+      await expect(
+        safe.execTransaction(
+          ...(await execTransactionParameters({
+            ...tx,
+            signatures: ethers.concat([
+              await preApprovedSignature(owner),
+              `0x${'00'.repeat(65)}` // Invalid signature
+            ])
+          }))
+        )
+      ).to.be.revertedWithCustomError(guard, 'NotApproved')
+    })
+
+    it('Should revert if the transaction is not approved by the guarantor', async function () {
+      const { other, guard, owner, safe, tx } = await loadFixture(fixture)
+
+      await expect(
+        safe.execTransaction(
+          ...(await execTransactionParameters({
+            ...tx,
+            signatures: ethers.concat([
+              await preApprovedSignature(owner),
+              await signSafeTx(other, safe, { ...tx, nonce: await safe.nonce() })
+            ])
+          }))
+        )
+      ).to.be.revertedWithCustomError(guard, 'NotApproved')
+    })
+  })
+
+  describe('setGuarantor', function () {
+    it('Should set the guarantor', async function () {
+      const { guard, guarantor } = await loadFixture(fixture)
+      expect(await guard.guarantor()).to.equal(guarantor.address)
+    })
+
+    it('Should allow changing the guarantor', async function () {
+      const { guard, manager, other } = await loadFixture(fixture)
+      await guard.connect(manager).setGuarantor(other)
+      expect(await guard.guarantor()).to.equal(other.address)
+    })
+
+    it('Should emit an event indicated a new guarantor', async function () {
+      const { guard, manager, other } = await loadFixture(fixture)
+      await expect(guard.connect(manager).setGuarantor(other)).to.emit(guard, 'GuarantorSet').withArgs(other.address)
+    })
+
+    it('Should revert if not called by the manager', async function () {
+      const { guard, other } = await loadFixture(fixture)
+      await expect(guard.connect(other).setGuarantor(other)).to.be.revertedWithCustomError(
+        guard,
+        'OwnableUnauthorizedAccount'
+      )
     })
   })
 })

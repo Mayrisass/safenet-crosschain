@@ -1,5 +1,8 @@
-import type { AddressLike, BigNumberish, BytesLike, Signer, TypedDataDomain, TypedDataField } from 'ethers'
+import type { AddressLike, BigNumberish, BytesLike, Contract, Signer, TypedDataDomain, TypedDataField } from 'ethers'
 import { ethers } from 'hardhat'
+
+import { deploySafe } from '../../deploy'
+import { SafenetGuard } from '../../typechain-types'
 
 export enum Operation {
   Call = 0,
@@ -19,8 +22,22 @@ export type SafeTx = {
   nonce: BigNumberish
 }
 
-export type SignedSafeTx = Omit<SafeTx, 'nonce'> & {
+export type SafeTxParameters = Omit<SafeTx, 'nonce'>
+
+export type SignedSafeTx = SafeTxParameters & {
   signatures: BytesLike
+}
+
+export const EMPTY_SAFE_TX: SafeTxParameters = {
+  to: ethers.ZeroAddress,
+  value: 0,
+  data: '0x',
+  operation: Operation.Call,
+  safeTxGas: 0,
+  baseGas: 0,
+  gasPrice: 0,
+  gasToken: ethers.ZeroAddress,
+  refundReceiver: ethers.ZeroAddress
 }
 
 export async function execTransactionParameters(tx: SignedSafeTx): Promise<unknown[]> {
@@ -77,4 +94,42 @@ export async function getSafeTxHash(safe: AddressLike, tx: SafeTx): Promise<Byte
 
 export async function signSafeTx(signer: Signer, safe: AddressLike, tx: SafeTx): Promise<BytesLike> {
   return await signer.signTypedData(...(await safeTx712Parameters(safe, tx)))
+}
+
+export async function preApprovedSignature(owner: AddressLike): Promise<BytesLike> {
+  const ownerAddress = await ethers.resolveAddress(owner)
+  return ethers.solidityPacked(['uint256', 'uint256', 'uint8'], [ownerAddress, 0, 1])
+}
+
+export type SafeCreationOptions = {
+  owner: Signer
+  guard: SafenetGuard
+}
+
+export async function createGuardedSafe({ owner, guard }: SafeCreationOptions): Promise<Contract> {
+  const { safe: singleton, safeProxyFactory } = await deploySafe()
+  const initializer = singleton.interface.encodeFunctionData('setup', [
+    [await owner.getAddress()],
+    1,
+    ethers.ZeroAddress,
+    '0x',
+    ethers.ZeroAddress,
+    ethers.ZeroAddress,
+    0,
+    ethers.ZeroAddress
+  ])
+  const saltNonce = 0
+  const safeAddress = await safeProxyFactory.createProxyWithNonce.staticCall(singleton, initializer, saltNonce)
+  await safeProxyFactory.createProxyWithNonce(singleton, initializer, saltNonce)
+  const safe = singleton.attach(safeAddress).connect(owner) as Contract
+
+  await safe.execTransaction(
+    ...(await execTransactionParameters({
+      ...EMPTY_SAFE_TX,
+      to: safe,
+      data: safe.interface.encodeFunctionData('setGuard', [guard.target]),
+      signatures: await preApprovedSignature(owner)
+    }))
+  )
+  return safe
 }

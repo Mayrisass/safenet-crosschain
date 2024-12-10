@@ -30,6 +30,14 @@ describe('Guard', function () {
         await guard.connect(manager).renounceOwnership()
         expect(await guard.owner()).to.equal(ethers.ZeroAddress)
       })
+
+      it('Should revert if not called by owner', async function () {
+        const { other, guard } = await loadFixture(fixture)
+
+        await expect(guard.connect(other).renounceOwnership())
+          .to.be.revertedWithCustomError(guard, 'OwnableUnauthorizedAccount')
+          .withArgs(other.address)
+      })
     })
 
     describe('transferOwnership', function () {
