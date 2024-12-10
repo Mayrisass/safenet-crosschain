@@ -49,5 +49,12 @@ export default [
       'no-console': 'off'
     }
   },
+  {
+    files: ['contracts/test/**/*.spec.ts'],
+    rules: {
+      // Chai assertions can be unused expressions (for example, `to.be.true`).
+      '@typescript-eslint/no-unused-expressions': 'off'
+    }
+  },
   { ignores: ['**/node_modules', '**/.data'] }
 ]
