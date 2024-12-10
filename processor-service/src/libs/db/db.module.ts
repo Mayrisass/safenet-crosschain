@@ -18,7 +18,13 @@ import { TypeOrmModule } from '@nestjs/typeorm'
         synchronize: false, // use migration instead
         migrationsRun: true,
         migrations: [__dirname + '/./migrations/*{.ts,.js}'],
-        logging: configService.get('db.logging')
+        logging: configService.get('db.logging'),
+        ssl: configService.get('db.postgresql.ssl.enabled')
+          ? {
+              // rejectUnauthorized (default: true): determines whether the client verifies the server's SSL/TLS certificate during the connection.
+              rejectUnauthorized: configService.get('db.postgresql.ssl.rejectUnauthorized')
+            }
+          : false
       })
     })
   ]

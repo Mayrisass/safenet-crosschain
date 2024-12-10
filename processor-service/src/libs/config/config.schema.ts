@@ -24,7 +24,13 @@ export const ConfigSchema = z
           port: z.coerce.number().optional().default(5432),
           username: z.coerce.string().optional().default('postgres'),
           password: z.coerce.string().optional().default('postgres'),
-          database: z.coerce.string().optional().default('postgres')
+          database: z.coerce.string().optional().default('postgres'),
+          ssl: z
+            .object({
+              enabled: z.boolean().optional().default(false),
+              rejectUnauthorized: z.boolean().optional().default(true)
+            })
+            .optional()
         })
         .optional()
     }),
