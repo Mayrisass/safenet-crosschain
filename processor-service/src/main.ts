@@ -11,7 +11,7 @@ import { AppModule } from './app.module'
 import './libs/utils'
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true })
 
   const configService = app.get(ConfigService)
   const nodeEnv = configService.getOrThrow<string>('node_env')

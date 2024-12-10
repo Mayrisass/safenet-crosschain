@@ -100,7 +100,11 @@ export class QueueManager implements OnModuleDestroy {
     })
 
     worker.on('error', (error: Error): void => {
-      this.logger.error({ msg: 'Worker error', error: error.message })
+      this.logger.error({ msg: 'Worker error', queueName, error: error.message })
+    })
+
+    queue.on('error', (error: Error): void => {
+      this.logger.error({ msg: 'Queue error', queueName, error: error.message })
     })
 
     // Add worker and queue to the map
