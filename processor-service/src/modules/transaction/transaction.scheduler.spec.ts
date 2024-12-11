@@ -8,8 +8,8 @@ import crypto from 'crypto'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { waitForJobToComplete } from '../../libs/queue/queue.manager.spec'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
-import { SafePersistence } from '../persistence/safe.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { TransactionModule } from './transaction.module'
@@ -79,7 +79,7 @@ describe('TransactionScheduler', () => {
   let transactionScheduler: TransactionScheduler
   let safeTransactionService: SafeTransactionService
   let transactionPersistence: TransactionPersistence
-  let safePersistence: SafePersistence
+  let accountService: AccountService
   let balanceService: BalanceService
   let ethereumERC20Service: EthereumERC20Service
   let app: INestApplication
@@ -105,12 +105,20 @@ describe('TransactionScheduler', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
-    safePersistence = app.get<SafePersistence>(SafePersistence)
+    accountService = app.get<AccountService>(AccountService)
   })
 
   beforeEach(async () => {
-    await safePersistence.store(SRC_CHAIN_ID, SAFE_ADDR, GUARD_ADDR)
-    await safePersistence.store(DEST_CHAIN_ID, SAFE_ADDR, GUARD_ADDR)
+    await accountService.registerSafe({
+      chainId: SRC_CHAIN_ID,
+      safeAddress: SAFE_ADDR,
+      guarantees: []
+    })
+    await accountService.registerSafe({
+      chainId: DEST_CHAIN_ID,
+      safeAddress: SAFE_ADDR,
+      guarantees: []
+    })
 
     // Mock SafeTransactionService
     jest.spyOn(safeTransactionService, 'loadSafe').mockImplementation(async (safe) => {

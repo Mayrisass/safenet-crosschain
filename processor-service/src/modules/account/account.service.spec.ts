@@ -8,7 +8,7 @@ import { Address, Hex, Log, padHex, zeroAddress } from 'viem'
 
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
-import { SafeNotFoundException } from '../persistence/persistence.error'
+import { AccountNotFoundException } from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
 import { AccountService } from './account.service'
 
@@ -63,10 +63,15 @@ describe('AccountService', () => {
       const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
 
-      expect(await accountService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
-        chainId: CHAIN_ID_SEPOLIA,
-        safe: SAFE_ADDR,
-        guard: GUARD_ADDR,
+      expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
+        handle: SAFE_ADDR,
+        safes: [
+          {
+            chainId: CHAIN_ID_SEPOLIA,
+            address: SAFE_ADDR,
+            guard: GUARD_ADDR
+          }
+        ],
         guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
       })
     })
@@ -75,10 +80,15 @@ describe('AccountService', () => {
       const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
-      expect(await accountService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).toEqual({
-        chainId: CHAIN_ID_SEPOLIA,
-        safe: SAFE_ADDR,
-        guard: GUARD_ADDR,
+      expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
+        handle: SAFE_ADDR,
+        safes: [
+          {
+            chainId: CHAIN_ID_SEPOLIA,
+            address: SAFE_ADDR,
+            guard: GUARD_ADDR
+          }
+        ],
         guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
       })
     })
@@ -89,19 +99,23 @@ describe('AccountService', () => {
       const event2 = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event2)
 
-      await expect(accountService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
+      expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
+        handle: SAFE_ADDR,
+        safes: [],
+        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      })
 
-      const safe = await safeRepository.findOneBy({ safe: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
-      expect(safe).toMatchObject({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guard: GUARD_ADDR, active: false })
+      const safe = await safeRepository.findOneBy({ address: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
+      expect(safe).toMatchObject({ chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR, active: false })
     })
 
     it('should do nothing if the Safe is not registered', async () => {
       const event = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
 
-      const safe = await safeRepository.findOneBy({ safe: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
+      const safe = await safeRepository.findOneBy({ address: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
       expect(safe).toBeNull()
-      await expect(accountService.getSafe(CHAIN_ID_SEPOLIA, SAFE_ADDR)).rejects.toThrow(SafeNotFoundException)
+      await expect(accountService.getAccountByHandle(SAFE_ADDR)).rejects.toThrow(AccountNotFoundException)
     })
   })
 })

@@ -21,7 +21,7 @@ export class BalanceController {
   ) {}
 
   @ApiOperation({ summary: 'Get a safenet balance' })
-  @ApiParam({ name: 'safe', description: 'The Safe address', schema: zodToOpenAPI(zc.address()) })
+  @ApiParam({ name: 'handle', description: 'The Account handle', schema: zodToOpenAPI(zc.address()) })
   @ApiResponse({
     status: 200,
     description: 'Returns a Safenet balance',
@@ -31,12 +31,12 @@ export class BalanceController {
       '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D': 2000000000000000000000000n
     }
   })
-  @Get('/:safe')
+  @Get('/:handle')
   async balances(
-    @Param('safe', new ZodValidationPipe(zc.address()))
-    safeAddress: Address
+    @Param('handle', new ZodValidationPipe(zc.address()))
+    handle: Address
   ): Promise<BalanceDTO> {
-    const balance = await this.balanceService.getBalance(safeAddress)
+    const balance = await this.balanceService.getBalance(handle)
     return balance
   }
 }

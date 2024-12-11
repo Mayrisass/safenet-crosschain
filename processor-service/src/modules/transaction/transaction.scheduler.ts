@@ -4,7 +4,7 @@ import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-type
 import { SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hash } from 'viem'
 
-import { SafePersistence } from '../persistence/safe.persistence'
+import { AccountPersistence } from '../persistence/account.persistence'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionService } from './transaction.service'
 
@@ -13,8 +13,8 @@ export class TransactionScheduler {
   private readonly logger = new Logger(TransactionScheduler.name)
 
   constructor(
-    @Inject(SafePersistence)
-    private readonly safePersistence: SafePersistence,
+    @Inject(AccountPersistence)
+    private readonly accountPersistence: AccountPersistence,
     @Inject(SafeTransactionService)
     private readonly safeTransactionService: SafeTransactionService,
     @Inject(TransactionService)
@@ -28,14 +28,14 @@ export class TransactionScheduler {
     this.logger.debug('findAndEnqueuePendingMultisigTransactionsForExecution')
 
     // Read all Safenet-enabled Safe from DB
-    const safes = await this.safePersistence.getAll()
+    const safes = await this.accountPersistence.getAllSafes()
 
     // For each Safenet-enabled Safe: Find pending multisig transaction on all destination chains
     const txs: { chainId: number; tx: SafeMultisigTransactionResponse }[] = []
-    for (const { safe, chainId } of safes) {
+    for (const { address, chainId } of safes) {
       const multisigTxs = await this.safeTransactionService.getPendingMultisigTransactions({
         chainId,
-        safeAddress: safe,
+        safeAddress: address,
         // We process only one transaction in a batch to avoid race conditions with the txs-service or
         // the sources we use for checks / guarantees
         limit: 1

@@ -174,11 +174,10 @@ describe('TransactionService', () => {
 
   describe('execSafenetTransaction', () => {
     beforeEach(async () => {
-      jest.spyOn(accountService, 'getSafe').mockResolvedValueOnce({
-        chainId: SRC_CHAIN_ID,
-        safe: SAFE_ADDR,
-        guard: GUARD_ADDR,
-        guarantees: []
+      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValueOnce({
+        handle: SAFE_ADDR,
+        guarantees: [],
+        safes: [{ chainId: SRC_CHAIN_ID, address: SAFE_ADDR, guard: GUARD_ADDR }]
       })
     })
 

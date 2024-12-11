@@ -3,9 +3,9 @@ import { ConfigService } from '@nestjs/config'
 import { Address, getAddress, Hex, Log, parseAbiItem, slice } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { SafeNotFoundException } from '../persistence/persistence.error'
-import { SafePersistence } from '../persistence/safe.persistence'
-import { SafenetSafeDTO } from './dto/safenet-safe.dto'
+import { AccountPersistence } from '../persistence/account.persistence'
+import { AccountNotFoundException } from '../persistence/persistence.error'
+import { SafenetAccountDTO } from './dto/safenet-account.dto'
 
 @Injectable()
 export class AccountService implements OnModuleInit {
@@ -20,8 +20,8 @@ export class AccountService implements OnModuleInit {
     readonly configService: ConfigService,
     @Inject(EthereumEventListenerService)
     private readonly ethereumEventListenerService: EthereumEventListenerService,
-    @Inject(SafePersistence)
-    private readonly safePersistence: SafePersistence
+    @Inject(AccountPersistence)
+    private readonly accountPersistence: AccountPersistence
   ) {
     this.chainIds = configService.getOrThrow<Array<number>>('chains')
     this.guards = configService.getOrThrow<Record<number, Address>>('guards')
@@ -52,7 +52,7 @@ export class AccountService implements OnModuleInit {
    * @param event Log Event
    */
   async onChangedGuard(chainId: number, event: Log): Promise<void> {
-    const safe = getAddress(event.address)
+    const safeAddress = getAddress(event.address)
 
     // Extract the address of the guard
     let guard: Address
@@ -66,80 +66,96 @@ export class AccountService implements OnModuleInit {
 
     if (guard === this.guards[chainId]) {
       // Note: default to all available guarantees
-      await this.registerSafe({ safe, chainId, guarantees: this.guarantees })
+      await this.registerSafe({ safeAddress, chainId, guarantees: this.guarantees })
     } else {
-      await this.unregisterSafe({ safe, chainId })
+      await this.unregisterSafe({ safeAddress, chainId })
     }
   }
 
   /**
    * Register a Safenet-enabled Safe in the processor DB.
-   * @param request {safe: Address, chainId: number, guarantees: string[]}
+   * @param request {safeAddress: Address, chainId: number, guarantees: string[]}
    */
   async registerSafe({
-    safe,
+    safeAddress,
     chainId,
     guarantees
   }: {
-    safe: Address
+    safeAddress: Address
     chainId: number
     guarantees: string[]
   }): Promise<void> {
-    this.logger.log({ msg: 'Register Safenet account', safe, chainId })
+    this.logger.log({ msg: 'Register Safenet account', safeAddress, chainId })
 
-    // Check if the safe is already registered and active
-    const account = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe)
-    if (account && account.active) {
-      this.logger.warn({ msg: 'Safe already registered and active', safe, chainId })
+    // Find account
+    const account = await this.accountPersistence.getAccountByHandle(safeAddress)
+
+    // Create account if not exist
+    if (!account) {
+      await this.accountPersistence.createAccount(safeAddress, guarantees, [
+        { chainId, address: safeAddress, guard: this.guards[chainId] }
+      ])
       return
     }
 
-    // Activate the account if it exists and was unregistered previously
-    if (account && !account.active) {
-      await this.safePersistence.activate(chainId, safe)
+    // Add safe to account if not already added
+    const safe = account.safes.find((s) => s.chainId === chainId && s.address === safeAddress)
+    if (!safe) {
+      await this.accountPersistence.addSafeToAccount(account.handle, {
+        chainId,
+        address: safeAddress,
+        guard: this.guards[chainId]
+      })
+      return
     }
 
-    // Register the account if brand new
-    const guard = this.guards[chainId]
-    await this.safePersistence.store(chainId, safe, guard, guarantees)
+    // Activate safe if previously unregistered
+    if (!safe.active) {
+      await this.accountPersistence.activateSafe(chainId, safeAddress)
+      return
+    }
   }
 
   /**
    * Unregister a Safenet-enabled Safe from the processor DB.
-   * @param request {safe: Address, chainId: number}
+   * @param request {safeAddress: Address, chainId: number}
    */
-  async unregisterSafe({ safe, chainId }: { safe: Address; chainId: number }): Promise<void> {
-    this.logger.log({ msg: 'Unregister Safenet account', safe, chainId })
-    // Check if the safe is registered and active
-    const account = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe)
-    if (!account || !account.active) {
+  async unregisterSafe({ safeAddress, chainId }: { safeAddress: Address; chainId: number }): Promise<void> {
+    this.logger.log({ msg: 'Unregister Safenet account', safeAddress, chainId })
+
+    // Find account
+    const account = await this.accountPersistence.getAccountByHandle(safeAddress)
+
+    if (!account) {
       // skip if the safe was not registered before
       return
     }
 
-    if (account.active) {
-      await this.safePersistence.deactivate(chainId, safe)
+    // Deactivate safe
+    const safe = account.safes.find((s) => s.chainId === chainId && s.address === safeAddress)
+    if (safe && safe.active) {
+      await this.accountPersistence.deactivateSafe(chainId, safeAddress)
     }
   }
 
   /**
-   * Find a Safenet-enabled Safe from the processor DB.
-   * @param chainId Chain ID
-   * @param safe Address of the Safe
-   * @returns SafenetSafeDTO
-   * @throws SafeNotFoundException
+   * Get Account
+   * @param handle string
+   * @returns SafenetAccountDTO
+   * @throws AccountNotFoundException
    */
-  async getSafe(chainId: number, safe: Address): Promise<SafenetSafeDTO> {
-    const account = await this.safePersistence.getByChainIdAndSafeAddress(chainId, safe, { active: true })
+  async getAccountByHandle(handle: string): Promise<SafenetAccountDTO> {
+    const account = await this.accountPersistence.getAccountByHandle(handle)
     if (!account) {
-      throw new SafeNotFoundException(safe)
+      throw new AccountNotFoundException(handle)
     }
 
     return {
-      safe,
-      chainId,
-      guard: account.guard,
-      guarantees: account.guarantees.map(({ guarantee }) => guarantee)
+      handle,
+      guarantees: account.guarantees.map(({ guarantee }) => guarantee),
+      safes: account.safes
+        .filter(({ active }) => active)
+        .map(({ chainId, address, guard }) => ({ chainId, address, guard }))
     }
   }
 }

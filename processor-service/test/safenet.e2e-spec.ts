@@ -176,10 +176,10 @@ describe('SafenetController (e2e)', () => {
     addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
   })
 
-  const registerSafe = async ({ chainId, safe, guarantees = [] }) => {
+  const registerSafe = async ({ chainId, safeAddress, guarantees = [] }) => {
     await accountService.registerSafe({
       chainId,
-      safe,
+      safeAddress,
       guarantees
     })
   }
@@ -253,14 +253,37 @@ describe('SafenetController (e2e)', () => {
       })
   })
 
-  it('/account/:chainId/:safe (GET) - BAD REQUEST', async () => {
-    await request(app.getHttpServer()).get(`/account/invalid/${SAFE_ADDR}`).expect(HttpStatus.BAD_REQUEST)
-    await request(app.getHttpServer()).get(`/account/${SRC_CHAIN_ID}/invalid`).expect(HttpStatus.BAD_REQUEST)
+  it('/account/:safe (GET)', async () => {
+    await registerSafe({ chainId: SRC_CHAIN_ID, safeAddress: SAFE_ADDR })
+    await registerSafe({ chainId: DEST_CHAIN_ID, safeAddress: SAFE_ADDR })
+    await request(app.getHttpServer())
+      .get(`/account/${SAFE_ADDR}`)
+      .expect(HttpStatus.OK)
+      .expect({
+        handle: SAFE_ADDR,
+        guarantees: [],
+        safes: [
+          {
+            chainId: SRC_CHAIN_ID,
+            address: SAFE_ADDR,
+            guard: GUARD_ADDR
+          },
+          {
+            chainId: DEST_CHAIN_ID,
+            address: SAFE_ADDR,
+            guard: GUARD_ADDR
+          }
+        ]
+      })
+  })
+
+  it('/account/:safe (GET) - BAD REQUEST', async () => {
+    await request(app.getHttpServer()).get(`/account/invalid`).expect(HttpStatus.BAD_REQUEST)
   })
 
   it('/balance/:safe (GET)', async () => {
-    await registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-    await registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+    await registerSafe({ chainId: SRC_CHAIN_ID, safeAddress: SAFE_ADDR })
+    await registerSafe({ chainId: DEST_CHAIN_ID, safeAddress: SAFE_ADDR })
 
     // Get balance before having a processing safenet transaction
     await request(app.getHttpServer())
@@ -286,8 +309,8 @@ describe('SafenetController (e2e)', () => {
   })
 
   it('/tx/simulate/:chainId (POST)', async () => {
-    await registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-    await registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+    await registerSafe({ chainId: SRC_CHAIN_ID, safeAddress: SAFE_ADDR })
+    await registerSafe({ chainId: DEST_CHAIN_ID, safeAddress: SAFE_ADDR })
 
     // Simulate a transaction
     await request(app.getHttpServer())
@@ -298,8 +321,8 @@ describe('SafenetController (e2e)', () => {
   })
 
   it('Safenet lifecycle', async () => {
-    await registerSafe({ chainId: SRC_CHAIN_ID, safe: SAFE_ADDR })
-    await registerSafe({ chainId: DEST_CHAIN_ID, safe: SAFE_ADDR })
+    await registerSafe({ chainId: SRC_CHAIN_ID, safeAddress: SAFE_ADDR })
+    await registerSafe({ chainId: DEST_CHAIN_ID, safeAddress: SAFE_ADDR })
 
     // Find pending transaction and execute it through Safenet on the destination chain
     await request(app.getHttpServer())

@@ -4,6 +4,18 @@ import { Address } from 'viem'
 
 import { SafenetTransactionEntity, SafenetTransactionFundsSettlementEntity } from './entity/safenet-transaction.entity'
 
+export class AccountAlreadyExistException extends HttpException {
+  constructor(handle: string) {
+    super(`Account ${handle} already exists`, HttpStatus.CONFLICT)
+  }
+}
+
+export class AccountNotFoundException extends HttpException {
+  constructor(handle: string) {
+    super(`Account ${handle} not found`, HttpStatus.NOT_FOUND)
+  }
+}
+
 export class SafeAlreadyExistException extends HttpException {
   constructor(safe: Address) {
     super(`Safe ${safe} already recorded`, HttpStatus.CONFLICT)

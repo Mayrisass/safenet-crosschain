@@ -6,7 +6,7 @@ import supertest from 'supertest'
 
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
-import { SafeNotFoundException } from '../persistence/persistence.error'
+import { AccountNotFoundException } from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
 import { AccountService } from './account.service'
 
@@ -36,42 +36,36 @@ describe('AccountController', () => {
     await app.close()
   })
 
-  describe('GET /account/:chainId/:safe', () => {
-    it('should fail if the Safe is not found', async () => {
+  describe('GET /account/:handle', () => {
+    it('should fail if the Account is not found', async () => {
       const randomAccount = generateAccount()
-      const expectedError = new SafeNotFoundException(randomAccount.address)
+      const expectedError = new AccountNotFoundException(randomAccount.address)
 
-      await supertest(app.getHttpServer()).get(`/account/${CHAIN_ID_SEPOLIA}/${randomAccount.address}`).expect({
+      await supertest(app.getHttpServer()).get(`/account/${randomAccount.address}`).expect({
         statusCode: expectedError.getStatus(),
         message: expectedError.message
       })
     })
 
-    it('should fail if chainId is not supported', async () => {
-      const unsupportedChainId = 0
-
-      await supertest(app.getHttpServer())
-        .get(`/account/${unsupportedChainId}/${SAFE_ADDR}`)
-        .expect((res) => {
-          expect(res.statusCode).toBe(HttpStatus.BAD_REQUEST)
-          expect(res.body.message).toMatch(/Invalid chain ID/)
-        })
-    })
-
-    it('should return the Safenet-enabled Safe', async () => {
+    it('should return the Safenet account', async () => {
       await accountService.registerSafe({
         chainId: CHAIN_ID_SEPOLIA,
-        safe: SAFE_ADDR,
+        safeAddress: SAFE_ADDR,
         guarantees: []
       })
 
       await supertest(app.getHttpServer())
-        .get(`/account/${CHAIN_ID_SEPOLIA}/${SAFE_ADDR}`)
+        .get(`/account/${SAFE_ADDR}`)
         .expect(HttpStatus.OK)
         .expect({
-          chainId: CHAIN_ID_SEPOLIA,
-          safe: SAFE_ADDR,
-          guard: GUARD_ADDR,
+          handle: SAFE_ADDR,
+          safes: [
+            {
+              chainId: CHAIN_ID_SEPOLIA,
+              address: SAFE_ADDR,
+              guard: GUARD_ADDR
+            }
+          ],
           guarantees: []
         })
     })

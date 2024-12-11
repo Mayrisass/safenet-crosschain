@@ -6,7 +6,7 @@ import supertest from 'supertest'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
-import { SafePersistence } from '../persistence/safe.persistence'
+import { AccountService } from '../account/account.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { BalanceModule } from './balance.module'
 
@@ -17,7 +17,7 @@ const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 describe('BalanceController', () => {
   let ethereumERC20Service: EthereumERC20Service
   let settlementPersistence: SettlementPersistence
-  let safePersistence: SafePersistence
+  let accountService: AccountService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -31,7 +31,7 @@ describe('BalanceController', () => {
     await app.init()
 
     settlementPersistence = app.get(SettlementPersistence)
-    safePersistence = app.get(SafePersistence)
+    accountService = app.get(AccountService)
     ethereumERC20Service = app.get(EthereumERC20Service)
   })
 
@@ -41,10 +41,14 @@ describe('BalanceController', () => {
 
   describe('GET /balances/:safe', () => {
     beforeEach(async () => {
-      jest.spyOn(safePersistence, 'getByAddress').mockResolvedValue([
-        { chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guard: '0x0', active: true, guarantees: [] },
-        { chainId: CHAIN_ID_BASE_SEPOLIA, safe: SAFE_ADDR, guard: '0x0', active: true, guarantees: [] }
-      ])
+      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
+        handle: SAFE_ADDR,
+        safes: [
+          { chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: '0x0' },
+          { chainId: CHAIN_ID_BASE_SEPOLIA, address: SAFE_ADDR, guard: '0x0' }
+        ],
+        guarantees: []
+      })
     })
 
     it('should return a Safenet Balance', async () => {

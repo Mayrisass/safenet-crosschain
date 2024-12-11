@@ -99,9 +99,9 @@ export class TransactionService implements OnModuleInit {
       results: []
     }
 
-    const safenetAccount = await this.accountService.getSafe(request.chainId, request.safe)
+    const { guarantees } = await this.accountService.getAccountByHandle(request.safe)
 
-    for (const guarantee of safenetAccount.guarantees) {
+    for (const guarantee of guarantees) {
       const guaranteeCheckService = this.guaranteesCheckServices.get(guarantee)
       if (!guaranteeCheckService) {
         throw new InvalidGuaranteeIdError(guarantee)

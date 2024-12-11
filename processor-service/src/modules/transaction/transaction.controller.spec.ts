@@ -122,9 +122,14 @@ describe('TransactionController', () => {
     })
 
     it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
-      jest
-        .spyOn(accountService, 'getSafe')
-        .mockResolvedValue({ chainId: CHAIN_ID_SEPOLIA, safe: SAFE_ADDR, guard: GUARD_ADDR, guarantees: [] })
+      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
+        handle: SAFE_ADDR,
+        guarantees: [],
+        safes: [
+          { chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR },
+          { chainId: CHAIN_ID_BASE_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR }
+        ]
+      })
 
       jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
         address: token,
@@ -145,11 +150,13 @@ describe('TransactionController', () => {
     })
 
     it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
-      jest.spyOn(accountService, 'getSafe').mockResolvedValue({
-        chainId: CHAIN_ID_SEPOLIA,
-        safe: SAFE_ADDR,
-        guard: GUARD_ADDR,
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
+        handle: SAFE_ADDR,
+        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient'],
+        safes: [
+          { chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR },
+          { chainId: CHAIN_ID_BASE_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR }
+        ]
       })
 
       jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({

@@ -49,23 +49,34 @@ export class Init1731418902757 implements MigrationInterface {
       `CREATE INDEX "IDX_be41ddbe1b23a35de85abd6b76" ON "safenet_transaction_funds_settlement" ("transaction") `
     )
     await queryRunner.query(
-      `CREATE TABLE "safenet_safe_guarantee"
+      `CREATE TABLE "safenet_account_guarantee"
              (
                  "id"        uuid              NOT NULL DEFAULT uuid_generate_v4(),
                  "guarantee" character varying NOT NULL,
-                 "safe"      character varying,
-                 "chainId"   integer,
+                 "accountId" uuid              NOT NULL,
                  CONSTRAINT "PK_8a9fb6ab9eb1bbeec6d1cbee9b3" PRIMARY KEY ("id")
              )`
     )
     await queryRunner.query(
       `CREATE TABLE "safenet_safe"
              (
-                 "safe"    character varying NOT NULL,
-                 "chainId" integer           NOT NULL,
-                 "guard"   character varying NOT NULL,
-                 "active"  boolean           NOT NULL DEFAULT TRUE,
-                 CONSTRAINT "PK_fdd243e98914e15ce85ca2b5707" PRIMARY KEY ("safe", "chainId")
+                 "address"   character varying NOT NULL,
+                 "chainId"   integer           NOT NULL,
+                 "accountId" uuid             NOT NULL,
+                 "guard"     character varying NOT NULL,
+                 "active"    boolean           NOT NULL DEFAULT TRUE,
+                 CONSTRAINT "PK_fdd243e98914e15ce85ca2b5707" PRIMARY KEY ("address", "chainId")
+             )`
+    )
+    await queryRunner.query(
+      `CREATE TABLE "safenet_account"
+             (
+                 "id"        uuid              NOT NULL DEFAULT uuid_generate_v4(),
+                 "handle"    character varying NOT NULL,
+                 "createdAt" TIMESTAMP         NOT NULL DEFAULT now(),
+                 "updatedAt" TIMESTAMP         NOT NULL DEFAULT now(),
+                 CONSTRAINT "UC_handle"        UNIQUE ("handle"),
+                 CONSTRAINT "PK_a324fc46b81143ec8e2edaec7043adcc" PRIMARY KEY ("id")
              )`
     )
     await queryRunner.query(
@@ -89,19 +100,25 @@ export class Init1731418902757 implements MigrationInterface {
                 ADD CONSTRAINT "FK_be41ddbe1b23a35de85abd6b766" FOREIGN KEY ("transaction") REFERENCES "safenet_transaction" ("id") ON DELETE NO ACTION ON UPDATE NO ACTION`
     )
     await queryRunner.query(
-      `ALTER TABLE "safenet_safe_guarantee"
-                ADD CONSTRAINT "FK_5d71a5ec2db9fb61c7b1cbcac46" FOREIGN KEY ("safe", "chainId") REFERENCES "safenet_safe" ("safe", "chainId") ON DELETE NO ACTION ON UPDATE NO ACTION`
+      `ALTER TABLE "safenet_account_guarantee"
+                ADD CONSTRAINT "FK_5d71a5ec2db9fb61c7b1cbcac46" FOREIGN KEY ("accountId") REFERENCES "safenet_account" ("id") ON DELETE NO ACTION ON UPDATE NO ACTION`
+    )
+    await queryRunner.query(
+      `ALTER TABLE "safenet_safe"
+                ADD CONSTRAINT "FK_07e88d9f5aa94209ae86b7704209" FOREIGN KEY ("accountId") REFERENCES "safenet_account" ("id") ON DELETE NO ACTION ON UPDATE NO ACTION`
     )
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`ALTER TABLE "safenet_safe_guarantee" DROP CONSTRAINT "FK_5d71a5ec2db9fb61c7b1cbcac46"`)
+    await queryRunner.query(`ALTER TABLE "safenet_account_guarantee" DROP CONSTRAINT "FK_5d71a5ec2db9fb61c7b1cbcac46"`)
+    await queryRunner.query(`ALTER TABLE "safenet_safe" DROP CONSTRAINT "FK_07e88d9f5aa94209ae86b7704209"`)
     await queryRunner.query(
       `ALTER TABLE "safenet_transaction_funds_settlement" DROP CONSTRAINT "FK_be41ddbe1b23a35de85abd6b766"`
     )
     await queryRunner.query(`DROP TABLE "safenet_recipient_signature_request"`)
     await queryRunner.query(`DROP TABLE "safenet_safe"`)
-    await queryRunner.query(`DROP TABLE "safenet_safe_guarantee"`)
+    await queryRunner.query(`DROP TABLE "safenet_account_guarantee"`)
+    await queryRunner.query(`DROP TABLE "safenet_account"`)
     await queryRunner.query(`DROP INDEX "public"."IDX_be41ddbe1b23a35de85abd6b76"`)
     await queryRunner.query(`DROP TABLE "safenet_transaction_funds_settlement"`)
     await queryRunner.query(`DROP TABLE "safenet_transaction"`)

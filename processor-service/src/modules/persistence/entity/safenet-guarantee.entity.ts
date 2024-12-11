@@ -1,19 +1,16 @@
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm'
 
-import { SafenetSafeEntity } from './safenet-safe.entity'
+import { SafenetAccountEntity } from './safenet-account.entity'
 
-@Entity('safenet_safe_guarantee')
-export class SafenetSafeGuaranteeEntity {
+@Entity('safenet_account_guarantee')
+export class SafenetAccountGuaranteeEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string
 
-  @ManyToOne(() => SafenetSafeEntity, (s) => s.guarantees)
-  @JoinColumn([
-    { name: 'safe', referencedColumnName: 'safe' },
-    { name: 'chainId', referencedColumnName: 'chainId' }
-  ])
-  safe!: SafenetSafeEntity
-
   @Column({ type: 'varchar' })
   guarantee!: string
+
+  @ManyToOne(() => SafenetAccountEntity, (account) => account.guarantees)
+  @JoinColumn([{ name: 'accountId', referencedColumnName: 'id' }])
+  account!: SafenetAccountEntity
 }
