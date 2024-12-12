@@ -5,14 +5,14 @@ import { ethers } from 'hardhat'
 
 import { deployGuard } from '../deploy'
 import {
-  createGuardedSafe,
+  createSafe,
   EMPTY_SAFE_TX,
   execTransactionParameters,
   getSafeTxHash,
   Operation,
   preApprovedSignature,
   signSafeTx
-} from './safe'
+} from './utils/safe'
 
 describe('Guard', function () {
   async function fixture() {
@@ -21,13 +21,11 @@ describe('Guard', function () {
     const {
       guard,
       options: { delay }
-    } = await deployGuard({
-      manager: manager.address
-    })
+    } = await deployGuard({ manager })
 
     await guard.connect(manager).setGuarantor(guarantor)
 
-    const safe = await createGuardedSafe({ owner, guard })
+    const safe = await createSafe({ owner, guard, saltNonce: 0xbeef })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })
 
     const tx = {

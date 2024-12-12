@@ -2,12 +2,12 @@ import { loadFixture } from '@nomicfoundation/hardhat-network-helpers'
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
-import { deterministicDeployment } from '../deploy/util/create2'
+import { RecordKind, hashAttestation } from './utils/attestation'
 
 describe('Guard', function () {
   async function fixture() {
     const Attestation = await ethers.getContractFactory('TestAttestation')
-    const attestation = await deterministicDeployment(Attestation, [])
+    const attestation = await Attestation.deploy()
 
     return { attestation }
   }
@@ -16,10 +16,8 @@ describe('Guard', function () {
     it('Attestation hash should be correct', async function () {
       const { attestation } = await loadFixture(fixture)
 
-      const domain = {
-        chainId: 1,
-        verifyingContract: ethers.hexlify(ethers.randomBytes(20))
-      }
+      const homeChainId = 1
+      const attestationHandler = ethers.hexlify(ethers.randomBytes(20))
 
       const spends = [
         {
@@ -53,12 +51,12 @@ describe('Guard', function () {
 
       const records = [
         {
-          kind: 0,
+          kind: RecordKind.PRE,
           recorder: ethers.hexlify(ethers.randomBytes(20)),
           data: ethers.hexlify(ethers.randomBytes(32))
         },
         {
-          kind: 1,
+          kind: RecordKind.POST,
           recorder: ethers.hexlify(ethers.randomBytes(20)),
           data: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -73,38 +71,8 @@ describe('Guard', function () {
         records: records
       }
 
-      const domainSeparator = await attestation.getDomainSeparator(domain.chainId, domain.verifyingContract)
-      const attestationHash = await attestation.getAttestationHash(domainSeparator, attestationV1)
-
-      const EIP712_ATTESTATION_TYPE = {
-        Attestation: [
-          { name: 'entryPoint', type: 'address' },
-          { name: 'timestamp', type: 'uint256' },
-          { name: 'safeTxHash', type: 'bytes32' },
-          { name: 'spends', type: 'Spend[]' },
-          { name: 'debits', type: 'Debit[]' },
-          { name: 'records', type: 'Record[]' }
-        ],
-        Spend: [
-          { name: 'token', type: 'address' },
-          { name: 'amount', type: 'uint256' }
-        ],
-        Debit: [
-          { name: 'chainId', type: 'uint256' },
-          { name: 'safe', type: 'address' },
-          { name: 'token', type: 'address' },
-          { name: 'amount', type: 'uint256' },
-          { name: 'feeBeneficiary', type: 'address' },
-          { name: 'feeAmount', type: 'uint256' }
-        ],
-        Record: [
-          { name: 'kind', type: 'uint8' },
-          { name: 'recorder', type: 'address' },
-          { name: 'data', type: 'bytes' }
-        ]
-      }
-
-      const calculatedAttestationHash = ethers.TypedDataEncoder.hash(domain, EIP712_ATTESTATION_TYPE, attestationV1)
+      const attestationHash = await attestation.getAttestationHash(homeChainId, attestationHandler, attestationV1)
+      const calculatedAttestationHash = await hashAttestation({ homeChainId, attestationHandler }, attestationV1)
 
       expect(attestationHash).to.equal(calculatedAttestationHash)
     })

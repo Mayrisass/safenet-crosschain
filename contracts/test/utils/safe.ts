@@ -103,10 +103,11 @@ export async function preApprovedSignature(owner: AddressLike): Promise<BytesLik
 
 export type SafeCreationOptions = {
   owner: Signer
-  guard: SafenetGuard
+  guard?: SafenetGuard
+  saltNonce?: BigNumberish
 }
 
-export async function createGuardedSafe({ owner, guard }: SafeCreationOptions): Promise<Contract> {
+export async function createSafe({ owner, guard, saltNonce }: SafeCreationOptions): Promise<Contract> {
   const { safe: singleton, safeProxyFactory } = await deploySafe()
   const initializer = singleton.interface.encodeFunctionData('setup', [
     [await owner.getAddress()],
@@ -118,18 +119,20 @@ export async function createGuardedSafe({ owner, guard }: SafeCreationOptions): 
     0,
     ethers.ZeroAddress
   ])
-  const saltNonce = 0
+  saltNonce = saltNonce ?? ethers.toBigInt(ethers.randomBytes(32))
   const safeAddress = await safeProxyFactory.createProxyWithNonce.staticCall(singleton, initializer, saltNonce)
   await safeProxyFactory.createProxyWithNonce(singleton, initializer, saltNonce)
   const safe = singleton.attach(safeAddress).connect(owner) as Contract
 
-  await safe.execTransaction(
-    ...(await execTransactionParameters({
-      ...EMPTY_SAFE_TX,
-      to: safe,
-      data: safe.interface.encodeFunctionData('setGuard', [guard.target]),
-      signatures: await preApprovedSignature(owner)
-    }))
-  )
+  if (guard !== undefined) {
+    await safe.execTransaction(
+      ...(await execTransactionParameters({
+        ...EMPTY_SAFE_TX,
+        to: safe,
+        data: safe.interface.encodeFunctionData('setGuard', [guard.target]),
+        signatures: await preApprovedSignature(owner)
+      }))
+    )
+  }
   return safe
 }

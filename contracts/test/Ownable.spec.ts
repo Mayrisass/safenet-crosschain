@@ -3,20 +3,27 @@ import { expect } from 'chai'
 import type { BaseContract } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployGuaranteeEngine, deployGuard } from '../deploy'
+import { deployEntryPoint, deployGuaranteeEngine, deployGuard } from '../deploy'
 
 describe('Ownable', function () {
   async function fixture() {
-    const [_deployer, manager, other] = await ethers.getSigners()
+    const [_deployer, owner, other] = await ethers.getSigners()
 
     const { guaranteeEngine: SafenetGuaranteeEngine } = await deployGuaranteeEngine({
-      manager: manager.address
+      manager: owner.address
     })
     const { guard: SafenetGuard } = await deployGuard({
-      manager: manager.address
+      manager: owner.address
+    })
+    const oneAddress = `0x${'00'.repeat(19)}01`
+    const { entryPoint: SafenetEntryPoint } = await deployEntryPoint({
+      relayer: owner.address,
+      attestationHandler: oneAddress,
+      homeChainId: 1,
+      messenger: oneAddress
     })
 
-    return { manager, other, SafenetGuaranteeEngine, SafenetGuard }
+    return { owner, other, SafenetGuaranteeEngine, SafenetGuard, SafenetEntryPoint }
   }
 
   type Fixture = ReturnType<typeof fixture> extends Promise<infer Fixture> ? Fixture : never
@@ -27,16 +34,16 @@ describe('Ownable', function () {
       describe('Ownable', function () {
         describe('constructor', function () {
           it('Should initialize manager', async function () {
-            const { manager, [contract]: ownable } = await loadFixture(fixture)
-            expect(await ownable.owner()).to.equal(manager.address)
+            const { owner, [contract]: ownable } = await loadFixture(fixture)
+            expect(await ownable.owner()).to.equal(owner.address)
           })
         })
 
         describe('renounceOwnership', function () {
           it('Should renounce ownership of the guard', async function () {
-            const { manager, [contract]: ownable } = await loadFixture(fixture)
+            const { owner, [contract]: ownable } = await loadFixture(fixture)
 
-            await ownable.connect(manager).renounceOwnership()
+            await ownable.connect(owner).renounceOwnership()
             expect(await ownable.owner()).to.equal(ethers.ZeroAddress)
           })
 
@@ -51,9 +58,9 @@ describe('Ownable', function () {
 
         describe('transferOwnership', function () {
           it('Should renounce ownership of the guard', async function () {
-            const { manager, other, [contract]: ownable } = await loadFixture(fixture)
+            const { owner, other, [contract]: ownable } = await loadFixture(fixture)
 
-            await ownable.connect(manager).transferOwnership(other)
+            await ownable.connect(owner).transferOwnership(other)
             expect(await ownable.owner()).to.equal(other.address)
           })
 

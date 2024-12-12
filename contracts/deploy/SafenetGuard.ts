@@ -13,7 +13,7 @@ const SEVEN_DAYS = 7 * 24 * 60 * 60
 export async function deploy({ manager, delay }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
-  manager = await ethers.resolveAddress(manager ?? (await deployer.getAddress()))
+  manager = await ethers.resolveAddress(manager ?? deployer)
   delay = delay ?? SEVEN_DAYS
 
   const SafenetGuard = await ethers.getContractFactory('SafenetGuard')

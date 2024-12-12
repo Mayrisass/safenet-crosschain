@@ -111,14 +111,14 @@ library Attestation {
 
     /**
      * @notice Information about the record kind.
+     * @custom:variant DATA Record arbitrary data without calling a recorder.
      * @custom:variant PRE A pre-transaction record.
      * @custom:variant POST A post-transaction record.
-     * @custom:variant DATA Record arbitrary data without calling a recorder.
      */
     enum RecordKind {
+        DATA,
         PRE,
-        POST,
-        DATA
+        POST
     }
 
     /**
@@ -135,42 +135,44 @@ library Attestation {
 
     /**
      * @notice Returns the domain separator for the Home Chain contract, as defined in the EIP-712 standard.
+     * @param homeChainId The chain ID of the home chain.
+     * @param attestationHandler The address of the attestation handler contract.
      * @return bytes32 The domain separator hash.
      */
-    function getDomainSeparator(uint256 homeChainId, address verifyingContract) internal pure returns (bytes32) {
-        return keccak256(abi.encode(DOMAIN_SEPARATOR_TYPEHASH, homeChainId, verifyingContract));
+    function getDomainSeparator(uint256 homeChainId, address attestationHandler) internal pure returns (bytes32) {
+        return keccak256(abi.encode(DOMAIN_SEPARATOR_TYPEHASH, homeChainId, attestationHandler));
     }
 
     /**
      * @notice Returns the hash of the spends array.
-     * @param spend The array of Spend information.
+     * @param spends The array of Spend information.
      * @return The hash of the spends array.
      */
-    function hashSpends(Spend[] memory spend) internal pure returns (bytes32) {
-        bytes32[] memory hashes = new bytes32[](spend.length);
-        for (uint256 i = 0; i < spend.length; i++) {
-            hashes[i] = keccak256(abi.encode(SPEND_TYPEHASH, spend[i].token, spend[i].amount));
+    function hashSpends(Spend[] memory spends) internal pure returns (bytes32) {
+        bytes32[] memory hashes = new bytes32[](spends.length);
+        for (uint256 i = 0; i < spends.length; i++) {
+            hashes[i] = keccak256(abi.encode(SPEND_TYPEHASH, spends[i].token, spends[i].amount));
         }
         return keccak256(abi.encodePacked(hashes));
     }
 
     /**
      * @notice Returns the hash of the debits array.
-     * @param debit The array of Debit information.
+     * @param debits The array of Debit information.
      * @return The hash of the debits array.
      */
-    function hashDebits(Debit[] memory debit) internal pure returns (bytes32) {
-        bytes32[] memory hashes = new bytes32[](debit.length);
-        for (uint256 i = 0; i < debit.length; i++) {
+    function hashDebits(Debit[] memory debits) internal pure returns (bytes32) {
+        bytes32[] memory hashes = new bytes32[](debits.length);
+        for (uint256 i = 0; i < debits.length; i++) {
             hashes[i] = keccak256(
                 abi.encode(
                     DEBIT_TYPEHASH,
-                    debit[i].chainId,
-                    debit[i].safe,
-                    debit[i].token,
-                    debit[i].amount,
-                    debit[i].feeBeneficiary,
-                    debit[i].feeAmount
+                    debits[i].chainId,
+                    debits[i].safe,
+                    debits[i].token,
+                    debits[i].amount,
+                    debits[i].feeBeneficiary,
+                    debits[i].feeAmount
                 )
             );
         }
@@ -179,14 +181,14 @@ library Attestation {
 
     /**
      * @notice Returns the hash of the records array.
-     * @param record The array of Record information.
+     * @param records The array of Record information.
      * @return The hash of the records array.
      */
-    function hashRecords(Record[] memory record) internal pure returns (bytes32) {
-        bytes32[] memory hashes = new bytes32[](record.length);
-        for (uint256 i = 0; i < record.length; i++) {
+    function hashRecords(Record[] memory records) internal pure returns (bytes32) {
+        bytes32[] memory hashes = new bytes32[](records.length);
+        for (uint256 i = 0; i < records.length; i++) {
             hashes[i] = keccak256(
-                abi.encode(RECORD_TYPEHASH, record[i].kind, record[i].recorder, keccak256(record[i].data))
+                abi.encode(RECORD_TYPEHASH, records[i].kind, records[i].recorder, keccak256(records[i].data))
             );
         }
         return keccak256(abi.encodePacked(hashes));
@@ -194,6 +196,7 @@ library Attestation {
 
     /**
      * @notice Returns the attestation hash for the Safenet Transaction.
+     * @param domainSeparator The domain separator hash.
      * @param attestation The attestation data.
      * @return The attestation hash.
      * @dev TODO: Iteration on the hash format is required.
