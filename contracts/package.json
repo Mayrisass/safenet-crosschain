@@ -13,6 +13,7 @@
     "deploy": "hardhat run script/deploy.ts",
     "test": "hardhat test",
     "test:bench": "hardhat test --grep '@bench'",
+    "test:coverage": "hardhat coverage",
     "test:e2e:setup": "hardhat run script/e2e/setup.ts"
   },
   "dependencies": {

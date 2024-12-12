@@ -15,6 +15,7 @@ node_modules/
 
 # Certora
 .certora_internal
+venv/
 
 # Hardhat files
 cache/
