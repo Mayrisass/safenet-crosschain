@@ -1,0 +1,54 @@
+import { zc } from '@safe-global/safenet-nestjs-shared'
+import { z } from 'zod'
+
+export const EventsListenerConfigSchema = z.object({
+  cron: z.string().default('0 * * * * *'),
+  maxBlocksToProcess: zc.bigint().default(1000n),
+  blockConfirmations: zc.bigint().default(0n)
+})
+export type EventsListenerConfig = z.infer<typeof EventsListenerConfigSchema>
+
+export const ConfigSchema = z
+  .object({
+    node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
+    port: z.coerce.number().positive().optional().default(3001),
+    cors: z.object({
+      origins: z.union([z.coerce.string(), z.coerce.string().array()]).default([])
+    }),
+    db: z.object({
+      type: z.enum(['postgresql']).optional().default('postgresql'),
+      logging: z.coerce.string().array().default([]),
+      postgresql: z
+        .object({
+          host: z.coerce.string().optional().default('localhost'),
+          port: z.coerce.number().optional().default(5432),
+          username: z.coerce.string().optional().default('postgres'),
+          password: z.coerce.string().optional().default('postgres'),
+          database: z.coerce.string().optional().default('postgres')
+        })
+        .optional()
+    }),
+    url: z.string().url(),
+    chains: z.coerce.number().array(),
+    short_names: z.record(z.coerce.number(), z.string()),
+    rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
+    txs_services: z.record(z.coerce.number(), z.string().url()),
+    events_listener: z.record(z.coerce.number(), EventsListenerConfigSchema).optional()
+  })
+  .superRefine((data, ctx) => {
+    // We should also validate that everything is correctly configured for a particular chain
+    // E.g., if we have chains 1 and 2, it shouldn't be a case that there's no processor configured for chain 1
+
+    const chains = new Set(data.chains.map((x) => x.toString()))
+    const txsServices = new Set(Object.keys(data.txs_services))
+
+    const difference = new Set([...chains].filter((x) => !txsServices.has(x)))
+    if (difference.size > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'There is a missing configuration for the following chains: ' + [...difference].join(', ')
+      })
+    }
+  })
+
+export type Config = z.infer<typeof ConfigSchema>

@@ -5,6 +5,7 @@
   "workspaces": [
     "contracts",
     "processor-service",
+    "validator-service",
     "nestjs-shared"
   ],
   "devDependencies": {

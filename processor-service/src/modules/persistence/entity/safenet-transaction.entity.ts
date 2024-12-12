@@ -1,3 +1,4 @@
+import { bigintTransformer } from '@safe-global/safenet-nestjs-shared'
 import { Token } from 'src/libs/types'
 import {
   Column,
@@ -11,8 +12,6 @@ import {
   UpdateDateColumn
 } from 'typeorm'
 import { Address, Hash, Hex } from 'viem'
-
-import { bigintTransformer } from '../../../libs/db/db.utils'
 
 @Entity('safenet_transaction')
 export class SafenetTransactionEntity {

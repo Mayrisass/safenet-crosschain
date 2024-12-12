@@ -1,0 +1,52 @@
+services:
+  validator-db:
+    profiles: ['dev', 'full-stack']
+    image: postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=safenet-validator
+    container_name: validator-db-postgresql
+    volumes:
+      - ./.data/pgdata:/var/lib/postgresql/data
+    ports:
+      - '5435:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  validator-db-test:
+    profiles: ['test']
+    image: postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - SAFENET_JEST_NUM_WORKERS=${SAFENET_JEST_NUM_WORKERS:-4}
+    container_name: validator-db-postgresql-test
+    volumes:
+      - ./scripts/postgres-create-test-databases.sh:/docker-entrypoint-initdb.d/create-databases.sh
+    ports:
+      - '5434:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  validator-api:
+    profiles: ['full-stack']
+    build:
+      context: ..
+      dockerfile: validator-service/Dockerfile
+    container_name: validator-api
+    environment:
+      NODE_ENV: production
+      CONFIG_YAML: /app/.env.yaml
+    ports:
+      - '3001:3001'
+    depends_on:
+      - validator-db

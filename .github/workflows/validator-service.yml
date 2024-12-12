@@ -1,0 +1,68 @@
+name: validator
+
+defaults:
+  run:
+    working-directory: validator-service
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/validator-service.yml
+      - .prettierrc
+      - eslint.config.mjs
+      - package-lock.json
+      - validator-service/**
+      - nestjs-shared/**
+  push:
+    branches:
+      - main
+  release:
+    types: [released]
+
+env:
+  NODE_VERSION: 22
+  DOCKER_IMAGE_REGISTRY: safeglobal
+  DOCKER_IMAGE_NAME: safenet-validator
+  DOCKER_BUILD_IMAGE_TAG: buildcache
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci --include-workspace-root
+      - run: npm run build
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci --include-workspace-root
+      - run: npm run lint
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci --include-workspace-root
+      - run: npm run test:ci
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+      - uses: ArtiomTr/jest-coverage-report-action@v2.3.1
+        with:
+          test-script: npm run test:ci
+          working-directory: validator-service
+          skip-step: all
+          annotations: failed-tests
