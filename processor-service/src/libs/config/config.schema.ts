@@ -12,6 +12,7 @@ export const ConfigSchema = z
   .object({
     node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
     port: z.coerce.number().positive().optional().default(3000),
+    log_level: z.enum(['DEBUG', 'INFO', 'WARN', 'ERROR', 'CRITICAL']).optional().default('INFO'),
     cors: z.object({
       origins: z.union([z.coerce.string(), z.coerce.string().array()]).default([])
     }),
