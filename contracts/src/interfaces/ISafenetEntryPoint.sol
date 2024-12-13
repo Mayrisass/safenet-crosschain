@@ -5,8 +5,8 @@ import {Enum} from "./ISafe.sol";
 import {Attestation} from "../libraries/Attestation.sol";
 
 /**
- * @title EntryPoint Interface
- * @notice An Entrypoint contract interface to interact with the Safe contract in the Safenet ecosystem.
+ * @title Safenet Entry Point Interface
+ * @notice An entry point contract for executing Safenet actions.
  * @dev A processor always interacts with the Safe contracts through this entry point contract. The entry point contract
  *      is responsible for executing the Safe transactions and initiating recording the data using a Recorder contract.
  *      The entry point contract also bridges the attestation to the guarantee engine in home chain.

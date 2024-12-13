@@ -1,4 +1,4 @@
-import type { AddressLike, BigNumberish } from 'ethers'
+import type { AddressLike } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { deterministicDeployment } from './util/create2'
@@ -6,27 +6,21 @@ import { deterministicDeployment } from './util/create2'
 export type DeployOptions = {
   relayer?: AddressLike
   attestationHandler: AddressLike
-  homeChainId: BigNumberish
-  messenger: AddressLike
+  messageSender: AddressLike
 }
 
-export async function deploy({ relayer, attestationHandler, homeChainId, messenger }: DeployOptions) {
+export async function deploy({ relayer, attestationHandler, messageSender }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
   relayer = await ethers.resolveAddress(relayer ?? deployer)
   attestationHandler = await ethers.resolveAddress(attestationHandler)
-  messenger = await ethers.resolveAddress(messenger)
+  messageSender = await ethers.resolveAddress(messageSender)
 
   const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
-  const entryPoint = await deterministicDeployment(SafenetEntryPoint, [
-    relayer,
-    attestationHandler,
-    homeChainId,
-    messenger
-  ])
+  const entryPoint = await deterministicDeployment(SafenetEntryPoint, [relayer, attestationHandler, messageSender])
 
   return {
-    options: { relayer, attestationHandler, homeChainId, messenger },
+    options: { relayer, attestationHandler, messageSender },
     entryPoint
   }
 }

@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {ISafenetEntryPoint} from "./interfaces/ISafenetEntryPoint.sol";
-import {IMessenger} from "./interfaces/IMessenger.sol";
+import {IMessageSender} from "./interfaces/IMessageSender.sol";
 import {IRecorder} from "./interfaces/IRecorder.sol";
 import {ISafe} from "./interfaces/ISafe.sol";
 import {Attestation} from "./libraries/Attestation.sol";
@@ -10,9 +10,8 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {IERC20} from "@openzeppelin/contracts/interfaces/IERC20.sol";
 
 /**
- * @title EntryPoint
- * @notice An Entrypoint contract to interact with the Safe Contract in the Safenet ecosystem.
- *         The EntryPoint contract also stores the required guarantees for validation.
+ * @title Safenet Entry Point
+ * @notice An entry point contract for executing Safenet actions.
  */
 contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
     /**
@@ -29,9 +28,9 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
     bytes32 public immutable ATTESTATION_DOMAIN;
 
     /**
-     * @notice The {IMessenger} implementation for sending attestations to the attestation handler on the home chain.
+     * @notice The {IMessageSender} used to send recorded attestations to the attestation handler on the home chain.
      */
-    address public immutable MESSENGER;
+    address public immutable MESSAGE_SENDER;
 
     /**
      * @notice Mapping from an attestation hash and the timestamp when it was recorded.
@@ -44,22 +43,19 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
     error InvalidAttestationHandler();
 
     /**
-     * @notice Error indicating that the messenger specified at construction is zero.
-     */
-    error InvalidMessenger();
-
-    /**
      * @param relayer The address of the account that relays Safenet actions.
-     * @param messenger The address of the home chain messager to use.
      * @param attestationHandler The address of the verifying contract in Home Chain (Guarantee Engine).
+     * @param messageSender The address of the home chain message sender to use.
      */
-    constructor(address relayer, address attestationHandler, uint256 homeChainId, address messenger) Ownable(relayer) {
+    constructor(address relayer, address attestationHandler, address messageSender) Ownable(relayer) {
         require(attestationHandler != address(0), InvalidAttestationHandler());
-        require(messenger != address(0), InvalidMessenger());
 
         ATTESTATION_HANDLER = attestationHandler;
-        ATTESTATION_DOMAIN = Attestation.getDomainSeparator(homeChainId, attestationHandler);
-        MESSENGER = messenger;
+        ATTESTATION_DOMAIN = Attestation.getDomainSeparator(
+            IMessageSender(messageSender).destinationChain(),
+            attestationHandler
+        );
+        MESSAGE_SENDER = messageSender;
     }
 
     /**
@@ -114,8 +110,8 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
     /**
      * @inheritdoc ISafenetEntryPoint
      */
-    function sendAttestation(bytes32 attestationHash) external onlyOwner onlyRecordedAttestation(attestationHash) {
-        IMessenger(MESSENGER).sendMessage(ATTESTATION_HANDLER, abi.encode(attestationHash));
+    function sendAttestation(bytes32 attestationHash) external onlyRecordedAttestation(attestationHash) {
+        IMessageSender(MESSAGE_SENDER).send(ATTESTATION_HANDLER, abi.encode(attestationHash));
     }
 
     /**

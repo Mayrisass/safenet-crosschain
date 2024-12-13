@@ -3,27 +3,28 @@ import { expect } from 'chai'
 import type { BaseContract } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployEntryPoint, deployGuaranteeEngine, deployGuard } from '../deploy'
+import {
+  deployAttestationHandler,
+  deployEntryPoint,
+  deployGuaranteeEngine,
+  deployGuard,
+  deployLocalMessageSender
+} from '../deploy'
 
 describe('Ownable', function () {
   async function fixture() {
     const [_deployer, owner, other] = await ethers.getSigners()
 
-    const { guaranteeEngine: SafenetGuaranteeEngine } = await deployGuaranteeEngine({
-      manager: owner.address
-    })
-    const { guard: SafenetGuard } = await deployGuard({
-      manager: owner.address
-    })
-    const oneAddress = `0x${'00'.repeat(19)}01`
+    const { guaranteeEngine: SafenetGuaranteeEngine } = await deployGuaranteeEngine({ manager: owner })
+    const { guard: SafenetGuard } = await deployGuard({ manager: owner })
+    const { attestationHandler: SafenetAttestationHandler } = await deployAttestationHandler({ manager: owner })
     const { entryPoint: SafenetEntryPoint } = await deployEntryPoint({
-      relayer: owner.address,
-      attestationHandler: oneAddress,
-      homeChainId: 1,
-      messenger: oneAddress
+      ...(await deployLocalMessageSender()),
+      relayer: owner,
+      attestationHandler: SafenetAttestationHandler
     })
 
-    return { owner, other, SafenetGuaranteeEngine, SafenetGuard, SafenetEntryPoint }
+    return { owner, other, SafenetGuaranteeEngine, SafenetGuard, SafenetAttestationHandler, SafenetEntryPoint }
   }
 
   type Fixture = ReturnType<typeof fixture> extends Promise<infer Fixture> ? Fixture : never
@@ -78,4 +79,6 @@ describe('Ownable', function () {
 
   suite('SafenetGuaranteeEngine')
   suite('SafenetGuard')
+  suite('SafenetAttestationHandler')
+  suite('SafenetEntryPoint')
 })

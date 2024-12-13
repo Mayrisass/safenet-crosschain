@@ -1,23 +1,28 @@
 import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
 import { expect } from 'chai'
+import type { BytesLike, ContractTransactionResponse, EventLog } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployEntryPoint, deployMintableERC20 } from '../deploy'
+import { deployAttestationHandler, deployEntryPoint, deployLocalMessageSender, deployMintableERC20 } from '../deploy'
 import { attestationToArgs, hashAttestation, RecordKind } from './utils/attestation'
 import { createSafe, EMPTY_SAFE_TX, getSafeTxHash, SafeTxParameters, signSafeTx } from './utils/safe'
 
 describe('SafenetEnrtyPoint', function () {
   async function fixture() {
-    const [deployer, relayer, liquidityProvider, safeOwner, other] = await ethers.getSigners()
+    const [deployer, manager, relayer, liquidityProvider, safeOwner, other] = await ethers.getSigners()
 
-    const oneAddress = `0x${'00'.repeat(19)}01`
-    const { chainId } = await ethers.provider.getNetwork()
-    const { entryPoint, options } = await deployEntryPoint({
+    const { attestationHandler } = await deployAttestationHandler({ manager })
+    const { messageSender } = await deployLocalMessageSender()
+    const { entryPoint } = await deployEntryPoint({
       relayer,
-      attestationHandler: oneAddress,
-      homeChainId: chainId,
-      messenger: oneAddress
+      attestationHandler,
+      messageSender
     })
+
+    const { chainId } = await ethers.provider.getNetwork()
+    attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+
+    const domain = { homeChainId: chainId, attestationHandler }
 
     const tokens = await Promise.all(
       ['TOK0', 'TOK1'].map(async (symbol) => {
@@ -46,46 +51,68 @@ describe('SafenetEnrtyPoint', function () {
       return { safeTx, safeTxHash }
     }
 
-    return { relayer, liquidityProvider, safeOwner, other, entryPoint, options, tokens, recorder, safe, hashAndSign }
+    const attestationHashForTransaction = async (transaction: ContractTransactionResponse) => {
+      const receipt = await transaction.wait()
+      const [
+        {
+          args: [attestationHash]
+        }
+      ] = receipt!.logs
+        // eslint-disable-next-line no-prototype-builtins
+        .filter((log): log is EventLog => log.hasOwnProperty('interface'))
+        .filter((log) => log.eventName === 'SafenetAttestation')
+      return attestationHash as BytesLike
+    }
+
+    return {
+      relayer,
+      liquidityProvider,
+      safeOwner,
+      other,
+      attestationHandler,
+      messageSender,
+      entryPoint,
+      domain,
+      tokens,
+      recorder,
+      safe,
+      hashAndSign,
+      attestationHashForTransaction
+    }
   }
 
   describe('constructor', function () {
     it('Should configure the entry point', async function () {
-      const {
-        entryPoint,
-        options: { homeChainId, attestationHandler, messenger }
-      } = await loadFixture(fixture)
-      expect(await entryPoint.ATTESTATION_HANDLER()).to.equal(attestationHandler)
+      const { attestationHandler, messageSender, entryPoint } = await loadFixture(fixture)
+      expect(await entryPoint.ATTESTATION_HANDLER()).to.equal(await attestationHandler.getAddress())
       expect(await entryPoint.ATTESTATION_DOMAIN()).to.equal(
-        ethers.TypedDataEncoder.hashDomain({ chainId: homeChainId, verifyingContract: attestationHandler })
+        ethers.TypedDataEncoder.hashDomain({
+          chainId: await messageSender.destinationChain(),
+          verifyingContract: await attestationHandler.getAddress()
+        })
       )
-      expect(await entryPoint.MESSENGER()).to.equal(messenger)
+      expect(await entryPoint.MESSAGE_SENDER()).to.equal(await messageSender.getAddress())
     })
 
     it('Should revert on invalid attestation handler address', async function () {
-      const [relayer] = await ethers.getSigners()
+      const { relayer, messageSender } = await loadFixture(fixture)
       const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
-      const oneAddress = `0x${'00'.repeat(19)}01`
-      await expect(SafenetEntryPoint.deploy(relayer, ethers.ZeroAddress, 1, oneAddress)).to.be.revertedWithCustomError(
+      await expect(SafenetEntryPoint.deploy(relayer, ethers.ZeroAddress, messageSender)).to.be.revertedWithCustomError(
         SafenetEntryPoint,
         'InvalidAttestationHandler'
       )
     })
 
     it('Should revert on invalid messenger address', async function () {
-      const [relayer] = await ethers.getSigners()
+      const { relayer, attestationHandler } = await loadFixture(fixture)
       const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
-      const oneAddress = `0x${'00'.repeat(19)}01`
-      await expect(SafenetEntryPoint.deploy(relayer, oneAddress, 1, ethers.ZeroAddress)).to.be.revertedWithCustomError(
-        SafenetEntryPoint,
-        'InvalidMessenger'
-      )
+      await expect(SafenetEntryPoint.deploy(relayer, attestationHandler, ethers.ZeroAddress)).to.be.reverted
     })
   })
 
   describe('executeSafenetAction', function () {
     it('Should execute a Safenet action', async function () {
-      const { relayer, liquidityProvider, entryPoint, options, tokens, recorder, safe, hashAndSign } =
+      const { relayer, liquidityProvider, entryPoint, domain, tokens, recorder, safe, hashAndSign } =
         await loadFixture(fixture)
 
       const { safeTx, safeTxHash } = await hashAndSign({})
@@ -128,7 +155,7 @@ describe('SafenetEnrtyPoint', function () {
         .to.emit(tokens[1], 'Transfer')
         .withArgs(liquidityProvider.address, await safe.getAddress(), ethers.parseEther('2'))
         .to.emit(entryPoint, 'SafenetAttestation')
-        .withArgs(await hashAttestation(options, attestation), await attestationToArgs(attestation))
+        .withArgs(await hashAttestation(domain, attestation), await attestationToArgs(attestation))
     })
 
     it('Should revert if not called by the relayer', async function () {
@@ -172,6 +199,30 @@ describe('SafenetEnrtyPoint', function () {
       await expect(entryPoint.connect(relayer).executeSafenetAction(safeTx, [], [], [], ethers.ZeroAddress))
         .to.be.revertedWithCustomError(entryPoint, 'SafeTransactionReverted')
         .withArgs(safeTxHash)
+    })
+  })
+
+  describe('sendAttestation', function () {
+    it('Should send an attestation to the handler', async function () {
+      const { relayer, liquidityProvider, attestationHandler, entryPoint, hashAndSign, attestationHashForTransaction } =
+        await loadFixture(fixture)
+
+      const { safeTx } = await hashAndSign({})
+
+      const execution = await entryPoint.connect(relayer).executeSafenetAction(safeTx, [], [], [], liquidityProvider)
+      const attestationHash = await attestationHashForTransaction(execution)
+
+      await entryPoint.sendAttestation(attestationHash)
+      expect(await attestationHandler.attestations(attestationHash)).to.be.true
+    })
+
+    it('Should revert for non-recorded attestations', async function () {
+      const { entryPoint } = await loadFixture(fixture)
+
+      await expect(entryPoint.sendAttestation(ethers.ZeroHash)).to.be.revertedWithCustomError(
+        entryPoint,
+        'AttestationNotFound'
+      )
     })
   })
 })
