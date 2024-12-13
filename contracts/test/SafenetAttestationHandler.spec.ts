@@ -85,7 +85,7 @@ describe('SafenetAttestationHandler', function () {
       await expect(
         attestationHandler.connect(messageSenderImpersonator).receiveMessage(chainId, entryPoint, attestationHash)
       )
-        .to.emit(attestationHandler, 'SafenetAttestation')
+        .to.emit(attestationHandler, 'SafenetAttestationRecorded')
         .withArgs(attestationHash)
     })
 
