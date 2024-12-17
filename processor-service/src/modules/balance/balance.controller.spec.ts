@@ -3,6 +3,7 @@ import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
+import { zeroAddress } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
@@ -85,8 +86,11 @@ describe('BalanceController', () => {
             chainId: 11155111,
             amount: 1000n,
             token: 'USDC',
-            status: 'PROCESSING',
-            settlementHash: undefined,
+            status: 'PENDING',
+            initTxHash: undefined,
+            executionTxHash: undefined,
+            feeBeneficiary: zeroAddress,
+            feeAmount: 0n,
             id: expect.any(String),
             createdAt: expect.any(Date),
             updatedAt: expect.any(Date),

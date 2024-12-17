@@ -4,7 +4,8 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { AccountPersistence } from './account.persistence'
 import { SafenetAccountEntity } from './entity/safenet-account.entity'
 import { SafenetSafeEntity } from './entity/safenet-safe.entity'
-import { SafenetTransactionEntity, SafenetTransactionFundsSettlementEntity } from './entity/safenet-transaction.entity'
+import { SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
+import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 import { SettlementPersistence } from './settlement.persistence'
 import { TransactionPersistence } from './transaction.persistence'
 
@@ -14,7 +15,7 @@ import { TransactionPersistence } from './transaction.persistence'
       SafenetTransactionEntity,
       SafenetAccountEntity,
       SafenetSafeEntity,
-      SafenetTransactionFundsSettlementEntity
+      SafenetTransactionDebitEntity
     ])
   ],
   providers: [TransactionPersistence, AccountPersistence, SettlementPersistence],

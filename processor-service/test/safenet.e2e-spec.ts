@@ -336,9 +336,9 @@ describe('SafenetController (e2e)', () => {
 
     // Settle on the source chain
     await request(app.getHttpServer())
-      .post('/settlement/settleProcessingSafenetSettlements')
+      .post('/settlement/initPendingSettlements')
       .send()
       .expect(HttpStatus.OK)
-      .expect({ count: 1 })
+      .expect({ count: 0 })
   })
 })

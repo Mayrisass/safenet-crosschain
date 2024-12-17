@@ -120,8 +120,7 @@ export class TransactionController {
     @Body()
     body: any /* change me */
   ): Promise<SimulationResultDTO> {
-    const data = await this.transactionMultisigTxParser.parse({ safe: body.safe, chainId, tx: body })
-    return this.transactionService.runGuaranteeChecks(data)
+    return this.transactionService.runGuaranteeChecks(body.safe, chainId, body)
   }
 
   /**

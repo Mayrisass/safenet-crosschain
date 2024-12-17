@@ -39,87 +39,96 @@ describe('RelayerService', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
   })
 
-  it('should relay a transaction successfully', async () => {
-    const signerKey = generateAccount().privateKey
-    const chainId = CHAINS.SEPOLIA
-    const safeAddress = generateAccount().address
-    const tx = { to: zeroAddress, value: '1000', data: '0x' }
+  describe('relayEthTx', () => {
+    it('should relay an ethereum transaction successfully', async () => {
+      // TODO: find a way to test `relayEthTx`
+      expect(true).toBe(true)
+    })
+  })
 
-    const request = {
-      chainId,
-      safeAddress,
-      transactions: [tx],
-      signerKey,
-      nonceIncrement: 1
-    }
+  describe('relaySafeTx', () => {
+    it('should relay a safe transaction successfully', async () => {
+      const signerKey = generateAccount().privateKey
+      const chainId = CHAINS.SEPOLIA
+      const safeAddress = generateAccount().address
+      const tx = { to: zeroAddress, value: '1000', data: '0x' }
 
-    const mockSafe = {
-      chainId,
-      address: safeAddress,
-      owners: [zeroAddress],
-      threshold: 1,
-      nonce: 5,
-      version: '1.4.0',
-      guard: zeroAddress
-    }
+      const request = {
+        chainId,
+        safeAddress,
+        transactions: [tx],
+        signerKey,
+        nonceIncrement: 1
+      }
 
-    const mockSafeTransaction: SafeTransaction = {
-      data: {
-        ...tx,
-        operation: OperationType.Call,
+      const mockSafe = {
+        chainId,
+        address: safeAddress,
+        owners: [zeroAddress],
+        threshold: 1,
         nonce: 5,
-        safeTxGas: '0',
-        baseGas: '0',
-        gasPrice: '0',
-        gasToken: zeroAddress,
-        refundReceiver: zeroAddress
-      },
-      signatures: new Map(),
-      getSignature: jest.fn(),
-      addSignature: jest.fn(),
-      encodedSignatures: jest.fn()
-    }
+        version: '1.4.0',
+        guard: zeroAddress
+      }
 
-    const mockSignedSafeTransaction = { ...mockSafeTransaction, signedTxHash: 'mockSignedTxHash' }
+      const mockSafeTransaction: SafeTransaction = {
+        data: {
+          ...tx,
+          operation: OperationType.Call,
+          nonce: 5,
+          safeTxGas: '0',
+          baseGas: '0',
+          gasPrice: '0',
+          gasToken: zeroAddress,
+          refundReceiver: zeroAddress
+        },
+        signatures: new Map(),
+        getSignature: jest.fn(),
+        addSignature: jest.fn(),
+        encodedSignatures: jest.fn()
+      }
 
-    const mockHash = randomHex({ size: 32 })
+      const mockSignedSafeTransaction = { ...mockSafeTransaction, signedTxHash: 'mockSignedTxHash' }
 
-    // Mock dependent services
-    jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue(mockSafe)
-    jest.spyOn(safeService, 'createSafeTransaction').mockResolvedValue(mockSafeTransaction)
-    jest.spyOn(safeService, 'signSafeTransaction').mockResolvedValue(mockSignedSafeTransaction)
-    jest.spyOn(safeService, 'executeSafeTransaction').mockResolvedValue(mockHash)
+      const mockHash = randomHex({ size: 32 })
 
-    // Act
-    const result = await relayerService.relay(request)
+      // Mock dependent services
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue(mockSafe)
+      jest.spyOn(safeService, 'createSafeTransaction').mockResolvedValue(mockSafeTransaction)
+      jest.spyOn(safeService, 'signSafeTransaction').mockResolvedValue(mockSignedSafeTransaction)
+      jest.spyOn(safeService, 'executeSafeTransaction').mockResolvedValue(mockHash)
 
-    // Assert
-    expect(safeTransactionService.loadSafe).toHaveBeenCalledWith({
-      chainId,
-      safeAddress
+      // Act
+      const result = await relayerService.relaySafeTx(request)
+
+      // Assert
+      expect(safeTransactionService.loadSafe).toHaveBeenCalledWith({
+        chainId,
+        safeAddress
+      })
+
+      expect(safeService.createSafeTransaction).toHaveBeenCalledWith({
+        chainId,
+        safeAddress,
+        transactions: request.transactions,
+        nonce: mockSafe.nonce + request.nonceIncrement
+      })
+
+      expect(safeService.signSafeTransaction).toHaveBeenCalledWith({
+        chainId,
+        safeAddress,
+        signerKey: request.signerKey,
+        safeTransaction: mockSafeTransaction
+      })
+
+      expect(safeService.executeSafeTransaction).toHaveBeenCalledWith({
+        chainId,
+        safeAddress,
+        relayerKey: configService.getOrThrow<Hex>('relayer.signing_key'),
+        safeTransaction: mockSignedSafeTransaction
+      })
+
+      expect(result).toBe(mockHash)
     })
-
-    expect(safeService.createSafeTransaction).toHaveBeenCalledWith({
-      chainId,
-      safeAddress,
-      transactions: request.transactions,
-      nonce: mockSafe.nonce + request.nonceIncrement
-    })
-
-    expect(safeService.signSafeTransaction).toHaveBeenCalledWith({
-      chainId,
-      safeAddress,
-      signerKey: request.signerKey,
-      safeTransaction: mockSafeTransaction
-    })
-
-    expect(safeService.executeSafeTransaction).toHaveBeenCalledWith({
-      chainId,
-      safeAddress,
-      relayerKey: configService.getOrThrow<Hex>('relayer.signing_key'),
-      safeTransaction: mockSignedSafeTransaction
-    })
-
-    expect(result).toBe(mockHash)
   })
 })

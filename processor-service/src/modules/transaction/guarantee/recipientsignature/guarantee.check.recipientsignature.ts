@@ -150,14 +150,14 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
   // Check
 
   async check(request: ExecTransactionDTO): Promise<SimulationResult> {
-    const { safeTxHash, dataDecoded } = request
+    const { safeTxHash, dataDecoded } = request.safeTx
 
     if (dataDecoded.method !== 'transfer') {
       return this.skipped()
     }
 
     // Extract token, recipient & amount
-    const { symbol } = await this.ethereumERC20Service.getToken({ chainId: request.chainId, token: request.to })
+    const { symbol } = await this.ethereumERC20Service.getToken({ chainId: request.chainId, token: request.safeTx.to })
     const recipient = dataDecoded.parameters[0].value
     const amount = dataDecoded.parameters[1].value
 
@@ -168,7 +168,7 @@ export class RecipientSignatureGuaranteeCheck extends GuaranteeCheck {
         safe: request.safe,
         chainId: request.chainId,
         recipient,
-        message: request.safeTxHash,
+        message: request.safeTx.safeTxHash,
         token: symbol,
         amount
       })

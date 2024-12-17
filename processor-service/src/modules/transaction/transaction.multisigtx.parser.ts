@@ -1,12 +1,11 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { SafeService } from '@safe-global/safenet-nestjs-shared'
-import { Address, Hash, Hex } from 'viem'
+import { Debit, Spend } from '@safe-global/safenet-nestjs-shared'
+import { Address, Hex, zeroAddress } from 'viem'
 
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { BalanceService } from '../balance/balance.service'
-import { ExecTransactionDTO, execTransactionDTOSchema, FundsRequested, FundsSource } from './dto/exectransaction.dto'
 import { FundsSourceNotFoundError } from './transaction.error'
 
 @Injectable()
@@ -47,7 +46,7 @@ export class TransactionMultisigTxParser {
     chainId: number,
     to: Address,
     dataDecoded?: any
-  ): Promise<FundsRequested | undefined> {
+  ): Promise<Spend | undefined> {
     if (dataDecoded) {
       // CowSwap GPv2Settlement
       //https://docs.cow.fi/cow-protocol/reference/contracts/core#deployments
@@ -86,25 +85,35 @@ export class TransactionMultisigTxParser {
   }
 
   /**
+   * Calculate the fee for a given safe and spend
+   * Note: This is a placeholder implementation and should be replaced with the actual fee calculation logic
+   * @param safe Safe address
+   * @param spend Spend
+   * @returns Fee beneficiary and amount
+   */
+  async calculateFee(_safe: Address, _spend: Spend): Promise<{ feeBeneficiary: Address; feeAmount: bigint }> {
+    return {
+      feeBeneficiary: zeroAddress,
+      feeAmount: BigInt(0)
+    }
+  }
+
+  /**
    * Find the source chain for a given funds requested
    * and adjust the funds requested if necessary
    * @param safe Safe address
    * @param chainId Destination chain ID
-   * @param fundsRequested Funds requested
+   * @param spend Funds requested
    * @returns Source chain ID and funds requested
    * @throws NoFundsAvailableOnSourceChainsError
    */
-  async findSourcesForFundsRequested(safe: Address, fundsRequested: FundsRequested): Promise<FundsSource[]> {
-    if (fundsRequested.amount === 0n) {
-      return []
-    }
-
+  private async findSourcesForFundsRequested(safe: Address, spend: Spend): Promise<Debit[]> {
     // Grab the token balance on all chains
-    const balances = await this.balanceService.getTokenBalanceBreakdown(safe, fundsRequested.token)
+    const balances = await this.balanceService.getTokenBalanceBreakdown(safe, spend.token)
 
     // Find the source chains with enough funds
-    const fundsSource: FundsSource[] = []
-    let outstandingFunds = fundsRequested.amount
+    const fundsSources: Debit[] = []
+    let outstandingFunds = spend.amount
     if (balances.availableBalance < outstandingFunds) {
       throw new FundsSourceNotFoundError(safe)
     }
@@ -114,18 +123,29 @@ export class TransactionMultisigTxParser {
       balanceB > balanceA ? 1 : -1
     )
 
+    // Calculate fee
+    const { feeBeneficiary, feeAmount } = await this.calculateFee(safe, spend)
+
+    const defaultField = {
+      token: spend.token,
+      feeBeneficiary,
+      feeAmount
+    }
+
     for (const [chainId, balance] of sortedBalances) {
       if (balance >= outstandingFunds) {
-        fundsSource.push({
+        fundsSources.push({
           chainId: Number(chainId),
-          amount: outstandingFunds
+          amount: outstandingFunds,
+          ...defaultField
         })
         outstandingFunds = 0n
         break
       } else {
-        fundsSource.push({
+        fundsSources.push({
           chainId: Number(chainId),
-          amount: balance
+          amount: balance,
+          ...defaultField
         })
         outstandingFunds -= balance
       }
@@ -135,13 +155,13 @@ export class TransactionMultisigTxParser {
       throw new FundsSourceNotFoundError(safe)
     }
 
-    return fundsSource
+    return fundsSources
   }
 
   /**
-   * Parse a Transaction-Service `tx` and convert it into ExecTransactionDTO
-   * @param {srcChainId, chainId, tx}
-   * @returns ExecTransactionDTO
+   * Parse a Transaction-Service `tx` and extract the funds requested and the debits (if any)
+   * @param request{safe, chainId, tx}
+   * @returns {debits: Debit[], spends: Spend[]}
    */
   async parse({
     safe,
@@ -151,32 +171,17 @@ export class TransactionMultisigTxParser {
     safe: Address
     chainId: number
     tx: any //TODO: Type SafeMultisigTransactionResponse isn't compatible with all TransactionService responses unfortunately (especially pending ones)
-  }): Promise<ExecTransactionDTO> {
+  }): Promise<{ debits: Debit[]; spends: Spend[] }> {
     // Extract the funds requested from the transaction
-    const fundsRequested = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
-    // If there are funds requested, find the source for them
-    const fundsSources = fundsRequested ? await this.findSourcesForFundsRequested(safe, fundsRequested) : []
-
-    // Build the ExecTransactionDTO
-    const execTransactionData: ExecTransactionDTO = {
-      safe,
-      chainId,
-      safeTxHash: tx.safeTxHash as Hash,
-      to: tx.to as Address,
-      value: BigInt(tx.value),
-      data: tx.data as Hex,
-      operation: tx.operation === 0 ? '0' : '1',
-      safeTxGas: BigInt(tx.safeTxGas),
-      baseGas: BigInt(tx.baseGas),
-      gasPrice: BigInt(tx.gasPrice),
-      gasToken: tx.gasToken as Address,
-      refundReceiver: tx.refundReceiver as Address,
-      fundsSources,
-      fundsRequested,
-      signatures: SafeService.encodeSafeSignatureBytesFromConfirmations(tx.confirmations || []),
-      dataDecoded: tx.dataDecoded
+    const spend = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
+    if (!spend || spend.amount === 0n) {
+      return { debits: [], spends: [] }
     }
 
-    return execTransactionDTOSchema.parse(execTransactionData)
+    // If there are funds requested, find the source for them
+    const debits = await this.findSourcesForFundsRequested(safe, spend)
+
+    // Note: We currently only support one spend per transaction
+    return { debits, spends: [spend] }
   }
 }

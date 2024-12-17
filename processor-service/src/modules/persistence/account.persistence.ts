@@ -101,7 +101,7 @@ export class AccountPersistence {
    */
   async activateSafe(chainId: number, safeAddress: Address): Promise<void> {
     if (!(await this.safeRepository.exists({ where: { address: safeAddress, chainId: chainId } }))) {
-      throw new SafeNotFoundException(safeAddress)
+      throw new SafeNotFoundException(safeAddress, chainId)
     }
     await this.safeRepository.update({ address: safeAddress, chainId }, { active: true })
   }
@@ -114,7 +114,7 @@ export class AccountPersistence {
    */
   async deactivateSafe(chainId: number, safeAddress: Address): Promise<void> {
     if (!(await this.safeRepository.exists({ where: { address: safeAddress, chainId: chainId } }))) {
-      throw new SafeNotFoundException(safeAddress)
+      throw new SafeNotFoundException(safeAddress, chainId)
     }
     await this.safeRepository.update({ address: safeAddress, chainId }, { active: false })
   }

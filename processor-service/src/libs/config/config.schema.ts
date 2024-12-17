@@ -58,6 +58,7 @@ export const ConfigSchema = z
     relayer: z.object({
       signing_key: zc.hex()
     }),
+    entrypoints: z.record(z.coerce.number(), zc.address()),
     guards: z.record(z.coerce.number(), zc.address()),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
     txs_services: z.record(z.coerce.number(), z.string().url()),
@@ -71,10 +72,13 @@ export const ConfigSchema = z
 
     const chains = new Set(data.chains.map((x) => x.toString()))
     const processors = new Set(Object.keys(data.processors.safes))
+    const entrypoints = new Set(Object.keys(data.entrypoints))
     const guards = new Set(Object.keys(data.guards))
     const txsServices = new Set(Object.keys(data.txs_services))
 
-    const difference = new Set([...chains].filter((x) => !processors.has(x) || !guards.has(x) || !txsServices.has(x)))
+    const difference = new Set(
+      [...chains].filter((x) => !processors.has(x) || !guards.has(x) || !txsServices.has(x) || !entrypoints.has(x))
+    )
     if (difference.size > 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

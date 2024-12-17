@@ -1,6 +1,7 @@
 import { createMock } from '@golevelup/ts-jest'
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAINS, Safe, SafeNotDeployedError, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { zeroAddress } from 'viem'
 
 import { EthereumService } from '../../../../libs/ethereum/ethereum.service'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
@@ -22,39 +23,47 @@ const SAFE: Safe = {
 
 const request: ExecTransactionDTO = {
   safe: SAFE_ADDR,
-  chainId: 84532,
-  safeTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
-  to: '0x036cbd53842c5426634e7929541ec2318f3dcf7e',
-  value: 0n,
-  data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
-  operation: '0',
-  safeTxGas: 0n,
-  baseGas: 0n,
-  gasPrice: 0n,
-  gasToken: '0x0000000000000000000000000000000000000000',
-  refundReceiver: '0x0000000000000000000000000000000000000000',
-  signatures:
-    '0x0378f727634c6512f9db7b1d98c25d09696ba46a1fb848e576f4094f3cb46301706487e65ddf47b6997d36990d6cda905ea4cdb1b63d99151ccc2fce7658bc141f',
-  fundsRequested: {
-    token: 'USDC',
-    amount: 10000n
+  chainId: CHAINS.BASE_SEPOLIA,
+  liquidityProvider: zeroAddress,
+  safeTx: {
+    safe: SAFE_ADDR,
+    chainId: CHAINS.BASE_SEPOLIA,
+    safeTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
+    to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+    value: 0n,
+    data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
+    operation: '0',
+    safeTxGas: 0n,
+    baseGas: 0n,
+    gasPrice: 0n,
+    gasToken: '0x0000000000000000000000000000000000000000',
+    refundReceiver: '0x0000000000000000000000000000000000000000',
+    signatures:
+      '0x0378f727634c6512f9db7b1d98c25d09696ba46a1fb848e576f4094f3cb46301706487e65ddf47b6997d36990d6cda905ea4cdb1b63d99151ccc2fce7658bc141f',
+    dataDecoded: {
+      method: 'transfer',
+      parameters: [
+        {
+          name: 'to',
+          type: 'address',
+          value: RECIPIENT
+        },
+        {
+          name: 'amount',
+          type: 'uint256',
+          value: '10000000000000000'
+        }
+      ]
+    }
   },
-  dataDecoded: {
-    method: 'transfer',
-    parameters: [
-      {
-        name: 'to',
-        type: 'address',
-        value: RECIPIENT
-      },
-      {
-        name: 'amount',
-        type: 'uint256',
-        value: '10000000000000000'
-      }
-    ]
-  },
-  fundsSources: []
+  spends: [
+    {
+      token: 'USDC',
+      amount: 10000n
+    }
+  ],
+  debits: [],
+  records: []
 }
 
 describe('NoContractRecipientGuaranteeCheck', () => {
@@ -109,7 +118,10 @@ describe('NoContractRecipientGuaranteeCheck', () => {
       .mockRejectedValue(new SafeNotDeployedError(CHAINS.SEPOLIA, SAFE_ADDR))
     jest.spyOn(ethereumService, 'getCode').mockResolvedValue(undefined)
 
-    const result = await service.check({ ...request, dataDecoded: { method: 'not_a_transfer' } })
+    const result = await service.check({
+      ...request,
+      safeTx: { ...request.safeTx, dataDecoded: { method: 'not_a_transfer' } }
+    })
     expect(result.status).toBe(SimulationResultStatus.skipped)
   })
 })

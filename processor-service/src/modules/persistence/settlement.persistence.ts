@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
-import { Address, Hash } from 'viem'
+import { In, Repository } from 'typeorm'
+import { Address } from 'viem'
 
 import { Token } from '../../libs/types'
-import { SafenetTransactionFundsSettlementEntity } from './entity/safenet-transaction.entity'
+import { SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
 import { SettlementNotFoundException } from './persistence.error'
 
 @Injectable()
@@ -12,22 +12,11 @@ export class SettlementPersistence {
   private logger: Logger = new Logger(SettlementPersistence.name)
 
   constructor(
-    @InjectRepository(SafenetTransactionFundsSettlementEntity)
-    private repository: Repository<SafenetTransactionFundsSettlementEntity>
+    @InjectRepository(SafenetTransactionDebitEntity)
+    private repository: Repository<SafenetTransactionDebitEntity>
   ) {}
 
-  async markAsSettled(id: string, settlementHash: Hash): Promise<SafenetTransactionFundsSettlementEntity> {
-    if (!(await this.repository.existsBy({ id }))) {
-      throw new SettlementNotFoundException({ id })
-    }
-
-    await this.repository.update(id, { settlementHash, status: 'SETTLED' })
-
-    const txUpdated = await this.repository.findOneBy({ id })
-    return txUpdated as SafenetTransactionFundsSettlementEntity
-  }
-
-  async getById(id: string): Promise<SafenetTransactionFundsSettlementEntity> {
+  async getById(id: string): Promise<SafenetTransactionDebitEntity> {
     const tx = await this.repository.findOneBy({ id })
     if (!tx) {
       throw new SettlementNotFoundException({ id })
@@ -35,14 +24,18 @@ export class SettlementPersistence {
     return tx
   }
 
-  async getProcessingBySafeAndToken(safe: Address, token: Token): Promise<SafenetTransactionFundsSettlementEntity[]> {
-    const settlements = await this.repository.findBy({ transaction: { safe }, token, status: 'PROCESSING' })
+  async getProcessingBySafeAndToken(safe: Address, token: Token): Promise<SafenetTransactionDebitEntity[]> {
+    const settlements = await this.repository.findBy({
+      transaction: { safe },
+      token,
+      status: In(['PENDING', 'INITIATED', 'CHALLENGED'])
+    })
     return settlements
   }
 
-  async getAllProcessingByChainId(chainId: number): Promise<SafenetTransactionFundsSettlementEntity[]> {
+  async getAllPendingByChainId(chainId: number): Promise<SafenetTransactionDebitEntity[]> {
     const settlements = await this.repository.find({
-      where: { chainId, status: 'PROCESSING' },
+      where: { chainId, status: 'PENDING' },
       relations: { transaction: true }
     })
 

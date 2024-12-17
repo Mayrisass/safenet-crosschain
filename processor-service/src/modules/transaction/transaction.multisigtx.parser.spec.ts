@@ -1,7 +1,7 @@
 import { createMock } from '@golevelup/ts-jest'
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
-import { Address } from 'viem'
+import { Address, zeroAddress } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
@@ -14,7 +14,9 @@ const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 const CHAIN_ID_CHIADO = CHAINS.CHIADO
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
+const USDC_SYMBOL = 'USDC'
 const USDC_TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
+const DAI_SYMBOL = 'DAI'
 const DAI_TOKEN = '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D'
 const AMOUNT = '10000'
 const COW_ORDER_ID =
@@ -82,6 +84,20 @@ describe('SafenetMultisigTxParser', () => {
     transactionMultisigTxParser = app.get<TransactionMultisigTxParser>(TransactionMultisigTxParser)
     balanceService = app.get<BalanceService>(BalanceService)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
+  })
+
+  describe('calculateFee', () => {
+    it('should calculate the fee for a given spend', async () => {
+      const fee = await transactionMultisigTxParser.calculateFee(SAFE_ADDR, {
+        token: USDC_SYMBOL,
+        amount: BigInt(AMOUNT)
+      })
+
+      expect(fee).toEqual({
+        feeBeneficiary: zeroAddress,
+        feeAmount: BigInt(0)
+      })
+    })
   })
 
   describe('parse', () => {
@@ -195,27 +211,26 @@ describe('SafenetMultisigTxParser', () => {
           tx: pendingTx
         })
       ).toMatchObject({
-        safe: SAFE_ADDR,
-        chainId: CHAIN_ID_BASE_SEPOLIA,
-        safeTxHash: pendingTx.safeTxHash,
-        to: pendingTx.to,
-        value: BigInt(pendingTx.value),
-        data: pendingTx.data,
-        operation: pendingTx.operation === 0 ? '0' : '1',
-        safeTxGas: BigInt(pendingTx.safeTxGas),
-        baseGas: BigInt(pendingTx.baseGas),
-        gasPrice: BigInt(pendingTx.gasPrice),
-        gasToken: pendingTx.gasToken,
-        refundReceiver: pendingTx.refundReceiver,
-        signatures: pendingTx.signatures,
-        fundsSources: [
+        spends: [
+          {
+            token: USDC_SYMBOL,
+            amount: BigInt(AMOUNT)
+          }
+        ],
+        debits: [
           {
             chainId: CHAIN_ID_SEPOLIA,
-            amount: 7000n
+            token: USDC_SYMBOL,
+            amount: 7000n,
+            feeBeneficiary: zeroAddress,
+            feeAmount: BigInt(0)
           },
           {
             chainId: CHAIN_ID_CHIADO,
-            amount: 3000n
+            token: USDC_SYMBOL,
+            amount: 3000n,
+            feeBeneficiary: zeroAddress,
+            feeAmount: BigInt(0)
           }
         ]
       })
@@ -247,6 +262,7 @@ describe('SafenetMultisigTxParser', () => {
         pendingPayment: 10000n
       })
 
+      //TODO is it a correct test???
       await expect(
         transactionMultisigTxParser.parse({
           safe: SAFE_ADDR,
@@ -275,21 +291,8 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       expect(result).toMatchObject({
-        safe: SAFE_ADDR,
-        chainId: CHAIN_ID_BASE_SEPOLIA,
-        safeTxHash: pendingTx.safeTxHash,
-        to: pendingTx.to,
-        value: BigInt(pendingTx.value),
-        data: pendingTx.data,
-        operation: pendingTx.operation === 0 ? '0' : '1',
-        safeTxGas: BigInt(pendingTx.safeTxGas),
-        baseGas: BigInt(pendingTx.baseGas),
-        gasPrice: BigInt(pendingTx.gasPrice),
-        gasToken: pendingTx.gasToken,
-        refundReceiver: pendingTx.refundReceiver,
-        signatures: pendingTx.signatures,
-        fundsSources: [],
-        fundsRequested: undefined
+        spends: [],
+        debits: []
       })
     })
 
@@ -333,27 +336,19 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       expect(result).toMatchObject({
-        safe: SAFE_ADDR,
-        chainId: CHAIN_ID_BASE_SEPOLIA,
-        safeTxHash: pendingTx.safeTxHash,
-        to: pendingTx.to,
-        value: BigInt(pendingTx.value),
-        data: pendingTx.data,
-        operation: pendingTx.operation === 0 ? '0' : '1',
-        safeTxGas: BigInt(pendingTx.safeTxGas),
-        baseGas: BigInt(pendingTx.baseGas),
-        gasPrice: BigInt(pendingTx.gasPrice),
-        gasToken: pendingTx.gasToken,
-        refundReceiver: pendingTx.refundReceiver,
-        signatures: pendingTx.signatures,
-        fundsRequested: {
-          token: 'USDC',
-          amount: BigInt(AMOUNT)
-        },
-        fundsSources: [
+        spends: [
+          {
+            token: USDC_SYMBOL,
+            amount: BigInt(AMOUNT)
+          }
+        ],
+        debits: [
           {
             chainId: CHAIN_ID_SEPOLIA,
-            amount: 10000n
+            token: USDC_SYMBOL,
+            amount: BigInt(AMOUNT),
+            feeBeneficiary: zeroAddress,
+            feeAmount: BigInt(0)
           }
         ]
       })
@@ -480,27 +475,19 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       expect(result).toMatchObject({
-        safe: SAFE_ADDR,
-        chainId: CHAIN_ID_SEPOLIA,
-        safeTxHash: pendingTx.safeTxHash,
-        to: pendingTx.to,
-        value: BigInt(pendingTx.value),
-        data: pendingTx.data,
-        operation: pendingTx.operation === 0 ? '0' : '1',
-        safeTxGas: BigInt(pendingTx.safeTxGas),
-        baseGas: BigInt(pendingTx.baseGas),
-        gasPrice: BigInt(pendingTx.gasPrice),
-        gasToken: pendingTx.gasToken,
-        refundReceiver: pendingTx.refundReceiver,
-        signatures: pendingTx.signatures,
-        fundsRequested: {
-          token: 'DAI',
-          amount: BigInt(AMOUNT_DAI)
-        },
-        fundsSources: [
+        spends: [
+          {
+            token: DAI_SYMBOL,
+            amount: BigInt(AMOUNT_DAI)
+          }
+        ],
+        debits: [
           {
             chainId: CHAIN_ID_BASE_SEPOLIA,
-            amount: BigInt(AMOUNT_DAI)
+            token: DAI_SYMBOL,
+            amount: BigInt(AMOUNT_DAI),
+            feeBeneficiary: zeroAddress,
+            feeAmount: BigInt(0)
           }
         ]
       })

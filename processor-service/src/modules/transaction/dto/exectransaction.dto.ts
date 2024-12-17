@@ -1,47 +1,42 @@
-import { zc } from '@safe-global/safenet-nestjs-shared'
-import { zeroAddress } from 'viem'
+import { zc, SafeTxSchema, SpendSchema, DebitSchema, RecordSchema } from '@safe-global/safenet-nestjs-shared'
 import { z } from 'zod'
 
-export const FundsRequestedSchema = z.object({
-  token: z.string(),
-  amount: zc.bigint()
-})
-export type FundsRequested = z.infer<typeof FundsRequestedSchema>
-
-// Using a schema for funds source to allow for future extensibility
-// (e.g., sourcing a different token)
-export const FundsSourceSchema = z.object({
-  chainId: z.number(),
-  amount: zc.bigint()
-})
-export type FundsSource = z.infer<typeof FundsSourceSchema>
-
-export const execTransactionDTOSchema = z
-  .object({
-    safe: zc.address(),
-    chainId: z.number(),
-    safeTxHash: zc.hash(),
-    to: zc.address(),
-    value: zc.bigint().optional().default(0n),
-    data: zc.hex().optional().default('0x'),
-    operation: z.enum(['0', '1']).optional().default('0'),
-    safeTxGas: zc.bigint().optional().default(0n),
-    baseGas: zc.bigint().optional().default(0n),
-    gasPrice: zc.bigint().optional().default(0n),
-    gasToken: zc.address().optional().default(zeroAddress),
-    refundReceiver: zc.address().optional().default(zeroAddress),
-    signatures: zc.hex(),
-    dataDecoded: z.any(),
-    fundsRequested: z.union([FundsRequestedSchema, z.undefined()]).optional(),
-    fundsSources: z.array(FundsSourceSchema).optional()
-  })
-  .required()
-
-export type ExecTransactionDTO = z.infer<typeof execTransactionDTOSchema>
-
+/**
+ * Describe a request to execute a transaction.
+ * Note: This message is send over BullMQ/Redis to trigger the execution of a transaction.
+ * @param safe - The address of the safe
+ * @param chainId - The chain ID
+ * @param safeTxHash - The hash of the transaction
+ */
 export const execTransactionRequestDTOSchema = z.object({
   safe: zc.address(),
   chainId: z.number(),
   safeTxHash: zc.hash()
 })
 export type ExecTransactionRequestDTO = z.infer<typeof execTransactionRequestDTOSchema>
+
+/**
+ * Describe a Safenet transaction
+ * @param safe - The address of the safe
+ * @param chainId - The chain ID
+ * @param liquidityProvider - The address of the liquidity provider
+ * @param safeTx - The Safe transaction
+ * @param spends - The spends of the transaction
+ * @param debits - The debits of the transaction
+ * @param records - The records of the transaction
+ * @param status - The status of the transaction
+ */
+export const execTransactionDTOSchema = z
+  .object({
+    safe: zc.address(),
+    chainId: z.number(),
+    liquidityProvider: zc.address(),
+    safeTx: SafeTxSchema,
+    spends: z.array(SpendSchema),
+    debits: z.array(DebitSchema),
+    records: z.array(RecordSchema),
+    status: z.union([z.undefined(), z.enum(['SUBMITTED', 'EXECUTED', 'FAILED'])]),
+    fulfillmentTxHash: z.union([z.undefined(), zc.hash()])
+  })
+  .required()
+export type ExecTransactionDTO = z.infer<typeof execTransactionDTOSchema>

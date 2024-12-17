@@ -2,7 +2,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
 import { SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
-import { Address, Hash, Hex } from 'viem'
+import { Address, createWalletClient, Hash, Hex, http } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+
+import { EthereumService } from '../../libs/ethereum/ethereum.service'
 
 @Injectable()
 export class RelayerService {
@@ -16,9 +19,35 @@ export class RelayerService {
     @Inject(SafeService)
     private readonly safeService: SafeService,
     @Inject(SafeTransactionService)
-    private readonly safeTransactionService: SafeTransactionService
+    private readonly safeTransactionService: SafeTransactionService,
+    @Inject(EthereumService)
+    private readonly ethereumService: EthereumService
   ) {
     this.relayerPKey = configService.getOrThrow<Hex>('relayer.signing_key')
+  }
+
+  /**
+   * Relays an Ethereum transaction
+   * @param request - The request object containing the chainId, to, value, and data
+   * @returns The transaction hash of the relayed transaction
+   */
+  async relayEthTx(request: { chainId: number; to: Address; value: bigint; data: Hex }): Promise<Hash> {
+    const { chain, transport } = this.ethereumService.getClient(request.chainId)
+
+    const walletClient = createWalletClient({
+      account: privateKeyToAccount(this.relayerPKey),
+      chain,
+      transport: http(transport.url)
+    })
+
+    const hash = await walletClient.sendTransaction({
+      to: request.to,
+      value: request.value,
+      data: request.data,
+      chain
+    })
+
+    return hash
   }
 
   /**
@@ -26,7 +55,7 @@ export class RelayerService {
    * @param request - The request object containing the chainId, safeAddress, transactions, and signerKey
    * @returns The transactionhash of the relayed transaction
    */
-  async relay(request: {
+  async relaySafeTx(request: {
     chainId: number
     safeAddress: Address
     transactions: MetaTransactionData[]

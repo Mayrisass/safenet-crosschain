@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import { Address, Hash } from 'viem'
+import { Hash } from 'viem'
 
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
@@ -16,25 +16,16 @@ export class TransactionPersistence {
     private repository: Repository<SafenetTransactionEntity>
   ) {}
 
-  async store(request: ExecTransactionDTO, processor: Address, executionHash: Hash): Promise<SafenetTransactionEntity> {
-    const entity = await this.repository.save({
-      ...request,
-      fundsReqAmount: request.fundsRequested?.amount || 0n,
-      fundsReqToken: request.fundsRequested?.token || '',
-      processor,
-      executionHash,
-      // SafenetTransactionFundsSettlementEntity
-      fundsSettlements: request.fundsSources.map((s) => ({
-        chainId: s.chainId,
-        amount: s.amount,
-        token: request.fundsRequested?.token || ''
-      }))
-    })
+  async store(request: ExecTransactionDTO): Promise<SafenetTransactionEntity> {
+    const entity = await this.repository.save(request)
     return entity
   }
 
   async getById(id: string): Promise<SafenetTransactionEntity> {
-    const tx = await this.repository.findOne({ where: { id }, relations: { fundsSettlements: true } })
+    const tx = await this.repository.findOne({
+      where: { id },
+      relations: { safeTx: true, spends: true, debits: true, records: true }
+    })
     if (!tx) {
       throw new TransactionNotFoundException({ id })
     }
@@ -42,9 +33,12 @@ export class TransactionPersistence {
   }
 
   async getBySafeTxHash(chainId: number, safeTxHash: Hash): Promise<SafenetTransactionEntity> {
-    const tx = await this.repository.findOne({ where: { chainId, safeTxHash }, relations: { fundsSettlements: true } })
+    const tx = await this.repository.findOne({
+      where: { chainId, safeTx: { safeTxHash } },
+      relations: { safeTx: true, spends: true, debits: true, records: true }
+    })
     if (!tx) {
-      throw new TransactionNotFoundException({ chainId, safeTxHash })
+      throw new TransactionNotFoundException({ chainId, safeTx: { safeTxHash } })
     }
     return tx
   }

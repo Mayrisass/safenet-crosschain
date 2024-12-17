@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { CHAINS, SafeService, SafeTransactionService, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import crypto from 'crypto'
+import { Address, Hex, zeroAddress } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { waitForJobToComplete } from '../../libs/queue/queue.manager.spec'
@@ -22,6 +23,7 @@ const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
+const PROCESSOR_SAFE_ADDR = '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
 
 const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
   safe: SAFE_ADDR,
@@ -144,7 +146,7 @@ describe('TransactionScheduler', () => {
     jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValue(1000000000n) // 1000.000000 USDC
 
     // Mock SafeService
-    jest.spyOn(relayerService, 'relay').mockResolvedValue(EXECUTION_HASH)
+    jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValue(EXECUTION_HASH)
 
     addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
   })
@@ -182,7 +184,7 @@ describe('TransactionScheduler', () => {
         },
         pendingPayment: 0n
       })
-      jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
+      jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(EXECUTION_HASH)
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
 
@@ -192,39 +194,47 @@ describe('TransactionScheduler', () => {
 
       const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
 
-      expect(tx).toEqual({
-        safe: SAFE_ADDR,
-        chainId: DEST_CHAIN_ID,
-        safeTxHash: SAFE_TX_HASH,
-        to: PENDING_MULTISIG_TX.to,
-        value: BigInt(PENDING_MULTISIG_TX.value),
-        data: PENDING_MULTISIG_TX.data,
-        operation: PENDING_MULTISIG_TX.operation.toString(),
-        safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
-        baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
-        gasPrice: BigInt(PENDING_MULTISIG_TX.gasPrice),
-        gasToken: PENDING_MULTISIG_TX.gasToken,
-        refundReceiver: PENDING_MULTISIG_TX.refundReceiver,
-        signatures: expect.any(String),
-        fundsReqToken: 'USDC',
-        fundsReqAmount: 10000n,
+      expect(tx).toMatchObject({
         id: expect.any(String),
         createdAt: expect.any(Date),
         updatedAt: expect.any(Date),
-        processor: expect.any(String),
-        executionHash: EXECUTION_HASH,
-        fundsSettlements: expect.arrayContaining([
+        safe: SAFE_ADDR,
+        chainId: DEST_CHAIN_ID,
+        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        safeTx: {
+          safe: SAFE_ADDR,
+          chainId: DEST_CHAIN_ID,
+          safeTxHash: SAFE_TX_HASH,
+          to: PENDING_MULTISIG_TX.to,
+          value: BigInt(PENDING_MULTISIG_TX.value),
+          data: PENDING_MULTISIG_TX.data as Hex,
+          operation: PENDING_MULTISIG_TX.operation.toString(),
+          safeTxGas: BigInt(PENDING_MULTISIG_TX.safeTxGas),
+          baseGas: BigInt(PENDING_MULTISIG_TX.baseGas),
+          gasToken: PENDING_MULTISIG_TX.gasToken,
+          refundReceiver: PENDING_MULTISIG_TX.refundReceiver as Address,
+          signatures: expect.any(String)
+        },
+        spends: [
+          {
+            amount: 10000n,
+            token: 'USDC'
+          }
+        ],
+        debits: [
           {
             chainId: SRC_CHAIN_ID,
             amount: 10000n,
-            createdAt: expect.any(Date),
-            updatedAt: expect.any(Date),
-            id: expect.any(String),
-            status: 'PROCESSING',
             token: 'USDC',
-            settlementHash: null
+            feeBeneficiary: zeroAddress,
+            feeAmount: 0n,
+            status: 'PENDING',
+            initTxHash: null,
+            executionTxHash: null
           }
-        ])
+        ],
+        status: 'SUBMITTED',
+        fulfillmentTxHash: EXECUTION_HASH
       })
     })
 
@@ -273,14 +283,14 @@ describe('TransactionScheduler', () => {
         },
         pendingPayment: 0n
       })
-      const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
+      const relayMock = jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(EXECUTION_HASH)
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
 
       expect(relayMock).not.toHaveBeenCalled()
     })
 
-    it('should execute transactions with 0 pre-fund, but without a 0 value pre-fund ERC20 transfer', async () => {
+    it('should only relay the transaction if there is no prefunding', async () => {
       const ZERO_PREFUND_TX: SafeMultisigTransactionResponse = {
         ...PENDING_MULTISIG_TX,
         data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000000000',
@@ -326,7 +336,7 @@ describe('TransactionScheduler', () => {
         },
         pendingPayment: 0n
       })
-      const relayMock = jest.spyOn(relayerService, 'relay').mockResolvedValueOnce(EXECUTION_HASH)
+      const relayMock = jest.spyOn(relayerService, 'relayEthTx').mockResolvedValueOnce(EXECUTION_HASH)
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
 
@@ -335,7 +345,7 @@ describe('TransactionScheduler', () => {
       await waitForJobToComplete(job)
 
       expect(relayMock).toHaveBeenCalledTimes(1)
-      expect(relayMock.mock.calls[0][0].transactions).toHaveLength(1)
+      expect(relayMock.mock.calls[0][0].to).toEqual(SAFE_ADDR)
     })
   })
 })

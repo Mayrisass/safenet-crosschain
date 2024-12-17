@@ -1,15 +1,14 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { MetaTransactionData } from '@safe-global/safe-core-sdk-types'
 import { SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
-import * as ethers from 'ethers'
-import { Address, concat, Hex } from 'viem'
+import { Address, encodeFunctionData, Hash, Hex, parseAbi } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { QueueManager } from '../../libs/queue/queue.manager'
 import { AccountService } from '../account/account.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
+import { SafeNotFoundException } from '../persistence/persistence.error'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
@@ -19,12 +18,9 @@ import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipie
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import {
-  InsufficientAllowanceError,
   InvalidGuaranteeIdError,
-  NoGuardError,
   ProcessorInsufficientBalanceError,
-  SkipExecutionConfirmationMissingError,
-  SkipExecutionError
+  SkipExecutionConfirmationMissingError
 } from './transaction.error'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 
@@ -34,6 +30,7 @@ export class TransactionService implements OnModuleInit {
 
   private readonly processorSafes: Record<number, Address>
   private readonly guards: Record<number, Address>
+  private readonly entrypoints: Record<number, Address>
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
   private readonly guaranteesCheckServices = new Map<string, GuaranteeCheck>()
@@ -65,6 +62,7 @@ export class TransactionService implements OnModuleInit {
   ) {
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
     this.guards = configService.getOrThrow<Record<number, Address>>('guards')
+    this.entrypoints = configService.getOrThrow<Record<number, Address>>('entrypoints')
     this.processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
 
@@ -88,25 +86,58 @@ export class TransactionService implements OnModuleInit {
 
   /**
    * Simulate a Safenet transaction against the guarantees
-   * @param request ExecTransactionDTO
+   * @param multisigTx
    * @returns SafenetTransactionEntity
    * @throws InvalidGuaranteeIdError
    */
-  async runGuaranteeChecks(request: ExecTransactionDTO): Promise<SimulationResultDTO> {
+  async runGuaranteeChecks(safe: Address, chainId: number, multisigTx: any): Promise<SimulationResultDTO> {
+    // Parse the multisig transaction to get the spends and debits
+    const { debits, spends } = await this.transactionMultisigTxParser.parse({
+      safe,
+      chainId,
+      tx: multisigTx
+    })
+
+    // Prepare full transient data
+    const execTransactionData: ExecTransactionDTO = {
+      safe,
+      chainId,
+      liquidityProvider: this.processorSafes[chainId],
+      safeTx: {
+        safe,
+        chainId,
+        safeTxHash: multisigTx.safeTxHash as Hash,
+        value: BigInt(multisigTx.value),
+        to: multisigTx.to,
+        data: multisigTx.data as Hex,
+        operation: multisigTx.operation === 0 ? '0' : '1',
+        safeTxGas: BigInt(multisigTx.safeTxGas),
+        baseGas: BigInt(multisigTx.baseGas),
+        gasPrice: BigInt(multisigTx.gasPrice),
+        gasToken: multisigTx.gasToken,
+        refundReceiver: multisigTx.refundReceiver as Address,
+        signatures: multisigTx.signatures as Hex,
+        dataDecoded: multisigTx.dataDecoded
+      },
+      debits,
+      spends,
+      records: []
+    }
+
     const response: SimulationResultDTO = {
       hasError: false,
       hasPending: false,
       results: []
     }
 
-    const { guarantees } = await this.accountService.getAccountByHandle(request.safe)
+    const { guarantees } = await this.accountService.getAccountByHandle(safe)
 
     for (const guarantee of guarantees) {
       const guaranteeCheckService = this.guaranteesCheckServices.get(guarantee)
       if (!guaranteeCheckService) {
         throw new InvalidGuaranteeIdError(guarantee)
       }
-      const result = await guaranteeCheckService.check(request)
+      const result = await guaranteeCheckService.check(execTransactionData)
       response.results.push(result)
 
       if (result.status === SimulationResultStatus.failure) {
@@ -156,132 +187,178 @@ export class TransactionService implements OnModuleInit {
       throw new SkipExecutionConfirmationMissingError(request)
     }
 
-    // Parse the multisig transaction
-    const execTransactionData = await this.transactionMultisigTxParser.parse({
+    // Get Safenet account
+    const account = await this.accountService.getAccountByHandle(request.safe)
+    if (!account.safes.find((safe) => safe.chainId === request.chainId)) {
+      // Throw an error if safenet is not enabled on the spend chain
+      throw new SafeNotFoundException(request.safe, request.chainId)
+    }
+
+    // Parse the multisig transaction to get the spends and debits
+    const { debits, spends } = await this.transactionMultisigTxParser.parse({
       safe: request.safe,
       chainId: request.chainId,
       tx: multisigTx
     })
-
-    // Run guarantee checks
-    const result = await this.runGuaranteeChecks(execTransactionData)
-    if (result.hasError || result.hasPending) {
-      throw new SkipExecutionError(result)
-    }
-
-    const transactions: MetaTransactionData[] = []
-
-    // Perform extra verification if the transaction requires prefunding from the processor
-    if (execTransactionData.fundsRequested && execTransactionData.fundsSources.length > 0) {
-      // Load user-safe on source chains
-      const sourceGuardChecks = execTransactionData.fundsSources.map(({ chainId }) =>
-        this.safeTransactionService
-          .loadSafe({
-            chainId,
-            safeAddress: request.safe
-          })
-          .then((safe) => {
-            if (safe.guard !== this.guards[chainId]) {
-              throw new NoGuardError(safe.address, this.guards[chainId], chainId)
-            }
-            return safe
-          })
-      )
-      await Promise.all(sourceGuardChecks)
-
-      // Tokens on source and destination chains
-      const tokenDestAddress = this.tokens[execTransactionData.fundsRequested.token][request.chainId]
-
-      // Check balance of the processor-safe (liquidity pool)
-      const processorTokenBalance = await this.ethereumERC20Service.getBalance({
-        chainId: request.chainId,
-        token: tokenDestAddress,
-        account: this.processorSafes[request.chainId]
-      })
-      if (processorTokenBalance < execTransactionData.fundsRequested.amount) {
-        throw new ProcessorInsufficientBalanceError(tokenDestAddress, request.chainId)
+    debits.forEach(({ chainId }) => {
+      if (!account.safes.find((safe) => safe.chainId === chainId)) {
+        // Throw an error if safenet is not enabled on the debit chain
+        throw new SafeNotFoundException(request.safe, chainId)
       }
-
-      // Verify the allowances on all source chains
-      const allowanceChecks: Promise<void>[] = []
-      execTransactionData.fundsSources.forEach(({ chainId, amount }) => {
-        const tokenSrcAddress = this.tokens[execTransactionData.fundsRequested!.token][chainId]
-
-        allowanceChecks.push(
-          this.ethereumERC20Service
-            .getAllowance({
-              chainId,
-              token: tokenSrcAddress,
-              owner: request.safe,
-              spender: this.processorSafes[chainId]
-            })
-            .then((allowance) => {
-              if (allowance < amount) {
-                throw new InsufficientAllowanceError(
-                  request.safe,
-                  this.processorSafes[chainId],
-                  tokenSrcAddress,
-                  chainId
-                )
-              }
-            })
-        )
-      })
-
-      await Promise.all(allowanceChecks)
-
-      // TODO: Check there is no other allowance that could front-run the processor allowance
-      // TODO: Check if there is no module that could front-run the processor allowance
-
-      // Add pre-funding transaction
-      transactions.push({
-        to: tokenDestAddress,
-        value: '0',
-        data: EthereumERC20Service.encodeERC20Transfer({
-          recipient: request.safe,
-          amount: execTransactionData.fundsRequested.amount
-        })
-      })
-    }
-
-    // Processor signature to pass the guard
-    // coSignerSignature = await signMessage({
-    //   message: { raw: request.safeTxHash },
-    //   privateKey: this.processorPKey
-    // })
-    // Non-EIP-191 signature required by Guard.sol:l113
-    const signer = new ethers.utils.SigningKey(this.processorPKey)
-    const processorSignature = ethers.utils.joinSignature(signer.signDigest(request.safeTxHash)) as Hex
-
-    // Add user transaction
-    transactions.push({
-      to: request.safe,
-      value: '0',
-      data: SafeService.encodeSafeExecTransaction({
-        to: execTransactionData.to,
-        value: execTransactionData.value,
-        data: execTransactionData.data,
-        operation: parseInt(execTransactionData.operation),
-        safeTxGas: execTransactionData.safeTxGas,
-        baseGas: execTransactionData.baseGas,
-        gasPrice: execTransactionData.gasPrice,
-        gasToken: execTransactionData.gasToken,
-        refundReceiver: execTransactionData.refundReceiver,
-        signatures: concat([execTransactionData.signatures, processorSignature]) // Inject the processor signature at the end
-      })
     })
 
+    // Prepare full transient data
+    const execTransactionData: ExecTransactionDTO = {
+      safe: request.safe,
+      chainId: request.chainId,
+      liquidityProvider: this.processorSafes[request.chainId],
+      status: undefined,
+      fulfillmentTxHash: undefined,
+      safeTx: {
+        safe: request.safe,
+        chainId: request.chainId,
+        safeTxHash: multisigTx.safeTxHash as Hash,
+        value: BigInt(multisigTx.value),
+        to: multisigTx.to,
+        data: multisigTx.data as Hex,
+        operation: multisigTx.operation === 0 ? '0' : '1',
+        safeTxGas: BigInt(multisigTx.safeTxGas),
+        baseGas: BigInt(multisigTx.baseGas),
+        gasPrice: BigInt(multisigTx.gasPrice),
+        gasToken: multisigTx.gasToken,
+        refundReceiver: multisigTx.refundReceiver as Address,
+        signatures: SafeService.encodeSafeSignatureBytesFromConfirmations(multisigTx.confirmations || []),
+        dataDecoded: multisigTx.dataDecoded
+      },
+      debits,
+      spends,
+      records: []
+    }
+
+    // Run guarantee/security checks
+    // TODO: Uncomment this when the guarantee checks are implemented
+    // const result = await this.runGuaranteeChecks(execTransactionData)
+    // if (result.hasError || result.hasPending) {
+    //   throw new SkipExecutionError(result)
+    // }
+
+    //////////////////////////////////////////////////////////////
+    // If there is no funds requested or the token is not supported,
+    // we don't need to prefund the transaction and can directly relay the transaction
+    //////////////////////////////////////////////////////////////
+    if (execTransactionData.spends.length === 0) {
+      const hash = await this.relayerService.relayEthTx({
+        chainId: request.chainId,
+        to: request.safe,
+        value: BigInt(0),
+        data: SafeService.encodeSafeExecTransaction({
+          to: execTransactionData.safeTx.to,
+          value: execTransactionData.safeTx.value,
+          data: execTransactionData.safeTx.data,
+          operation: parseInt(execTransactionData.safeTx.operation),
+          safeTxGas: execTransactionData.safeTx.safeTxGas,
+          baseGas: execTransactionData.safeTx.baseGas,
+          gasPrice: execTransactionData.safeTx.gasPrice,
+          gasToken: execTransactionData.safeTx.gasToken,
+          refundReceiver: execTransactionData.safeTx.refundReceiver,
+          signatures: execTransactionData.safeTx.signatures
+        })
+      })
+
+      // Log the safenet transaction in DB
+      const tx = await this.transactionPersistence.store({
+        ...execTransactionData,
+        status: 'SUBMITTED',
+        fulfillmentTxHash: hash
+      })
+
+      return tx
+    }
+
+    //////////////////////////////////////////////////////////////
+    // Otherwise prepare Safenet transaction with settlement
+    //////////////////////////////////////////////////////////////
+    const token = execTransactionData.debits[0].token
+    const tokenDestAddress = this.tokens[token][request.chainId]
+
+    const execSafenetActionArgs = {
+      safeTx: {
+        safe: request.safe,
+        to: execTransactionData.safeTx.to,
+        value: execTransactionData.safeTx.value,
+        data: execTransactionData.safeTx.data,
+        operation: parseInt(execTransactionData.safeTx.operation),
+        safeTxGas: execTransactionData.safeTx.safeTxGas,
+        baseGas: execTransactionData.safeTx.baseGas,
+        gasPrice: execTransactionData.safeTx.gasPrice,
+        gasToken: execTransactionData.safeTx.gasToken,
+        refundReceiver: execTransactionData.safeTx.refundReceiver,
+        signatures: execTransactionData.safeTx.signatures
+      },
+      spends: execTransactionData.spends.map((spend) => ({
+        ...spend,
+        token: tokenDestAddress
+      })),
+      debits: execTransactionData.debits.map((debit) => ({
+        ...debit,
+        safe: request.safe,
+        token: this.tokens[token][debit.chainId]
+      })),
+      records: [],
+      liquidityProvider: this.processorSafes[request.chainId]
+    }
+
+    // Check balance of the processor-safe (liquidity pool)
+    const liquidityPoolBalance = await this.ethereumERC20Service.getBalance({
+      chainId: request.chainId,
+      token: tokenDestAddress,
+      account: execSafenetActionArgs.liquidityProvider
+    })
+    if (liquidityPoolBalance < execTransactionData.spends[0].amount) {
+      throw new ProcessorInsufficientBalanceError(tokenDestAddress, request.chainId)
+    }
+
     // Relay the transaction
-    const hash = await this.relayerService.relay({
+    // Note: The transaction is relayed to the EntryPoint through the Processor Safe (owner of EntryPoint)
+    const hash = await this.relayerService.relaySafeTx({
       chainId: request.chainId,
       safeAddress: this.processorSafes[request.chainId],
-      transactions,
+      transactions: [
+        {
+          to: this.entrypoints[request.chainId],
+          value: '0',
+          data: encodeFunctionData({
+            abi: parseAbi([
+              'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
+              'struct SafeTx { address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
+              'struct Spend { address token; uint256 amount; }',
+              'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
+              'struct Record { uint8 kind; address recorder; bytes data; }'
+            ]),
+            functionName: 'executeSafenetAction',
+            args: [
+              execSafenetActionArgs.safeTx,
+              execSafenetActionArgs.spends,
+              execSafenetActionArgs.debits.map((debit) => ({
+                ...debit,
+                chainId: BigInt(debit.chainId)
+              })),
+              execSafenetActionArgs.records,
+              this.processorSafes[request.chainId] // liquidity provider
+            ]
+          })
+        }
+      ],
       signerKey: this.processorPKey,
       nonceIncrement: options.nonceIncrement
     })
 
     // Log the safenet transaction in DB
-    const tx = await this.transactionPersistence.store(execTransactionData, this.processorSafes[request.chainId], hash)
+    const tx = await this.transactionPersistence.store({
+      ...execTransactionData,
+      status: 'SUBMITTED',
+      fulfillmentTxHash: hash
+    })
 
     return tx
   }
