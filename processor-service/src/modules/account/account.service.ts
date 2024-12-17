@@ -1,11 +1,19 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { Address, getAddress, Hex, Log, parseAbiItem, slice } from 'viem'
+import { Address, getAddress, Hex, parseAbiItem, slice } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { Event } from '../../libs/ethereum/ethereum.service'
 import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { SafenetAccountDTO } from './dto/safenet-account.dto'
+
+export const eventsAbis = {
+  GuaranteeInstalled: parseAbiItem('event GuaranteeInstalled(address indexed account, address guarantee)'),
+  GuaranteeUninstalled: parseAbiItem('event GuaranteeUninstalled(address indexed account, address guarantee)'),
+  ChangedGuard130: parseAbiItem('event ChangedGuard(address guard)'),
+  ChangedGuard141: parseAbiItem('event ChangedGuard(address indexed guard)')
+}
 
 @Injectable()
 export class AccountService implements OnModuleInit {
@@ -13,7 +21,9 @@ export class AccountService implements OnModuleInit {
 
   private readonly chainIds: Array<number>
   private readonly guards: Record<number, Address>
-  private readonly guarantees: Array<string>
+  private readonly homeChainId: number
+  private readonly guaranteeEngineAddress: Address
+  private readonly guaranteeEngineStartBlock: bigint
 
   constructor(
     @Inject(ConfigService)
@@ -25,11 +35,13 @@ export class AccountService implements OnModuleInit {
   ) {
     this.chainIds = configService.getOrThrow<Array<number>>('chains')
     this.guards = configService.getOrThrow<Record<number, Address>>('guards')
-    this.guarantees = configService.getOrThrow<Array<string>>('guarantees')
+    this.homeChainId = configService.getOrThrow<number>('home_chain')
+    this.guaranteeEngineAddress = this.configService.getOrThrow<Address>('guarantee_engine.address')
+    this.guaranteeEngineStartBlock = this.configService.getOrThrow<bigint>('guarantee_engine.start_block')
   }
 
   async onModuleInit() {
-    // Start listening to events
+    // Start listening to events `ChangedGuard` on all supported chains
     for (const chainId of this.chainIds) {
       await this.ethereumEventListenerService.registerEventListener({
         jobName: 'changed-guard',
@@ -37,12 +49,39 @@ export class AccountService implements OnModuleInit {
         onEventCallback: this.onChangedGuard.bind(this),
         eventDefinition: {
           events: [
-            parseAbiItem('event ChangedGuard(address indexed guard)'), // v1.4.1+
-            parseAbiItem('event ChangedGuard(address guard)') // before v1.4.1
+            eventsAbis.ChangedGuard130, // before v1.4.1
+            eventsAbis.ChangedGuard141 // v1.4.1+
           ]
         }
       })
     }
+
+    // start listening to `GuaranteeInstalled` on home chain
+    await this.ethereumEventListenerService.registerEventListener({
+      jobName: 'guarantee-installed',
+      chainId: this.homeChainId,
+      onEventCallback: this.onGuaranteeInstalled.bind(this),
+      eventDefinition: {
+        address: this.guaranteeEngineAddress,
+        event: eventsAbis.GuaranteeInstalled
+      },
+      options: {
+        startBlock: this.guaranteeEngineStartBlock
+      }
+    })
+    // start listening to `GuaranteeUninstalled` on home chain
+    await this.ethereumEventListenerService.registerEventListener({
+      jobName: 'guarantee-uninstalled',
+      chainId: this.homeChainId,
+      onEventCallback: this.onGuaranteeUninstalled.bind(this),
+      eventDefinition: {
+        address: this.guaranteeEngineAddress,
+        event: eventsAbis.GuaranteeUninstalled
+      },
+      options: {
+        startBlock: this.guaranteeEngineStartBlock
+      }
+    })
   }
 
   /**
@@ -51,7 +90,7 @@ export class AccountService implements OnModuleInit {
    * @param chainId Chain ID
    * @param event Log Event
    */
-  async onChangedGuard(chainId: number, event: Log): Promise<void> {
+  async onChangedGuard(chainId: number, event: Event): Promise<void> {
     const safeAddress = getAddress(event.address)
 
     // Extract the address of the guard
@@ -66,7 +105,7 @@ export class AccountService implements OnModuleInit {
 
     if (guard === this.guards[chainId]) {
       // Note: default to all available guarantees
-      await this.registerSafe({ safeAddress, chainId, guarantees: this.guarantees })
+      await this.registerSafe({ safeAddress, chainId })
     } else {
       await this.unregisterSafe({ safeAddress, chainId })
     }
@@ -74,17 +113,9 @@ export class AccountService implements OnModuleInit {
 
   /**
    * Register a Safenet-enabled Safe in the processor DB.
-   * @param request {safeAddress: Address, chainId: number, guarantees: string[]}
+   * @param request {safeAddress: Address, chainId: number}
    */
-  async registerSafe({
-    safeAddress,
-    chainId,
-    guarantees
-  }: {
-    safeAddress: Address
-    chainId: number
-    guarantees: string[]
-  }): Promise<void> {
+  async registerSafe({ safeAddress, chainId }: { safeAddress: Address; chainId: number }): Promise<void> {
     this.logger.log({ msg: 'Register Safenet account', safeAddress, chainId })
 
     // Find account
@@ -92,7 +123,7 @@ export class AccountService implements OnModuleInit {
 
     // Create account if not exist
     if (!account) {
-      await this.accountPersistence.createAccount(safeAddress, guarantees, [
+      await this.accountPersistence.createAccount(safeAddress, [
         { chainId, address: safeAddress, guard: this.guards[chainId] }
       ])
       return
@@ -136,6 +167,34 @@ export class AccountService implements OnModuleInit {
     if (safe && safe.active) {
       await this.accountPersistence.deactivateSafe(chainId, safeAddress)
     }
+  }
+
+  /**
+   * Handle the GuaranteeInstalled event
+   * Triggered by Ethereum EventsListener
+   * @param chainId Chain ID
+   * @param event Log Event
+   */
+  async onGuaranteeInstalled(_chainId: number, event: Event<typeof eventsAbis.GuaranteeInstalled>): Promise<void> {
+    const account = getAddress(event.args.account)
+    const guarantee = getAddress(event.args.guarantee)
+
+    // Add guarantee to account
+    await this.accountPersistence.addGuaranteeToAccount(account, guarantee)
+  }
+
+  /**
+   * Handle the GuaranteeUninstalled event
+   * Triggered by Ethereum EventsListener
+   * @param chainId Chain ID
+   * @param event Log Event
+   */
+  async onGuaranteeUninstalled(_chainId: number, event: Event<typeof eventsAbis.GuaranteeUninstalled>): Promise<void> {
+    const account = getAddress(event.args.account)
+    const guarantee = getAddress(event.args.guarantee)
+
+    // Remove guarantee from account
+    await this.accountPersistence.removeGuaranteeFromAccount(account, guarantee)
   }
 
   /**

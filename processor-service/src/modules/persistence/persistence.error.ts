@@ -39,3 +39,15 @@ export class SettlementNotFoundException extends HttpException {
     super(`Settlement ${JSON.stringify(criteria)} not found`, HttpStatus.NOT_FOUND)
   }
 }
+
+export class GuaranteeAlreadyExistException extends HttpException {
+  constructor(safe: Address, guarantee: Address) {
+    super(`Guarantee ${guarantee} already exists for safe ${safe}`, HttpStatus.CONFLICT)
+  }
+}
+
+export class GuaranteeNotFoundException extends HttpException {
+  constructor(safe: Address, guarantee: Address) {
+    super(`Guarantee ${guarantee} not found for safe ${safe}`, HttpStatus.NOT_FOUND)
+  }
+}

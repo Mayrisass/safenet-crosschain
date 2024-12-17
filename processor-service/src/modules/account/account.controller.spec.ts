@@ -50,8 +50,7 @@ describe('AccountController', () => {
     it('should return the Safenet account', async () => {
       await accountService.registerSafe({
         chainId: CHAIN_ID_SEPOLIA,
-        safeAddress: SAFE_ADDR,
-        guarantees: []
+        safeAddress: SAFE_ADDR
       })
 
       await supertest(app.getHttpServer())

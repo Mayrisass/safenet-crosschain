@@ -50,6 +50,7 @@ export const ConfigSchema = z
       })
       .optional(),
     chains: z.coerce.number().array(),
+    home_chain: z.coerce.number(),
     short_names: z.record(z.coerce.number(), z.string()),
     processors: z.object({
       safes: z.record(z.coerce.number(), zc.address()),
@@ -58,12 +59,15 @@ export const ConfigSchema = z
     relayer: z.object({
       signing_key: zc.hex()
     }),
+    guarantee_engine: z.object({
+      address: zc.address(),
+      start_block: zc.bigint()
+    }),
     entrypoints: z.record(z.coerce.number(), zc.address()),
     guards: z.record(z.coerce.number(), zc.address()),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
     txs_services: z.record(z.coerce.number(), z.string().url()),
     tokens: z.record(z.string(), z.record(z.coerce.number(), zc.address())),
-    guarantees: z.string().array().optional(),
     events_listener: z.record(z.coerce.number(), EventsListenerConfigSchema).optional()
   })
   .superRefine((data, ctx) => {

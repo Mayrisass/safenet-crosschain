@@ -176,11 +176,10 @@ describe('SafenetController (e2e)', () => {
     addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
   })
 
-  const registerSafe = async ({ chainId, safeAddress, guarantees = [] }) => {
+  const registerSafe = async ({ chainId, safeAddress }) => {
     await accountService.registerSafe({
       chainId,
-      safeAddress,
-      guarantees
+      safeAddress
     })
   }
 
@@ -224,8 +223,7 @@ describe('SafenetController (e2e)', () => {
           '84532': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD',
           '11155111': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD',
           '11155420': '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
-        },
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+        }
       }
     })
   })

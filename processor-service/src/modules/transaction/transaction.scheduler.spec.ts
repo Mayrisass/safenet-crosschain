@@ -113,13 +113,11 @@ describe('TransactionScheduler', () => {
   beforeEach(async () => {
     await accountService.registerSafe({
       chainId: SRC_CHAIN_ID,
-      safeAddress: SAFE_ADDR,
-      guarantees: []
+      safeAddress: SAFE_ADDR
     })
     await accountService.registerSafe({
       chainId: DEST_CHAIN_ID,
-      safeAddress: SAFE_ADDR,
-      guarantees: []
+      safeAddress: SAFE_ADDR
     })
 
     // Mock SafeTransactionService

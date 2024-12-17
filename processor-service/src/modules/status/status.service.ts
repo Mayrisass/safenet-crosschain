@@ -28,8 +28,7 @@ export class StatusService {
       chains: this.configService.getOrThrow<number[]>('chains'),
       guards: this.configService.getOrThrow<Record<number, Address>>('guards'),
       tokens: this.configService.getOrThrow<Record<string, Record<number, Address>>>('tokens'),
-      processors: this.configService.getOrThrow<Record<number, Address>>('processors.safes'),
-      guarantees: this.configService.getOrThrow<Array<string>>('guarantees')
+      processors: this.configService.getOrThrow<Record<number, Address>>('processors.safes')
     }
   }
 

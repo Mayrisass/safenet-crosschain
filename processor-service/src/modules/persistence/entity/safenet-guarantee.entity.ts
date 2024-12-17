@@ -1,4 +1,5 @@
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm'
+import { Address } from 'viem'
 
 import { SafenetAccountEntity } from './safenet-account.entity'
 
@@ -8,7 +9,7 @@ export class SafenetAccountGuaranteeEntity {
   id!: string
 
   @Column({ type: 'varchar' })
-  guarantee!: string
+  guarantee!: Address
 
   @ManyToOne(() => SafenetAccountEntity, (account) => account.guarantees)
   @JoinColumn([{ name: 'accountId', referencedColumnName: 'id' }])

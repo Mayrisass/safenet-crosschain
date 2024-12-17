@@ -4,10 +4,13 @@ import { Repository } from 'typeorm'
 import { Address } from 'viem'
 
 import { SafenetAccountEntity } from './entity/safenet-account.entity'
+import { SafenetAccountGuaranteeEntity } from './entity/safenet-guarantee.entity'
 import { SafenetSafeEntity } from './entity/safenet-safe.entity'
 import {
   AccountAlreadyExistException,
   AccountNotFoundException,
+  GuaranteeAlreadyExistException,
+  GuaranteeNotFoundException,
   SafeAlreadyExistException,
   SafeNotFoundException
 } from './persistence.error'
@@ -20,7 +23,9 @@ export class AccountPersistence {
     @InjectRepository(SafenetSafeEntity)
     private safeRepository: Repository<SafenetSafeEntity>,
     @InjectRepository(SafenetAccountEntity)
-    private accountRepository: Repository<SafenetAccountEntity>
+    private accountRepository: Repository<SafenetAccountEntity>,
+    @InjectRepository(SafenetAccountGuaranteeEntity)
+    private guaranteeRepository: Repository<SafenetAccountGuaranteeEntity>
   ) {}
 
   /**
@@ -50,26 +55,18 @@ export class AccountPersistence {
   /**
    * Create an account with optional Safes and Guarantees
    * @param handle Account handle
-   * @param guarantees Array of guarantees
    * @param safes Array of Safes
    * @returns SafenetAccountEntity
    * @throws AccountAlreadyExistException
    */
   async createAccount(
     handle: string,
-    guarantees: string[],
     safes: { chainId: number; address: Address; guard: Address }[]
   ): Promise<SafenetAccountEntity> {
     if (await this.accountExistsByHandle(handle)) {
       throw new AccountAlreadyExistException(handle)
     }
-    return this.accountRepository.save({
-      handle,
-      safes,
-      guarantees: guarantees.map((guarantee) => ({
-        guarantee
-      }))
-    })
+    return this.accountRepository.save({ handle, safes })
   }
 
   /**
@@ -84,13 +81,46 @@ export class AccountPersistence {
     if (!account) {
       throw new AccountNotFoundException(handle)
     }
-    if (account.safes.find(({ address, chainId }) => address === safe.address && chainId === safe.chainId)) {
+    if (account.safes.some(({ address, chainId }) => address === safe.address && chainId === safe.chainId)) {
       throw new SafeAlreadyExistException(safe.address)
     }
-    await this.safeRepository.save({
-      ...safe,
-      account: account
-    })
+    await this.safeRepository.save({ ...safe, account })
+  }
+
+  /**
+   * Add a Guarantee to an existing account
+   * @param handle Account handle
+   * @param guarantee Guarantee to add
+   * @throws AccountNotFoundException
+   * @throws GuaranteeAlreadyExistException
+   */
+  async addGuaranteeToAccount(handle: string, guarantee: Address): Promise<void> {
+    const account = await this.getAccountByHandle(handle)
+    if (!account) {
+      throw new AccountNotFoundException(handle)
+    }
+    if (account.guarantees.some(({ guarantee }) => guarantee === guarantee)) {
+      throw new GuaranteeAlreadyExistException(handle, guarantee)
+    }
+    await this.guaranteeRepository.save({ guarantee, account })
+  }
+
+  /**
+   * Remove a Guarantee from an existing account
+   * @param handle Account handle
+   * @param guarantee Guarantee to remove
+   * @throws AccountNotFoundException
+   * @throws GuaranteeNotFoundException
+   */
+  async removeGuaranteeFromAccount(handle: string, guarantee: Address): Promise<void> {
+    const account = await this.getAccountByHandle(handle)
+    if (!account) {
+      throw new AccountNotFoundException(handle)
+    }
+    if (!account.guarantees.some(({ guarantee }) => guarantee === guarantee)) {
+      throw new GuaranteeNotFoundException(handle, guarantee)
+    }
+    await this.guaranteeRepository.delete({ guarantee, account })
   }
 
   /**

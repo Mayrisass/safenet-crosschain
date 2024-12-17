@@ -4,18 +4,77 @@ import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
-import { Address, Hex, Log, padHex, zeroAddress } from 'viem'
+import { Address, Hex, padHex, zeroAddress } from 'viem'
 
+import { Event } from '../../libs/ethereum/ethereum.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
-import { AccountNotFoundException } from '../persistence/persistence.error'
+import {
+  AccountNotFoundException,
+  GuaranteeAlreadyExistException,
+  GuaranteeNotFoundException
+} from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
-import { AccountService } from './account.service'
+import { AccountService, eventsAbis } from './account.service'
 
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
+const GUARANTEE_ADDR = '0x865544E0599589ba604b0449858695937D571383'
+
+const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
+  ({
+    eventName: 'ChangedGuard',
+    address: safeAddress,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [
+      '0x1151116914515bc0891ff9047a6cb32cf902546f83066499bcf8ba33d2353fa2',
+      padHex(guardAddress as Hex, { size: 32 })
+    ],
+    transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+    transactionIndex: 50
+  }) as Event
+
+const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAddress: Address) =>
+  ({
+    eventName: 'GuaranteeInstalled',
+    address: zeroAddress, //guaranteeEngineeAddress,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [padHex(senderAddress as Hex, { size: 32 }), padHex(guaranteeAddress as Hex, { size: 32 })],
+    transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+    transactionIndex: 50,
+    args: {
+      account: senderAddress,
+      guarantee: guaranteeAddress
+    }
+  }) as Event<typeof eventsAbis.GuaranteeInstalled>
+
+const makeGuaranteeUninstalledEvent = (senderAddress: Address, guaranteeAddress: Address) =>
+  ({
+    eventName: 'GuaranteeUninstalled',
+    address: zeroAddress, //guaranteeEngineeAddress,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [padHex(senderAddress as Hex, { size: 32 }), padHex(guaranteeAddress as Hex, { size: 32 })],
+    transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+    transactionIndex: 50,
+    args: {
+      account: senderAddress,
+      guarantee: guaranteeAddress
+    }
+  }) as Event<typeof eventsAbis.GuaranteeUninstalled>
 
 describe('AccountService', () => {
   let accountService: AccountService
@@ -42,26 +101,8 @@ describe('AccountService', () => {
   })
 
   describe('register/unregister a Safenet-enabled Safe', () => {
-    const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
-      ({
-        eventName: 'ChangedGuard',
-        address: safeAddress,
-        blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
-        blockNumber: 5338747n,
-        data: '0x',
-        logIndex: 65,
-        removed: false,
-        topics: [
-          '0x1151116914515bc0891ff9047a6cb32cf902546f83066499bcf8ba33d2353fa2',
-          padHex(guardAddress as Hex, { size: 32 })
-        ],
-        transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
-        transactionIndex: 50
-      }) as Log
-
-    it('should register sucessfully a Safenet-enabled Safe with some guarantees', async () => {
-      const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+    it('should register sucessfully a Safenet-enabled Safe without guarantees', async () => {
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
         handle: SAFE_ADDR,
@@ -72,7 +113,7 @@ describe('AccountService', () => {
             guard: GUARD_ADDR
           }
         ],
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+        guarantees: []
       })
     })
 
@@ -89,20 +130,18 @@ describe('AccountService', () => {
             guard: GUARD_ADDR
           }
         ],
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+        guarantees: []
       })
     })
 
     it('should unregister a Safenet-enabled Safe', async () => {
-      const event1 = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event1)
-      const event2 = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event2)
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, zeroAddress))
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
         handle: SAFE_ADDR,
         safes: [],
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient']
+        guarantees: []
       })
 
       const safe = await safeRepository.findOneBy({ address: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
@@ -110,12 +149,105 @@ describe('AccountService', () => {
     })
 
     it('should do nothing if the Safe is not registered', async () => {
-      const event = makeChangedGuardEvent(SAFE_ADDR, zeroAddress)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, zeroAddress))
 
       const safe = await safeRepository.findOneBy({ address: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
       expect(safe).toBeNull()
       await expect(accountService.getAccountByHandle(SAFE_ADDR)).rejects.toThrow(AccountNotFoundException)
+    })
+  })
+
+  describe('install/uninstall Guarantees on a Safenet account', () => {
+    it('should fail if the account is not registered', async () => {
+      // Try to install guarantee without account
+      await expect(
+        accountService.onGuaranteeInstalled(CHAIN_ID_SEPOLIA, makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR))
+      ).rejects.toThrow(AccountNotFoundException)
+    })
+
+    it('should fail if the Guarantee is already installed', async () => {
+      // Create account
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      // Install guarantee
+      await accountService.onGuaranteeInstalled(
+        CHAIN_ID_SEPOLIA,
+        makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
+      )
+      // Try to install the same guarantee again
+      await expect(
+        accountService.onGuaranteeInstalled(CHAIN_ID_SEPOLIA, makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR))
+      ).rejects.toThrow(GuaranteeAlreadyExistException)
+    })
+
+    it('should install a Guarantee on a Safenet-enabled Safe', async () => {
+      // Create account
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      // Install guarantee
+      await accountService.onGuaranteeInstalled(
+        CHAIN_ID_SEPOLIA,
+        makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
+      )
+
+      expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
+        handle: SAFE_ADDR,
+        safes: [
+          {
+            chainId: CHAIN_ID_SEPOLIA,
+            address: SAFE_ADDR,
+            guard: GUARD_ADDR
+          }
+        ],
+        guarantees: [GUARANTEE_ADDR]
+      })
+    })
+
+    it('should fail if the Guarantee is not installed', async () => {
+      // Try to uninstall guarantee without account
+      await expect(
+        accountService.onGuaranteeUninstalled(
+          CHAIN_ID_SEPOLIA,
+          makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
+        )
+      ).rejects.toThrow(AccountNotFoundException)
+    })
+
+    it('should fail if the Guarantee is not installed', async () => {
+      // Create account
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      // Try to uninstall guarantee without installing it first
+      await expect(
+        accountService.onGuaranteeUninstalled(
+          CHAIN_ID_SEPOLIA,
+          makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
+        )
+      ).rejects.toThrow(GuaranteeNotFoundException)
+    })
+
+    it('should uninstall a Guarantee on a Safenet-enabled Safe', async () => {
+      // Create account
+      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      // Install guarantee
+      await accountService.onGuaranteeInstalled(
+        CHAIN_ID_SEPOLIA,
+        makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
+      )
+      // Uninstall guarantee
+      await accountService.onGuaranteeUninstalled(
+        CHAIN_ID_SEPOLIA,
+        makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
+      )
+
+      expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
+        handle: SAFE_ADDR,
+        safes: [
+          {
+            chainId: CHAIN_ID_SEPOLIA,
+            address: SAFE_ADDR,
+            guard: GUARD_ADDR
+          }
+        ],
+        guarantees: []
+      })
     })
   })
 })
