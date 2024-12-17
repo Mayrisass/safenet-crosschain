@@ -3,14 +3,18 @@ import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
-import { Log } from 'viem'
+import { AbiEvent } from 'viem'
 
 import { EventsListenerConfig } from '../config/config.schema'
+import { Maybe } from '../types'
 import { EventsListenerEntity } from './ethereum.eventslistener.entity'
-import { EthereumService, EventDefinition } from './ethereum.service'
+import { EthereumService, EventDefinition, Event } from './ethereum.service'
 
 export type EventListenerOptions = EventsListenerConfig & { startBlock?: bigint }
-export type OnEventCallback = (chainId: number, log: Log) => Promise<void>
+export type OnEventCallback<TAbiEvent extends Maybe<AbiEvent>> = (
+  chainId: number,
+  event: Event<TAbiEvent>
+) => Promise<void>
 
 @Injectable()
 export class EthereumEventListenerService implements OnModuleDestroy {
@@ -39,13 +43,15 @@ export class EthereumEventListenerService implements OnModuleDestroy {
 
   /**
    * Register an event listener and start polling for events
+   * Note: a generic type Maybe<AbiEvent> is accepted to parse the event received (via events.args)
+   * only work when using a single event (eventDefinition.event rather than eventDefinition.events)
    * @param jobName - The name of the job
    * @param chainId - The chain id
    * @param callback - The callback function
    * @param eventDefinition - The event definition
-   * @param options - The event listener options
+   * @param options - Override some event listener default options (this.eventListenerConfig)
    */
-  async registerEventListener({
+  async registerEventListener<TAbiEvent extends Maybe<AbiEvent> = undefined>({
     jobName,
     chainId,
     onEventCallback,
@@ -54,9 +60,9 @@ export class EthereumEventListenerService implements OnModuleDestroy {
   }: {
     jobName: string
     chainId: number
-    onEventCallback: OnEventCallback
-    eventDefinition: EventDefinition
-    options?: EventListenerOptions
+    onEventCallback: OnEventCallback<TAbiEvent>
+    eventDefinition: EventDefinition<TAbiEvent>
+    options?: Partial<EventListenerOptions>
   }) {
     this.logger.log(`Registering event listener for job ${jobName} on chain ${chainId}`)
 
@@ -73,7 +79,7 @@ export class EthereumEventListenerService implements OnModuleDestroy {
 
     // Create job
     const job = new CronJob(optionsFinal.cron, () =>
-      this.runJob({ jobName, chainId, onEventCallback, eventDefinition, options: optionsFinal })
+      this.runJob<TAbiEvent>({ jobName, chainId, onEventCallback, eventDefinition, options: optionsFinal })
     )
 
     // Add job to registry
@@ -92,7 +98,7 @@ export class EthereumEventListenerService implements OnModuleDestroy {
    * @param options - The event listener options
    * @param config - The event listener config
    */
-  async runJob({
+  async runJob<TAbiEvent extends Maybe<AbiEvent>>({
     jobName,
     chainId,
     onEventCallback,
@@ -101,8 +107,8 @@ export class EthereumEventListenerService implements OnModuleDestroy {
   }: {
     jobName: string
     chainId: number
-    onEventCallback: OnEventCallback
-    eventDefinition: EventDefinition
+    onEventCallback: OnEventCallback<TAbiEvent>
+    eventDefinition: EventDefinition<TAbiEvent>
     options: EventListenerOptions
   }) {
     try {

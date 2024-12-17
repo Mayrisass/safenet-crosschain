@@ -1,16 +1,31 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { AbiEvent, Address, BlockTag, createPublicClient, Hex, http, Log, PublicClient } from 'viem'
+import {
+  AbiEvent,
+  Address,
+  BlockTag,
+  createPublicClient,
+  Hex,
+  http,
+  Log,
+  MaybeAbiEventName,
+  MaybeExtractEventArgsFromAbi,
+  PublicClient
+} from 'viem'
 
-export type EventDefinition = { address?: Address | Address[] | undefined } & (
+import { Maybe } from '../types'
+
+export type EventDefinition<TAbiEvent extends Maybe<AbiEvent> = undefined> = {
+  address?: Address | Address[] | undefined
+} & (
   | {
-      event?: AbiEvent | undefined
+      event?: TAbiEvent
       events?: undefined
-      args?: any[] | undefined
+      args?: MaybeExtractEventArgsFromAbi<[TAbiEvent], MaybeAbiEventName<TAbiEvent>>
     }
   | {
       event?: undefined
-      events?: AbiEvent[] | undefined
+      events?: TAbiEvent[]
       args?: undefined
     }
   | {
@@ -19,6 +34,9 @@ export type EventDefinition = { address?: Address | Address[] | undefined } & (
       args?: undefined
     }
 )
+
+export type Event<TAbiEvent extends Maybe<AbiEvent> = undefined> = Log<bigint, number, false, TAbiEvent, true>
+
 @Injectable()
 export class EthereumService {
   private logger: Logger = new Logger(EthereumService.name)
@@ -73,11 +91,11 @@ export class EthereumService {
    * @param eventOptions - The options including the event, address, args
    * @returns The logs found in the block range
    */
-  async getLogs(
+  async getLogs<TAbiEvent extends Maybe<AbiEvent> = undefined>(
     chainId: number,
     { fromBlock = 0n, toBlock = 'latest' }: { fromBlock: bigint | BlockTag; toBlock: bigint | BlockTag },
-    { address, event, events, args }: EventDefinition
-  ): Promise<Log[]> {
+    { address, event, events, args }: EventDefinition<TAbiEvent>
+  ): Promise<Event<TAbiEvent>[]> {
     const client = this.getClient(chainId)
     let logs
     if (events) {
@@ -86,6 +104,6 @@ export class EthereumService {
     if (event) {
       logs = await client.getLogs({ address, event, fromBlock, toBlock, args })
     }
-    return logs
+    return logs as Event<TAbiEvent>[]
   }
 }

@@ -5,12 +5,12 @@ import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
-import { Log, parseAbiItem } from 'viem'
+import { parseAbiItem } from 'viem'
 
 import { TestDbModule } from '../test/test-db.module'
 import { EventsListenerEntity } from './ethereum.eventslistener.entity'
 import { EthereumEventListenerService } from './ethereum.eventslistener.service'
-import { EthereumService } from './ethereum.service'
+import { EthereumService, Event } from './ethereum.service'
 
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
@@ -37,14 +37,13 @@ const makeTransferEvent = (blockNumber: bigint) =>
     logIndex: 65,
     removed: false,
     topics: [
-      '0x1151116914515bc0891ff9047a6cb32cf902546f83066499bcf8ba33d2353fa2',
-      '0x0000000000000000000000000000000000000000000000000000000000000000',
-      '0x0000000000000000000000000000000000000000000000000000000000000000',
-      '0x0000000000000000000000000000000000000000000000000000000000000000'
+      '0x0000000000000000000000000000000000000000000000000000000000000001',
+      '0x0000000000000000000000000000000000000000000000000000000000000002',
+      '0x0000000000000000000000000000000000000000000000000DE0B6B3A7640000'
     ],
     transactionHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
     transactionIndex: 50
-  }) as Log
+  }) as Event<typeof EVENT_DEFINITION.event>
 
 describe('EthereumEventListenerService', () => {
   let app: INestApplication
@@ -83,7 +82,7 @@ describe('EthereumEventListenerService', () => {
         eventDefinition: EVENT_DEFINITION,
         options: {
           startBlock: START_BLOCK,
-          cron: '0 * * * * *',
+          cron: '0 0 0 1 1 *',
           maxBlocksToProcess: 1000n,
           blockConfirmations: BLOCK_CONFIRMATIONS
         }
@@ -99,7 +98,7 @@ describe('EthereumEventListenerService', () => {
       jest.spyOn(ethereumService, 'getBlockNumber').mockResolvedValue(CURRENT_BLOCK)
       jest.spyOn(ethereumService, 'getLogs').mockResolvedValue([event])
 
-      const eventCallback = jest.fn()
+      const eventCallback = jest.fn().mockResolvedValueOnce(true)
 
       // Register event listener
       await service.registerEventListener({
@@ -109,7 +108,7 @@ describe('EthereumEventListenerService', () => {
         eventDefinition: EVENT_DEFINITION,
         options: {
           startBlock: START_BLOCK,
-          cron: '0 * * * * *',
+          cron: '0 0 0 1 1 *',
           maxBlocksToProcess: 1000n,
           blockConfirmations: BLOCK_CONFIRMATIONS
         }
@@ -123,7 +122,7 @@ describe('EthereumEventListenerService', () => {
         eventDefinition: EVENT_DEFINITION,
         options: {
           startBlock: START_BLOCK,
-          cron: '0 * * * * *',
+          cron: '0 0 0 1 1 *',
           maxBlocksToProcess: 1000n,
           blockConfirmations: BLOCK_CONFIRMATIONS
         }
