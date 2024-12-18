@@ -2,13 +2,17 @@ import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
-import { Address, encodeFunctionData, Hash, Hex, parseAbi } from 'viem'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
+import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { Event } from '../../libs/ethereum/ethereum.service'
 import { QueueManager } from '../../libs/queue/queue.manager'
 import { AccountService } from '../account/account.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { SafeNotFoundException } from '../persistence/persistence.error'
+import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
@@ -18,19 +22,36 @@ import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipie
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import {
+  EventAlreadyProcessedError,
   InvalidGuaranteeIdError,
   ProcessorInsufficientBalanceError,
   SkipExecutionConfirmationMissingError
 } from './transaction.error'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 
+export const EntryPointExecuteSafenetActionAbi = parseAbi([
+  'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
+  'struct SafeTx { address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
+  'struct Spend { address token; uint256 amount; }',
+  'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
+  'struct Record { uint8 kind; address recorder; bytes data; }'
+])
+
+export const SafenetAttestationEventAbi = parseAbiItem([
+  'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)',
+  'struct AttestationV1 { address entryPoint; uint256 timestamp; bytes32 safeTxHash; Spend[] spends; Debit[] debits; Record[] records; }',
+  'struct Spend { address token; uint256 amount; }',
+  'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
+  'struct Record { uint8 kind; address recorder; bytes data; }'
+])
+
 @Injectable()
 export class TransactionService implements OnModuleInit {
   private readonly logger: Logger = new Logger(TransactionService.name)
 
+  private readonly chainIds: Array<number>
   private readonly processorSafes: Record<number, Address>
-  private readonly guards: Record<number, Address>
-  private readonly entrypoints: Record<number, Address>
+  private readonly entrypoints: Record<number, SmartContractConfig>
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
   private readonly guaranteesCheckServices = new Map<string, GuaranteeCheck>()
@@ -38,7 +59,7 @@ export class TransactionService implements OnModuleInit {
 
   constructor(
     @Inject(ConfigService)
-    private readonly configService: ConfigService,
+    readonly configService: ConfigService,
     @Inject(TransactionMultisigTxParser)
     private readonly transactionMultisigTxParser: TransactionMultisigTxParser,
     @Inject(EthereumERC20Service)
@@ -47,12 +68,16 @@ export class TransactionService implements OnModuleInit {
     private readonly safeTransactionService: SafeTransactionService,
     @Inject(TransactionPersistence)
     private readonly transactionPersistence: TransactionPersistence,
+    @Inject(SettlementPersistence)
+    private readonly settlementPersistence: SettlementPersistence,
     @Inject(AccountService)
     private readonly accountService: AccountService,
     @Inject(RelayerService)
     private readonly relayerService: RelayerService,
     @Inject(QueueManager)
     private readonly queueManager: QueueManager,
+    @Inject(EthereumEventListenerService)
+    private readonly ethereumEventListenerService: EthereumEventListenerService,
     @Inject(NoContractRecipientGuaranteeCheck)
     noContractRecipientGuaranteeCheck: NoContractRecipientGuaranteeCheck,
     @Inject(NoDelegateCallGuaranteeCheck)
@@ -60,9 +85,9 @@ export class TransactionService implements OnModuleInit {
     @Inject(RecipientSignatureGuaranteeCheck)
     recipientSignatureGuaranteeCheck: RecipientSignatureGuaranteeCheck
   ) {
+    this.chainIds = configService.getOrThrow<Array<number>>('chains')
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
-    this.guards = configService.getOrThrow<Record<number, Address>>('guards')
-    this.entrypoints = configService.getOrThrow<Record<number, Address>>('entrypoints')
+    this.entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
     this.processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
 
@@ -73,6 +98,7 @@ export class TransactionService implements OnModuleInit {
   }
 
   async onModuleInit() {
+    // Register queue to execute Safenet transactions
     this.queue = await this.queueManager.registerQueue<ExecTransactionRequestDTO, SafenetTransactionEntity>({
       queueName: 'safenet_transaction_queue',
       executor: this.execSafenetTransaction.bind(this),
@@ -82,6 +108,46 @@ export class TransactionService implements OnModuleInit {
         }
       }
     })
+    // Register event listener for Safenet attestation
+    for (const chainId of this.chainIds) {
+      this.ethereumEventListenerService.registerEventListener({
+        jobName: 'safenet_attestation',
+        chainId,
+        onEventCallback: this.onSafenetAttestation.bind(this),
+        eventDefinition: {
+          address: this.entrypoints[chainId].address,
+          event: SafenetAttestationEventAbi
+        },
+        options: {
+          startBlock: this.entrypoints[chainId].start_block
+        }
+      })
+    }
+  }
+
+  /**
+   * Callback on Safenet attestation event received
+   * This event is triggered by the EntryPoint when a Safenet transaction is executed
+   * Mark the transaction as executed in the DB
+   * @param chainId The chain ID
+   * @param event The event
+   * @throws TransactionNotFoundException
+   * @throws EventAlreadyProcessedError
+   */
+  async onSafenetAttestation(chainId: number, event: Event<typeof SafenetAttestationEventAbi>) {
+    this.logger.log({ msg: 'onSafenetAttestation', event, chainId })
+
+    const safeTxHash = event.args.attestation.safeTxHash as Hash
+    const safenetTx = await this.transactionPersistence.getBySafeTxHash(chainId, safeTxHash)
+    if (safenetTx.status !== 'SUBMITTED') {
+      throw new EventAlreadyProcessedError(chainId, safeTxHash)
+    }
+
+    // Mark the transaction as EXECUTED
+    await this.transactionPersistence.markAsExecuted(safenetTx.id)
+
+    // Mark the debits as READY for settlement
+    await this.settlementPersistence.markAsReady(safenetTx.id)
   }
 
   /**
@@ -302,7 +368,8 @@ export class TransactionService implements OnModuleInit {
       debits: execTransactionData.debits.map((debit) => ({
         ...debit,
         safe: request.safe,
-        token: this.tokens[token][debit.chainId]
+        token: this.tokens[token][debit.chainId],
+        chainId: BigInt(debit.chainId)
       })),
       records: [],
       liquidityProvider: this.processorSafes[request.chainId]
@@ -325,24 +392,15 @@ export class TransactionService implements OnModuleInit {
       safeAddress: this.processorSafes[request.chainId],
       transactions: [
         {
-          to: this.entrypoints[request.chainId],
+          to: this.entrypoints[request.chainId].address,
           value: '0',
           data: encodeFunctionData({
-            abi: parseAbi([
-              'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
-              'struct SafeTx { address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
-              'struct Spend { address token; uint256 amount; }',
-              'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
-              'struct Record { uint8 kind; address recorder; bytes data; }'
-            ]),
+            abi: EntryPointExecuteSafenetActionAbi,
             functionName: 'executeSafenetAction',
             args: [
               execSafenetActionArgs.safeTx,
               execSafenetActionArgs.spends,
-              execSafenetActionArgs.debits.map((debit) => ({
-                ...debit,
-                chainId: BigInt(debit.chainId)
-              })),
+              execSafenetActionArgs.debits,
               execSafenetActionArgs.records,
               this.processorSafes[request.chainId] // liquidity provider
             ]

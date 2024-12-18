@@ -1,18 +1,23 @@
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAINS, mockRPCCall, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, mockRPCCall, randomHex, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
+import { Hex } from 'viem'
+import { padHex, zeroAddress } from 'viem'
+import { Hash } from 'viem'
 
 import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
+import { Event } from '../src/libs/ethereum/ethereum.service'
 import { waitForJobToComplete } from '../src/libs/queue/queue.manager.spec'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { AccountService } from '../src/modules/account/account.service'
+import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
 import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
-import { TransactionService } from '../src/modules/transaction/transaction.service'
+import { SafenetAttestationEventAbi, TransactionService } from '../src/modules/transaction/transaction.service'
 
 const SRC_CHAIN_ID = CHAINS.SEPOLIA
 const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
@@ -23,6 +28,7 @@ const DAI_ADDRESS_BASE_SEPOLIA = '0xE6F6e27c0BF1a4841E3F09d03D7D31Da8eAd0a27'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const EXEC_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
+const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 
 const PENDING_MULTISIG_TX = {
   safe: SAFE_ADDR,
@@ -41,7 +47,7 @@ const PENDING_MULTISIG_TX = {
   modified: '2024-09-24T13:56:30.287748Z',
   blockNumber: null,
   transactionHash: null,
-  safeTxHash: '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937',
+  safeTxHash: SAFE_TX_HASH,
   proposer: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
   executor: null,
   isExecuted: false,
@@ -82,11 +88,37 @@ const PENDING_MULTISIG_TX = {
   signatures: null
 }
 
+const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
+  ({
+    eventName: 'SafenetAttestation',
+    address: zeroAddress, // EntryPoint address,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [padHex(safeTxHash as Hex, { size: 32 }), randomHex()],
+    transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+    transactionIndex: 50,
+    args: {
+      attestationHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+      attestation: {
+        entryPoint: '0x0000000000000000000000000000000000000000',
+        timestamp: 1729228800n,
+        safeTxHash: safeTxHash,
+        spends: [],
+        debits: [],
+        records: []
+      }
+    }
+  }) as Event<typeof SafenetAttestationEventAbi>
+
 describe('SafenetController (e2e)', () => {
   let app: INestApplication
   let configService: ConfigService
   let accountService: AccountService
   let transactionService: TransactionService
+  let transactionPersistence: TransactionPersistence
   let addTxToExecQueueSpy: jest.SpyInstance
 
   beforeEach(async () => {
@@ -172,6 +204,7 @@ describe('SafenetController (e2e)', () => {
     configService = app.get<ConfigService>(ConfigService)
     accountService = app.get<AccountService>(AccountService)
     transactionService = app.get<TransactionService>(TransactionService)
+    transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
 
     addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
   })
@@ -331,6 +364,19 @@ describe('SafenetController (e2e)', () => {
     // Wait for the job to be processed
     const job = await addTxToExecQueueSpy.mock.results[0].value
     await waitForJobToComplete(job)
+
+    // Check that the transaction is marked as SUBMITTED and all debits are marked as PENDING
+    let tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
+    expect(tx.status).toBe('SUBMITTED')
+    expect(tx.debits?.every((d) => d.status === 'PENDING')).toBe(true)
+
+    // Simulate the SafenetAttestation event
+    await transactionService.onSafenetAttestation(DEST_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+
+    // Check that the transaction is marked as EXECUTED and all debits are marked as READY
+    tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
+    expect(tx.status).toBe('EXECUTED')
+    expect(tx.debits?.every((d) => d.status === 'READY')).toBe(true)
 
     // Settle on the source chain
     await request(app.getHttpServer())

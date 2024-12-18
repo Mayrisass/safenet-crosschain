@@ -8,6 +8,12 @@ export const EventsListenerConfigSchema = z.object({
 })
 export type EventsListenerConfig = z.infer<typeof EventsListenerConfigSchema>
 
+export const SmartContractConfigSchema = z.object({
+  address: zc.address(),
+  start_block: zc.bigint().default(0n)
+})
+export type SmartContractConfig = z.infer<typeof SmartContractConfigSchema>
+
 export const ConfigSchema = z
   .object({
     node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
@@ -59,11 +65,8 @@ export const ConfigSchema = z
     relayer: z.object({
       signing_key: zc.hex()
     }),
-    guarantee_engine: z.object({
-      address: zc.address(),
-      start_block: zc.bigint()
-    }),
-    entrypoints: z.record(z.coerce.number(), zc.address()),
+    guarantee_engine: SmartContractConfigSchema,
+    entrypoints: z.record(z.coerce.number(), SmartContractConfigSchema),
     guards: z.record(z.coerce.number(), zc.address()),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
     txs_services: z.record(z.coerce.number(), z.string().url()),

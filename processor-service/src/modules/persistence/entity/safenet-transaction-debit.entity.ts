@@ -37,7 +37,7 @@ export class SafenetTransactionDebitEntity {
   @Column({ type: 'bigint', transformer: bigintTransformer })
   feeAmount!: bigint
   @Column({ default: 'PENDING' })
-  status!: 'PENDING' | 'INITIATED' | 'CHALLENGED' | 'EXECUTED' | 'FAILED'
+  status!: 'PENDING' | 'READY' | 'INITIATED' | 'CHALLENGED' | 'EXECUTED' | 'FAILED'
   @Column({ nullable: true })
   initTxHash?: Hash
   @Column({ nullable: true })

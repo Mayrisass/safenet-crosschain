@@ -85,10 +85,23 @@ describe('TransactionPersistence', () => {
   })
 
   describe('getById', () => {
-    it('should throw a TransactionNotFoundException', async () => {
+    it('should throw a TransactionNotFoundException when the transaction does not exist', async () => {
       await expect(transactionPersistence.getById('64191ab7-ec81-3fa5-a514-000000000000')).rejects.toThrow(
         TransactionNotFoundException
       )
+    })
+  })
+
+  describe('getBySafeTxHash', () => {
+    it('should throw a TransactionNotFoundException when the transaction does not exist', async () => {
+      await expect(transactionPersistence.getBySafeTxHash(CHAINS.BASE_SEPOLIA, SAFE_TX_HASH)).rejects.toThrow(
+        TransactionNotFoundException
+      )
+    })
+
+    it('should return a transaction', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      expect(await transactionPersistence.getBySafeTxHash(CHAINS.BASE_SEPOLIA, SAFE_TX_HASH)).toMatchObject(tx)
     })
   })
 
@@ -135,6 +148,20 @@ describe('TransactionPersistence', () => {
       expect(await transactionPersistence.getBySafeTxHash(DTO.chainId, DTO.safeTx.safeTxHash)).toMatchObject(
         entityToMatch
       )
+    })
+  })
+
+  describe('markAsExecuted', () => {
+    it('should throw a TransactionNotFoundException when the transaction does not exist', async () => {
+      await expect(transactionPersistence.markAsExecuted('64191ab7-ec81-3fa5-a514-000000000000')).rejects.toThrow(
+        TransactionNotFoundException
+      )
+    })
+
+    it('should mark a transaction as executed', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      const executedTx = await transactionPersistence.markAsExecuted(tx.id)
+      expect(executedTx.status).toBe('EXECUTED')
     })
   })
 })

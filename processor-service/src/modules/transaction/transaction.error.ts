@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common'
-import { Address } from 'viem'
+import { Address, Hash } from 'viem'
 
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { SimulationResultDTO } from './dto/simulation.dto'
@@ -55,5 +55,11 @@ export class SkipExecutionError extends HttpException {
       `Skipping execution due to a pending or failed guarantee: ${JSON.stringify(simulation)}`,
       HttpStatus.UNPROCESSABLE_ENTITY
     )
+  }
+}
+
+export class EventAlreadyProcessedError extends HttpException {
+  constructor(chainId: number, safeTxHash: Hash) {
+    super(`Event already processed for transaction ${safeTxHash} on chain ${chainId}`, HttpStatus.UNPROCESSABLE_ENTITY)
   }
 }

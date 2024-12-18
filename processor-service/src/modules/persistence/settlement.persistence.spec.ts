@@ -97,4 +97,15 @@ describe('SettlementPersistence', () => {
       expect(debits.length).toBe(2)
     })
   })
+
+  describe('markAsReady', () => {
+    it('should mark all debits of a transaction as READY', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      const affected = await settlementPersistence.markAsReady(tx.id)
+      expect(affected).toBe(2)
+
+      const updatedTx = await transactionPersistence.getById(tx.id)
+      expect(updatedTx.debits?.every((d) => d.status === 'READY')).toBe(true)
+    })
+  })
 })

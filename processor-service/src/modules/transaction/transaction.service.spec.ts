@@ -1,22 +1,34 @@
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
-import { CHAINS, Debit, SafeService, SafeTransactionService, Spend } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  Debit,
+  randomHex,
+  SafeService,
+  SafeTransactionService,
+  Spend
+} from '@safe-global/safenet-nestjs-shared'
 import { Job } from 'bullmq'
-import { Address, Hex, zeroAddress } from 'viem'
+import { Address, Hash, Hex, padHex, zeroAddress } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
+import { Event } from '../../libs/ethereum/ethereum.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
-import { SafeNotFoundException } from '../persistence/persistence.error'
+import { SafeNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
-import { ProcessorInsufficientBalanceError, SkipExecutionConfirmationMissingError } from './transaction.error'
+import {
+  EventAlreadyProcessedError,
+  ProcessorInsufficientBalanceError,
+  SkipExecutionConfirmationMissingError
+} from './transaction.error'
 import { TransactionModule } from './transaction.module'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
-import { TransactionService } from './transaction.service'
+import { SafenetAttestationEventAbi, TransactionService } from './transaction.service'
 
 const CHAIN_ID_BASE_SEPOLIA = CHAINS.BASE_SEPOLIA
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
@@ -102,6 +114,41 @@ const SPENDS_AND_DEBITS: { spends: Spend[]; debits: Debit[] } = {
     }
   ]
 }
+
+const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
+  ({
+    eventName: 'SafenetAttestation',
+    address: zeroAddress, // EntryPoint address,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [padHex(safeTxHash as Hex, { size: 32 }), randomHex()],
+    transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+    transactionIndex: 50,
+    args: {
+      attestationHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+      attestation: {
+        entryPoint: '0x0000000000000000000000000000000000000000',
+        timestamp: 1729228800n,
+        safeTxHash: safeTxHash,
+        spends: SPENDS_AND_DEBITS.spends.map((spend) => ({
+          token: spend.token,
+          amount: spend.amount
+        })),
+        debits: SPENDS_AND_DEBITS.debits.map((debit) => ({
+          chainId: BigInt(debit.chainId),
+          token: debit.token,
+          amount: debit.amount,
+          safe: SAFE_ADDR,
+          feeBeneficiary: debit.feeBeneficiary,
+          feeAmount: debit.feeAmount
+        })),
+        records: []
+      }
+    }
+  }) as Event<typeof SafenetAttestationEventAbi>
 
 describe('TransactionService', () => {
   let transactionService: TransactionService
@@ -237,6 +284,7 @@ describe('TransactionService', () => {
         },
         spends: [],
         debits: [],
+        records: [],
         status: 'SUBMITTED',
         fulfillmentTxHash: EXECUTION_HASH
       })
@@ -308,9 +356,88 @@ describe('TransactionService', () => {
         },
         spends: SPENDS_AND_DEBITS.spends,
         debits: SPENDS_AND_DEBITS.debits,
+        records: [],
         status: 'SUBMITTED',
         fulfillmentTxHash: EXECUTION_HASH
       })
+    })
+  })
+
+  describe('onSafenetAttestation', () => {
+    it('should fail if the transaction is not found in the DB', async () => {
+      await expect(
+        transactionService.onSafenetAttestation(SRC_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+      ).rejects.toThrow(TransactionNotFoundException)
+    })
+
+    it('should fail if the transaction is not in SUBMITTED status', async () => {
+      await transactionPersistence.store({
+        safe: SAFE_ADDR,
+        chainId: SRC_CHAIN_ID,
+        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        safeTx: {
+          safe: SAFE_ADDR,
+          chainId: SRC_CHAIN_ID,
+          safeTxHash: SAFE_TX_HASH,
+          to: MULTISIG_TX.to,
+          value: BigInt(MULTISIG_TX.value),
+          data: MULTISIG_TX.data as Hex,
+          operation: MULTISIG_TX.operation.toString() === '0' ? '0' : '1',
+          safeTxGas: BigInt(MULTISIG_TX.safeTxGas),
+          baseGas: BigInt(MULTISIG_TX.baseGas),
+          gasPrice: BigInt(MULTISIG_TX.gasPrice),
+          gasToken: MULTISIG_TX.gasToken,
+          refundReceiver: MULTISIG_TX.refundReceiver as Address,
+          signatures: '0x'
+        },
+        spends: SPENDS_AND_DEBITS.spends,
+        debits: SPENDS_AND_DEBITS.debits,
+        records: [],
+        status: 'EXECUTED',
+        fulfillmentTxHash: EXECUTION_HASH
+      })
+
+      await expect(
+        transactionService.onSafenetAttestation(SRC_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+      ).rejects.toThrow(EventAlreadyProcessedError)
+    })
+
+    it('should sucesfully receive a SafenetAttestation event', async () => {
+      // Insert a transaction like it was executed by transactionService.execSafenetTransaction
+      await transactionPersistence.store({
+        safe: SAFE_ADDR,
+        chainId: SRC_CHAIN_ID,
+        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        safeTx: {
+          safe: SAFE_ADDR,
+          chainId: SRC_CHAIN_ID,
+          safeTxHash: SAFE_TX_HASH,
+          to: MULTISIG_TX.to,
+          value: BigInt(MULTISIG_TX.value),
+          data: MULTISIG_TX.data as Hex,
+          operation: MULTISIG_TX.operation.toString() === '0' ? '0' : '1',
+          safeTxGas: BigInt(MULTISIG_TX.safeTxGas),
+          baseGas: BigInt(MULTISIG_TX.baseGas),
+          gasPrice: BigInt(MULTISIG_TX.gasPrice),
+          gasToken: MULTISIG_TX.gasToken,
+          refundReceiver: MULTISIG_TX.refundReceiver as Address,
+          signatures: '0x'
+        },
+        spends: SPENDS_AND_DEBITS.spends,
+        debits: SPENDS_AND_DEBITS.debits,
+        records: [],
+        status: 'SUBMITTED',
+        fulfillmentTxHash: EXECUTION_HASH
+      })
+
+      // Similate event being received by the processor
+      await transactionService.onSafenetAttestation(SRC_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+
+      const tx = await transactionPersistence.getBySafeTxHash(SRC_CHAIN_ID, SAFE_TX_HASH)
+      expect(tx).toMatchObject({
+        status: 'EXECUTED'
+      })
+      expect(tx.debits?.every((d) => d.status === 'READY')).toBe(true)
     })
   })
 })
