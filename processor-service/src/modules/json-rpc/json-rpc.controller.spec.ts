@@ -86,7 +86,7 @@ describe('JSONRPCController', () => {
     balanceService = app.get(BalanceService)
   })
 
-  afterAll(async () => {
+  afterEach(async () => {
     nock.cleanAll()
 
     await app.close()
