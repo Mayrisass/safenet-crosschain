@@ -17,7 +17,7 @@ import { TestDbModule } from '../src/libs/test/test-db.module'
 import { AccountService } from '../src/modules/account/account.service'
 import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
 import { eth_blockNumber } from '../src/modules/status/status.controller.spec'
-import { SafenetAttestationEventAbi, TransactionService } from '../src/modules/transaction/transaction.service'
+import { EntryPointAbi, TransactionService } from '../src/modules/transaction/transaction.service'
 
 const SRC_CHAIN_ID = CHAINS.SEPOLIA
 const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
@@ -111,7 +111,7 @@ const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
         records: []
       }
     }
-  }) as Event<typeof SafenetAttestationEventAbi>
+  }) as Event<typeof EntryPointAbi, 'SafenetAttestation'>
 
 describe('SafenetController (e2e)', () => {
   let app: INestApplication

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
+  Abi,
   AbiEvent,
   Address,
   BlockTag,
@@ -15,17 +16,21 @@ import {
 
 import { Maybe } from '../types'
 
-export type EventDefinition<TAbiEvent extends Maybe<AbiEvent> = undefined> = {
+export type EventDefinition<
+  TAbiEvent extends Maybe<AbiEvent> = undefined,
+  TAbi extends Maybe<Abi> = TAbiEvent extends AbiEvent ? [TAbiEvent] : undefined,
+  _TEventName extends Maybe<string> = TAbiEvent extends AbiEvent ? TAbiEvent['name'] : undefined
+> = {
   address?: Address | Address[] | undefined
 } & (
   | {
-      event?: TAbiEvent
+      event: TAbiEvent
       events?: undefined
-      args?: MaybeExtractEventArgsFromAbi<[TAbiEvent], MaybeAbiEventName<TAbiEvent>>
+      args?: MaybeExtractEventArgsFromAbi<TAbi, MaybeAbiEventName<TAbiEvent>>
     }
   | {
       event?: undefined
-      events?: TAbiEvent[]
+      events: TAbiEvent[]
       args?: undefined
     }
   | {
@@ -35,7 +40,11 @@ export type EventDefinition<TAbiEvent extends Maybe<AbiEvent> = undefined> = {
     }
 )
 
-export type Event<TAbiEvent extends Maybe<AbiEvent> = undefined> = Log<bigint, number, false, TAbiEvent, true>
+export type Event<
+  TAbi extends Maybe<Abi> = undefined,
+  TEventName extends Maybe<string> = undefined,
+  TAbiEvent extends Maybe<AbiEvent> = undefined
+> = Log<bigint, number, false, TAbiEvent, true, TAbi, TEventName>
 
 @Injectable()
 export class EthereumService {
@@ -91,11 +100,15 @@ export class EthereumService {
    * @param eventOptions - The options including the event, address, args
    * @returns The logs found in the block range
    */
-  async getLogs<TAbiEvent extends Maybe<AbiEvent> = undefined>(
+  async getLogs<
+    TAbi extends Maybe<Abi> = undefined,
+    TEventName extends Maybe<string> = undefined,
+    TAbiEvent extends Maybe<AbiEvent> = undefined
+  >(
     chainId: number,
     { fromBlock = 0n, toBlock = 'latest' }: { fromBlock: bigint | BlockTag; toBlock: bigint | BlockTag },
-    { address, event, events, args }: EventDefinition<TAbiEvent>
-  ): Promise<Event<TAbiEvent>[]> {
+    { address, event, events, args }: EventDefinition<TAbiEvent, TAbi, TEventName>
+  ): Promise<Event<TAbi, TEventName, TAbiEvent>[]> {
     const client = this.getClient(chainId)
     let logs
     if (events) {
@@ -104,6 +117,6 @@ export class EthereumService {
     if (event) {
       logs = await client.getLogs({ address, event, fromBlock, toBlock, args })
     }
-    return logs as Event<TAbiEvent>[]
+    return logs as Event<TAbi, TEventName, TAbiEvent>[]
   }
 }

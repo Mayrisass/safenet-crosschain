@@ -5,7 +5,7 @@ import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
-import { parseAbiItem } from 'viem'
+import { erc20Abi, parseAbiItem } from 'viem'
 
 import { TestDbModule } from '../test/test-db.module'
 import { EventsListenerEntity } from './ethereum.eventslistener.entity'
@@ -16,6 +16,7 @@ const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
 const JOB_NAME = 'erc20-transfer'
 const EVENT_DEFINITION = {
+  abi: erc20Abi,
   event: parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
 }
 const START_BLOCK = 100n
@@ -43,7 +44,7 @@ const makeTransferEvent = (blockNumber: bigint) =>
     ],
     transactionHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
     transactionIndex: 50
-  }) as Event<typeof EVENT_DEFINITION.event>
+  }) as Event<typeof erc20Abi, 'Transfer'>
 
 describe('EthereumEventListenerService', () => {
   let app: INestApplication

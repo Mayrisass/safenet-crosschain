@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { Address, getAddress, Hex, parseAbiItem, slice } from 'viem'
+import { Address, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { Event } from '../../libs/ethereum/ethereum.service'
@@ -8,12 +8,10 @@ import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { SafenetAccountDTO } from './dto/safenet-account.dto'
 
-export const eventsAbis = {
-  GuaranteeInstalled: parseAbiItem('event GuaranteeInstalled(address indexed account, address guarantee)'),
-  GuaranteeUninstalled: parseAbiItem('event GuaranteeUninstalled(address indexed account, address guarantee)'),
-  ChangedGuard130: parseAbiItem('event ChangedGuard(address guard)'),
-  ChangedGuard141: parseAbiItem('event ChangedGuard(address indexed guard)')
-}
+export const GuaranteeEngineAbi = parseAbi([
+  'event GuaranteeInstalled(address indexed account, address guarantee)',
+  'event GuaranteeUninstalled(address indexed account, address guarantee)'
+])
 
 @Injectable()
 export class AccountService implements OnModuleInit {
@@ -49,8 +47,8 @@ export class AccountService implements OnModuleInit {
         onEventCallback: this.onChangedGuard.bind(this),
         eventDefinition: {
           events: [
-            eventsAbis.ChangedGuard130, // before v1.4.1
-            eventsAbis.ChangedGuard141 // v1.4.1+
+            parseAbiItem('event ChangedGuard(address guard)'), // before v1.4.1
+            parseAbiItem('event ChangedGuard(address indexed guard)') // v1.4.1+
           ]
         }
       })
@@ -63,7 +61,7 @@ export class AccountService implements OnModuleInit {
       onEventCallback: this.onGuaranteeInstalled.bind(this),
       eventDefinition: {
         address: this.guaranteeEngineAddress,
-        event: eventsAbis.GuaranteeInstalled
+        event: parseAbiItem('event GuaranteeInstalled(address indexed account, address guarantee)')
       },
       options: {
         startBlock: this.guaranteeEngineStartBlock
@@ -76,7 +74,7 @@ export class AccountService implements OnModuleInit {
       onEventCallback: this.onGuaranteeUninstalled.bind(this),
       eventDefinition: {
         address: this.guaranteeEngineAddress,
-        event: eventsAbis.GuaranteeUninstalled
+        event: parseAbiItem('event GuaranteeUninstalled(address indexed account, address guarantee)')
       },
       options: {
         startBlock: this.guaranteeEngineStartBlock
@@ -175,7 +173,10 @@ export class AccountService implements OnModuleInit {
    * @param chainId Chain ID
    * @param event Log Event
    */
-  async onGuaranteeInstalled(_chainId: number, event: Event<typeof eventsAbis.GuaranteeInstalled>): Promise<void> {
+  async onGuaranteeInstalled(
+    _chainId: number,
+    event: Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>
+  ): Promise<void> {
     const account = getAddress(event.args.account)
     const guarantee = getAddress(event.args.guarantee)
 
@@ -189,7 +190,10 @@ export class AccountService implements OnModuleInit {
    * @param chainId Chain ID
    * @param event Log Event
    */
-  async onGuaranteeUninstalled(_chainId: number, event: Event<typeof eventsAbis.GuaranteeUninstalled>): Promise<void> {
+  async onGuaranteeUninstalled(
+    _chainId: number,
+    event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>
+  ): Promise<void> {
     const account = getAddress(event.args.account)
     const guarantee = getAddress(event.args.guarantee)
 

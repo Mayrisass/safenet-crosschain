@@ -15,7 +15,7 @@ import {
   GuaranteeNotFoundException
 } from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
-import { AccountService, eventsAbis } from './account.service'
+import { AccountService, GuaranteeEngineAbi } from './account.service'
 
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
@@ -56,7 +56,7 @@ const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAddress: A
       account: senderAddress,
       guarantee: guaranteeAddress
     }
-  }) as Event<typeof eventsAbis.GuaranteeInstalled>
+  }) as Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>
 
 const makeGuaranteeUninstalledEvent = (senderAddress: Address, guaranteeAddress: Address) =>
   ({
@@ -74,7 +74,7 @@ const makeGuaranteeUninstalledEvent = (senderAddress: Address, guaranteeAddress:
       account: senderAddress,
       guarantee: guaranteeAddress
     }
-  }) as Event<typeof eventsAbis.GuaranteeUninstalled>
+  }) as Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>
 
 describe('AccountService', () => {
   let accountService: AccountService

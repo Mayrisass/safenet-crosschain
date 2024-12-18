@@ -29,17 +29,11 @@ import {
 } from './transaction.error'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 
-export const EntryPointExecuteSafenetActionAbi = parseAbi([
+export const EntryPointAbi = parseAbi([
   'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
-  'struct SafeTx { address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
-  'struct Spend { address token; uint256 amount; }',
-  'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
-  'struct Record { uint8 kind; address recorder; bytes data; }'
-])
-
-export const SafenetAttestationEventAbi = parseAbiItem([
   'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)',
   'struct AttestationV1 { address entryPoint; uint256 timestamp; bytes32 safeTxHash; Spend[] spends; Debit[] debits; Record[] records; }',
+  'struct SafeTx { address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
   'struct Spend { address token; uint256 amount; }',
   'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
   'struct Record { uint8 kind; address recorder; bytes data; }'
@@ -116,7 +110,7 @@ export class TransactionService implements OnModuleInit {
         onEventCallback: this.onSafenetAttestation.bind(this),
         eventDefinition: {
           address: this.entrypoints[chainId].address,
-          event: SafenetAttestationEventAbi
+          event: parseAbiItem('event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)')
         },
         options: {
           startBlock: this.entrypoints[chainId].start_block
@@ -134,7 +128,7 @@ export class TransactionService implements OnModuleInit {
    * @throws TransactionNotFoundException
    * @throws EventAlreadyProcessedError
    */
-  async onSafenetAttestation(chainId: number, event: Event<typeof SafenetAttestationEventAbi>) {
+  async onSafenetAttestation(chainId: number, event: Event<typeof EntryPointAbi, 'SafenetAttestation'>) {
     this.logger.log({ msg: 'onSafenetAttestation', event, chainId })
 
     const safeTxHash = event.args.attestation.safeTxHash as Hash
@@ -395,7 +389,7 @@ export class TransactionService implements OnModuleInit {
           to: this.entrypoints[request.chainId].address,
           value: '0',
           data: encodeFunctionData({
-            abi: EntryPointExecuteSafenetActionAbi,
+            abi: EntryPointAbi,
             functionName: 'executeSafenetAction',
             args: [
               execSafenetActionArgs.safeTx,

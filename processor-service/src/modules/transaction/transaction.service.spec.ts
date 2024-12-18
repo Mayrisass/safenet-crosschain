@@ -28,7 +28,7 @@ import {
 } from './transaction.error'
 import { TransactionModule } from './transaction.module'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
-import { SafenetAttestationEventAbi, TransactionService } from './transaction.service'
+import { EntryPointAbi, TransactionService } from './transaction.service'
 
 const CHAIN_ID_BASE_SEPOLIA = CHAINS.BASE_SEPOLIA
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
@@ -148,7 +148,7 @@ const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
         records: []
       }
     }
-  }) as Event<typeof SafenetAttestationEventAbi>
+  }) as Event<typeof EntryPointAbi, 'SafenetAttestation'>
 
 describe('TransactionService', () => {
   let transactionService: TransactionService
