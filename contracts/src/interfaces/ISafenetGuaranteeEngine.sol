@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity ^0.8.20;
 
+import {Attestation} from "../libraries/Attestation.sol";
+
 /**
  * @title Safenet Guarantee Engine
  * @notice An on-chain registry of verifiable Safenet guarantees. This contract lives on the Safenet home chain and is
@@ -35,6 +37,13 @@ interface ISafenetGuaranteeEngine {
     event GuaranteeUninstalled(address indexed account, address guarantee);
 
     /**
+     * @notice Event emitted when a Safenet guarantee was proven on-chain for an attestation.
+     * @param attestationHandle The handle of the attestation that was proven.
+     * @param guarantee The address of the guarantee that was proven.
+     */
+    event GuaranteeProven(Attestation.Handle indexed attestationHandle, address guarantee);
+
+    /**
      * @notice Attempt to operate on an unregistered guarantee.
      */
     error GuaranteeNotRegistered();
@@ -48,6 +57,11 @@ interface ISafenetGuaranteeEngine {
      * @notice Attempt to install a guarantee that was already installed.
      */
     error GuaranteeAlreadyInstalled();
+
+    /**
+     * @notice Attempt to prove a guarantee that was already proven.
+     */
+    error GuaranteeAlreadyProven();
 
     /**
      * @notice Gets the currently configured guarantee unregistration delay.
@@ -86,10 +100,51 @@ interface ISafenetGuaranteeEngine {
     function uninstallGuarantee(address guarantee) external;
 
     /**
+     * @notice Prove a guarantee on-chain for an attestation.
+     * @dev This function will revert if the guarantee is not installed for the account, or if the guarantee has already
+     *      been proven for the attestation.
+     *      We allow the guarantee to be proven even if it is not registered. If it is installed, then it means that at some
+     *      point in the past it was registered. We don't want to run into the situation where the user has to execute
+     *      a transaction on the home chain to uninstall a guarantee before transacting.
+     * @param attestationHandle A handle to the attestation.
+     * @param guarantee The address of the Safenet guarantee to install.
+     * @param data Additional data to pass to the guarantee for the proof.
+     */
+    function proveGuarantee(
+        Attestation.Handle memory attestationHandle,
+        address guarantee,
+        bytes calldata data
+    ) external;
+
+    /**
      * @notice Returns whether or not a guarantee is installed.
      * @param account The address of the Safenet account.
      * @param guarantee The address of the Safenet guarantee to check.
      * @return installed Whether or not the guarantee is installed.
      */
     function isGuaranteeInstalled(address account, address guarantee) external view returns (bool installed);
+
+    /**
+     * @notice Returns whether or not a guarantee has been proven for a given attestation.
+     * @param attestationHandle The handle to the attestation.
+     * @param guarantee The address of the Safenet guarantee to check.
+     * @return proven Whether or not the guarantee has been proven for the attestation.
+     */
+    function isGuaranteeProven(
+        Attestation.Handle memory attestationHandle,
+        address guarantee
+    ) external view returns (bool proven);
+
+    /**
+     * @notice Returns whether or not an attestation has been proven.
+     * @dev An attestation is proven if it has been fully proven, and the user configuration has not changed since the
+     *      attestation was recorded.
+     *      NOTE: The attestation validity depends on the user's guarantees configuration. If the user changes their
+     *      guarantees configuration, it will invalidate all attestations that were recorded before the change.
+     *      It is assumed that the processor will settle all the pending attestations before allowing the user to change
+     *      their guarantees configuration.
+     * @param attestationHandle The handle to the attestation.
+     * @return proven Whether or not the attestation has been proven.
+     */
+    function isAttestationProvenNow(Attestation.Handle memory attestationHandle) external view returns (bool proven);
 }

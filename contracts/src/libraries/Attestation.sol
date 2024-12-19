@@ -134,6 +134,21 @@ library Attestation {
     }
 
     /**
+     * @notice A handle for an attestation on the home chain.
+     * @dev It includes fields that are hashed in the attestation hash, because they might be useful when verifying
+     *      the attestation (for example, when checking if a guarantee is installed on a Safe, for which the address
+     *      of the Safe is required).
+     * @custom:member attestationHash The hash of the attestation.
+     * @custom:member safe The address of the Safe on the home chain.
+     * @custom:member attestationTimestamp The timestamp of the attestation.
+     */
+    struct Handle {
+        bytes32 attestationHash;
+        address safe;
+        uint256 attestationTimestamp;
+    }
+
+    /**
      * @notice Returns the domain separator for the Home Chain contract, as defined in the EIP-712 standard.
      * @param homeChainId The chain ID of the home chain.
      * @param attestationHandler The address of the attestation handler contract.

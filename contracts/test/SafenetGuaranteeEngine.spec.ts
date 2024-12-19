@@ -3,6 +3,7 @@ import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
 import { deployGuaranteeEngine } from '../deploy'
+import { Attestation } from '../typechain-types/src/SafenetGuaranteeEngine'
 
 describe('SafenetGuaranteeEngine', function () {
   async function fixture() {
@@ -142,6 +143,182 @@ describe('SafenetGuaranteeEngine', function () {
         guaranteeEngine,
         'GuaranteeNotInstalled'
       )
+    })
+  })
+
+  describe('proveGuarantee', function () {
+    it('Should prove a guarantee', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      await guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF'))
+      expect(await guaranteeEngine.isGuaranteeProven(attestation, guarantee)).to.be.true
+    })
+
+    it('Should emit an event', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+      const encodedAttestation = ethers.AbiCoder.defaultAbiCoder().encode(
+        ['tuple(bytes32 attestationHash, address safe, uint256 attestationTimestamp)'],
+        [attestation]
+      )
+
+      await expect(guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF')))
+        .to.emit(guaranteeEngine, 'GuaranteeProven')
+        .withArgs(encodedAttestation, guarantee.target)
+    })
+
+    it('Should revert if the guarantee is not installed', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      await expect(
+        guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF'))
+      ).to.be.revertedWithCustomError(guaranteeEngine, 'GuaranteeNotInstalled')
+    })
+
+    it('Should revert if the guarantee is already proven', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      await guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF'))
+      await expect(
+        guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF'))
+      ).to.be.revertedWithCustomError(guaranteeEngine, 'GuaranteeAlreadyProven')
+    })
+
+    it('Should revert if the guarantee reverts', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      await expect(
+        guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.randomBytes(32))
+      ).to.be.revertedWithCustomError(guarantee, 'InvalidProof')
+    })
+  })
+
+  describe('isGuaranteeProven', function () {
+    it('Should return true if a guarantee is proven', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      await guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF'))
+      expect(await guaranteeEngine.isGuaranteeProven(attestation, guarantee)).to.be.true
+    })
+
+    it('Should return false if a guarantee is not proven', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      expect(await guaranteeEngine.isGuaranteeProven(attestation, guarantee)).to.be.false
+    })
+  })
+
+  describe('isAttestationProvenNow', function () {
+    it('Should return true if an attestation is valid', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      await guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF'))
+      expect(await guaranteeEngine.isAttestationProvenNow(attestation)).to.be.true
+    })
+
+    it('Should return false if at least one guarantee has not been proven', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+
+      expect(await guaranteeEngine.isAttestationProvenNow(attestation)).to.be.false
+    })
+
+    it('Should return false if users configuration was changed', async function () {
+      const { manager, account, guaranteeEngine, guarantee } = await loadFixture(fixture)
+
+      await guaranteeEngine.connect(manager).registerGuarantee(guarantee)
+      await guaranteeEngine.connect(account).installGuarantee(guarantee)
+
+      const attestation: Attestation.HandleStruct = {
+        attestationHash: ethers.randomBytes(32),
+        safe: account.address,
+        attestationTimestamp: BigInt(new Date().getTime())
+      }
+      await guaranteeEngine.connect(account).proveGuarantee(attestation, guarantee, ethers.toUtf8Bytes('PROOF'))
+
+      expect(await guaranteeEngine.isAttestationProvenNow(attestation)).to.be.true
+
+      await guaranteeEngine.connect(account).uninstallGuarantee(guarantee)
+
+      expect(await guaranteeEngine.isAttestationProvenNow(attestation)).to.be.false
     })
   })
 })

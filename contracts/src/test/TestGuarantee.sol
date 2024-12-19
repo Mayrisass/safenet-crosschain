@@ -1,4 +1,19 @@
 // SPDX-License-Identifier: LGPL-3.0
 pragma solidity ^0.8.20;
 
-contract TestGuarantee {}
+import {ISafenetGuarantee} from "../interfaces/ISafenetGuarantee.sol";
+import {Attestation} from "../libraries/Attestation.sol";
+
+contract TestGuarantee is ISafenetGuarantee {
+    bytes32 public constant PROOF = keccak256("PROOF");
+
+    error InvalidProof();
+
+    function supportsInterface(bytes4 interfaceId) public pure override returns (bool) {
+        return interfaceId == type(ISafenetGuarantee).interfaceId;
+    }
+
+    function prove(Attestation.Handle memory attestationHandle, bytes calldata data) external pure override {
+        if (keccak256(data) != PROOF) revert InvalidProof();
+    }
+}

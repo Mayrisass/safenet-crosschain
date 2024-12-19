@@ -2,8 +2,10 @@
 pragma solidity 0.8.28;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {ISafenetGuarantee} from "./interfaces/ISafenetGuarantee.sol";
 import {ISafenetGuaranteeEngine} from "./interfaces/ISafenetGuaranteeEngine.sol";
 import {AddressSet} from "./libraries/AddressSet.sol";
+import {Attestation} from "./libraries/Attestation.sol";
 
 /**
  * @title Safenet Guarantee Engine
@@ -21,6 +23,14 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     struct AccountConfiguration {
         uint256 lastModified;
         AddressSet.Data guarantees;
+    }
+
+    /**
+     * @notice The guarantees that have been proven for an attestation.
+     * @custom:member guarantees The set of that have been proven.
+     */
+    struct AttestationGuarantees {
+        AddressSet.Data provenGuarantees;
     }
 
     /**
@@ -44,6 +54,12 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     mapping(address account => AccountConfiguration) private _accounts;
 
     /**
+     * @notice Mapping of guarantees that have been proven for an attestation.
+     */
+    mapping(bytes32 attestationHash => mapping(address safe => mapping(uint256 attestationTimestamp => AttestationGuarantees)))
+        private _proofs;
+
+    /**
      * @param manager The manager for the Safenet guarantee engine. This is expected to be the Safe DAO.
      * @param delay_ The delay in seconds for unregistering of a guarantee.
      */
@@ -57,6 +73,25 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
      */
     modifier onlyRegisteredGuarantee(address guarantee) {
         require(isGuaranteeRegistered(guarantee), GuaranteeNotRegistered());
+        _;
+    }
+
+    /**
+     * @notice Ensure that a guarantee is installed.
+     * @param guarantee The guarantee that must be registered.
+     */
+    modifier onlyInstalledGuarantee(address safe, address guarantee) {
+        require(isGuaranteeInstalled(safe, guarantee), GuaranteeNotInstalled());
+        _;
+    }
+
+    /**
+     * @notice Ensure that a guarantee has not already been proven as part of a procedure.
+     * @param attestationHandle A handle to the attestation being proven.
+     * @param guarantee The guarantee to check for.
+     */
+    modifier onlyNotProvenGuarantee(Attestation.Handle memory attestationHandle, address guarantee) {
+        require(!isGuaranteeProven(attestationHandle, guarantee), GuaranteeAlreadyProven());
         _;
     }
 
@@ -109,7 +144,55 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     /**
      * @inheritdoc ISafenetGuaranteeEngine
      */
+    function proveGuarantee(
+        Attestation.Handle memory attestationHandle,
+        address guarantee,
+        bytes calldata data
+    )
+        external
+        onlyInstalledGuarantee(attestationHandle.safe, guarantee)
+        onlyNotProvenGuarantee(attestationHandle, guarantee)
+    {
+        AttestationGuarantees storage proof = _getProof(attestationHandle);
+        proof.provenGuarantees.insert(guarantee);
+        ISafenetGuarantee(guarantee).prove(attestationHandle, data);
+        emit GuaranteeProven(attestationHandle, guarantee);
+    }
+
+    /**
+     * @inheritdoc ISafenetGuaranteeEngine
+     */
     function isGuaranteeInstalled(address account, address guarantee) public view returns (bool installed) {
         return _accounts[account].guarantees.values[guarantee];
+    }
+
+    /**
+     * @inheritdoc ISafenetGuaranteeEngine
+     */
+    function isGuaranteeProven(
+        Attestation.Handle memory attestationHandle,
+        address guarantee
+    ) public view returns (bool proven) {
+        return _getProof(attestationHandle).provenGuarantees.values[guarantee];
+    }
+
+    /**
+     * @inheritdoc ISafenetGuaranteeEngine
+     */
+    function isAttestationProvenNow(Attestation.Handle memory attestationHandle) public view returns (bool proven) {
+        AttestationGuarantees storage proof = _getProof(attestationHandle);
+        AccountConfiguration storage account = _accounts[attestationHandle.safe];
+        return
+            proof.provenGuarantees.cardinal == account.guarantees.cardinal &&
+            account.lastModified <= attestationHandle.attestationTimestamp;
+    }
+
+    /**
+     * @notice Gets the guarantees that have been proven for a given attestation.
+     * @param a The handle to the attestation to get a proof for.
+     * @return proof The guarantees that have been proven for the attestation.
+     */
+    function _getProof(Attestation.Handle memory a) private view returns (AttestationGuarantees storage proof) {
+        return _proofs[a.attestationHash][a.safe][a.attestationTimestamp];
     }
 }
