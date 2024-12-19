@@ -64,6 +64,11 @@ interface ISafenetGuaranteeEngine {
     error GuaranteeAlreadyProven();
 
     /**
+     * @notice Attempt to register a guarantee that does not support the ISafenetGuarantee ERC165 interface.
+     */
+    error GuaranteeDoesNotSupportInterface();
+
+    /**
      * @notice Gets the currently configured guarantee unregistration delay.
      */
     function delay() external view returns (uint256);

@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@safe-global/mock-contract": "^4.1.0",
     "@safe-global/safe-singleton-factory": "^1.0.36",
     "dotenv": "^16.4.5",
     "hardhat": "^2.22.16",

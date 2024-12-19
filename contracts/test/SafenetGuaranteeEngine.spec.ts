@@ -19,7 +19,10 @@ describe('SafenetGuaranteeEngine', function () {
     const TestGuarantee = await ethers.getContractFactory('TestGuarantee')
     const guarantee = await TestGuarantee.deploy()
 
-    return { manager, account, other, guaranteeEngine, delay, guarantee }
+    const TestMockContract = await ethers.getContractFactory('TestMockContract')
+    const mockContract = await TestMockContract.deploy()
+
+    return { manager, account, other, guaranteeEngine, delay, guarantee, mockContract }
   }
 
   describe('constructor', function () {
@@ -42,6 +45,22 @@ describe('SafenetGuaranteeEngine', function () {
       await expect(guaranteeEngine.connect(other).registerGuarantee(guarantee))
         .to.be.revertedWithCustomError(guaranteeEngine, 'OwnableUnauthorizedAccount')
         .withArgs(other.address)
+    })
+
+    it('Should revert if the guarantee does not support the ISafenetGuarantee interface', async function () {
+      const { manager, guaranteeEngine, mockContract, other } = await loadFixture(fixture)
+
+      // for accounts that are EOAs, the transaction will revert without a reason
+      await expect(guaranteeEngine.connect(manager).registerGuarantee(other)).to.be.reverted
+
+      // for accounts that are contracts but do not implement ERC165, the transaction will revert without a reason
+      await expect(guaranteeEngine.connect(manager).registerGuarantee(guaranteeEngine)).to.be.reverted
+
+      await mockContract.givenAnyReturnBool(false)
+      await expect(guaranteeEngine.connect(manager).registerGuarantee(mockContract)).to.be.revertedWithCustomError(
+        guaranteeEngine,
+        'GuaranteeDoesNotSupportInterface'
+      )
     })
   })
 

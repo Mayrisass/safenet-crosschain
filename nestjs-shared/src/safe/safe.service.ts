@@ -5,21 +5,12 @@ import {
   MetaTransactionData,
   safe_1_4_1_ContractArtifacts,
   SafeMultisigConfirmationResponse,
-  SafeTransaction
-} from '@safe-global/safe-core-sdk-types'
+  SafeTransaction,
+  SignatureTypes
+} from '@safe-global/types-kit'
 import { Address, concatHex, encodeFunctionData, Hash, Hex, padHex, sliceHex, toHex } from 'viem'
 
 import { SafeNotDeployedError } from './safe.error'
-
-// Ideally, this should be imported from safe-core-sdk-types, but it's not available there yet
-// I created a PR for this https://github.com/safe-global/safe-core-sdk/pull/1043
-// TODO: Remove this once the PR is merged and a new version of safe-core-sdk is released
-const SignatureType = {
-  CONTRACT_SIGNATURE: 'CONTRACT_SIGNATURE',
-  EOA: 'EOA',
-  APPROVED_HASH: 'APPROVED_HASH',
-  ETH_SIGN: 'ETH_SIGN'
-} as const
 
 @Injectable()
 export class SafeService {
@@ -133,7 +124,7 @@ export class SafeService {
     const staticPartLength = SafeService.SIGNATURE_LENGTH_BYTES * confirmations.length
 
     for (const confirmation of confirmations) {
-      if (confirmation.signatureType === SignatureType.CONTRACT_SIGNATURE) {
+      if (confirmation.signatureType === SignatureTypes.CONTRACT_SIGNATURE) {
         /* 
           A contract signature has a static part of 65 bytes and the dynamic part that needs to be appended 
           at the end of signature bytes.

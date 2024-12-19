@@ -1,6 +1,5 @@
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import {
   CHAINS,
   Debit,
@@ -9,6 +8,7 @@ import {
   SafeTransactionService,
   Spend
 } from '@safe-global/safenet-nestjs-shared'
+import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Job } from 'bullmq'
 import { Address, Hash, Hex, padHex, zeroAddress } from 'viem'
 

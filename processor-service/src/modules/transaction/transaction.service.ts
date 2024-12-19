@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { AttestationV1Struct, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
@@ -32,11 +32,8 @@ import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 export const EntryPointAbi = parseAbi([
   'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
   'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)',
-  'struct AttestationV1 { address entryPoint; uint256 timestamp; bytes32 safeTxHash; Spend[] spends; Debit[] debits; Record[] records; }',
   'struct SafeTx { address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
-  'struct Spend { address token; uint256 amount; }',
-  'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
-  'struct Record { uint8 kind; address recorder; bytes data; }'
+  ...AttestationV1Struct
 ])
 
 @Injectable()
@@ -110,7 +107,10 @@ export class TransactionService implements OnModuleInit {
         onEventCallback: this.onSafenetAttestation.bind(this),
         eventDefinition: {
           address: this.entrypoints[chainId].address,
-          event: parseAbiItem('event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)')
+          event: parseAbiItem([
+            ...AttestationV1Struct,
+            'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)'
+          ])
         },
         options: {
           startBlock: this.entrypoints[chainId].start_block

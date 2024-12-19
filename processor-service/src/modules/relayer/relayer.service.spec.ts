@@ -2,7 +2,6 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
-import { OperationType, SafeTransaction } from '@safe-global/safe-core-sdk-types'
 import {
   CHAINS,
   generateAccount,
@@ -10,6 +9,7 @@ import {
   SafeService,
   SafeTransactionService
 } from '@safe-global/safenet-nestjs-shared'
+import { OperationType, SafeTransaction } from '@safe-global/types-kit'
 import { Hex, zeroAddress } from 'viem'
 
 import { TestConfigModule } from '../../libs/test/test-config.module'

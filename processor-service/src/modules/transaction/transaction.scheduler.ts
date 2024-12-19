@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
-import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Address, Hash } from 'viem'
 
 import { AccountPersistence } from '../persistence/account.persistence'

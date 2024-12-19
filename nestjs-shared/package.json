@@ -21,7 +21,7 @@
     "@open-rpc/client-js": "^1.8.1",
     "@safe-global/api-kit": "^2.5.4",
     "@safe-global/protocol-kit": "^5.0.4",
-    "@safe-global/safe-core-sdk-types": "^5.1.0",
+    "@safe-global/types-kit": "^1.0.1",
     "handlebars": "^4.7.8",
     "lodash": "^4.17.21",
     "nestjs-pino": "^4.1.0",

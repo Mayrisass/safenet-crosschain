@@ -32,7 +32,6 @@
     "@nestjs/typeorm": "^10.0.2",
     "@open-rpc/client-js": "^1.8.1",
     "@safe-global/protocol-kit": "^5.0.4",
-    "@safe-global/safe-core-sdk-types": "^5.1.0",
     "@safe-global/safenet-nestjs-shared": "file:../nestjs-shared",
     "js-yaml": "^4.1.0",
     "nestjs-pino": "^4.1.0",

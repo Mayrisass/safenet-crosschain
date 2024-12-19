@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import SafeApiKit, { SafeMultisigTransactionListResponse } from '@safe-global/api-kit'
-import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
+import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import fetch from 'node-fetch'
 import { Address, Hash } from 'viem'
 import { z } from 'zod'

@@ -99,6 +99,10 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
      * @inheritdoc ISafenetGuaranteeEngine
      */
     function registerGuarantee(address guarantee) external onlyOwner {
+        if (!ISafenetGuarantee(guarantee).supportsInterface(type(ISafenetGuarantee).interfaceId)) {
+            revert GuaranteeDoesNotSupportInterface();
+        }
+
         _guarantees[guarantee] = type(uint256).max;
         emit GuaranteeRegistered(guarantee);
     }

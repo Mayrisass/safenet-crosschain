@@ -1,6 +1,6 @@
 import '@nomicfoundation/hardhat-toolbox'
 import 'dotenv/config'
-import type { HardhatUserConfig } from 'hardhat/config'
+import { HardhatUserConfig } from 'hardhat/types'
 
 const config: HardhatUserConfig = {
   solidity: {

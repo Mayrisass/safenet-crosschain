@@ -1,8 +1,8 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { SafeMultisigTransactionResponse } from '@safe-global/safe-core-sdk-types'
 import { CHAINS, SafeService, SafeTransactionService, generateAccount } from '@safe-global/safenet-nestjs-shared'
+import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import crypto from 'crypto'
 import { Address, Hex, zeroAddress } from 'viem'
 
