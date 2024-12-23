@@ -9,6 +9,7 @@ import { Logger as PinoLogger } from 'nestjs-pino'
 import { join } from 'path'
 
 import { AppModule } from './app.module'
+import { GlobalExceptionFilter } from './libs/filter/globalexception.filter'
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true })
@@ -19,6 +20,17 @@ async function bootstrap() {
   // Configure logger
   const logger = nodeEnv === 'development' ? new NestLogger() : app.get<PinoLogger>(PinoLogger)
   app.useLogger(logger)
+
+  // Filters
+  app.useGlobalFilters(new GlobalExceptionFilter())
+
+  // Process-level exception handlers
+  process.on('uncaughtException', (error) => {
+    logger.error({ msg: `Uncaught Exception: ${error.message}`, stack: error.stack })
+  })
+  process.on('unhandledRejection', (reason, _promise) => {
+    logger.error({ msg: `Unhandled Rejection: ${reason}` })
+  })
 
   // CORS
   app.enableCors({
