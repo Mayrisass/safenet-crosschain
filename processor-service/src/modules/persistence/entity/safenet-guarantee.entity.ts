@@ -11,6 +11,12 @@ export class SafenetAccountGuaranteeEntity {
   @Column({ type: 'varchar' })
   guarantee!: Address
 
+  @Column()
+  inactiveAfter!: Date
+
+  @Column()
+  activeAfter!: Date
+
   @ManyToOne(() => SafenetAccountEntity, (account) => account.guarantees)
   @JoinColumn([{ name: 'accountId', referencedColumnName: 'id' }])
   account!: SafenetAccountEntity

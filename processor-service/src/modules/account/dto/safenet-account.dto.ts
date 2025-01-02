@@ -4,7 +4,15 @@ import { z } from 'zod'
 export const SafenetAccountDTOSchema = z
   .object({
     handle: zc.address().describe('The account handle'),
-    guarantees: z.string().array().describe('The guarantees linked to the account'),
+    guarantees: z.array(
+      z
+        .object({
+          guarantee: zc.address().describe('The guarantee address'),
+          inactiveAfter: z.date().describe('The timestamp after which the guarantee is inactive'),
+          activeAfter: z.date().describe('The timestamp after which the guarantee is active')
+        })
+        .describe('The Guarantees linked to the account')
+    ),
     safes: z.array(
       z
         .object({

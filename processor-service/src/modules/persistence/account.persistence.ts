@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { MoreThan, Repository } from 'typeorm'
 import { Address } from 'viem'
 
 import { SafenetAccountEntity } from './entity/safenet-account.entity'
@@ -9,8 +9,7 @@ import { SafenetSafeEntity } from './entity/safenet-safe.entity'
 import {
   AccountAlreadyExistException,
   AccountNotFoundException,
-  GuaranteeAlreadyExistException,
-  GuaranteeNotFoundException,
+  InvalidTimeWindowException,
   SafeAlreadyExistException,
   SafeNotFoundException
 } from './persistence.error'
@@ -88,39 +87,43 @@ export class AccountPersistence {
   }
 
   /**
-   * Add a Guarantee to an existing account
+   * Save a Guarantee for an existing account
    * @param handle Account handle
-   * @param guarantee Guarantee to add
+   * @param guarantee Guarantee to update
+   * @param { inactiveAfter, activeAfter }: Time window (epoch) for the guarantee to be active
    * @throws AccountNotFoundException
-   * @throws GuaranteeAlreadyExistException
    */
-  async addGuaranteeToAccount(handle: string, guarantee: Address): Promise<void> {
+  async saveGuarantee(
+    handle: string,
+    guarantee: Address,
+    { activeAfter, inactiveAfter }: { activeAfter: Date; inactiveAfter: Date }
+  ): Promise<void> {
+    if (activeAfter > inactiveAfter) {
+      throw new InvalidTimeWindowException(activeAfter, inactiveAfter)
+    }
     const account = await this.getAccountByHandle(handle)
     if (!account) {
       throw new AccountNotFoundException(handle)
     }
     if (account.guarantees.some(({ guarantee }) => guarantee === guarantee)) {
-      throw new GuaranteeAlreadyExistException(handle, guarantee)
+      await this.guaranteeRepository.update({ guarantee, account }, { inactiveAfter, activeAfter })
+    } else {
+      await this.guaranteeRepository.insert({ guarantee, account, inactiveAfter, activeAfter })
     }
-    await this.guaranteeRepository.save({ guarantee, account })
   }
 
   /**
-   * Remove a Guarantee from an existing account
-   * @param handle Account handle
-   * @param guarantee Guarantee to remove
-   * @throws AccountNotFoundException
-   * @throws GuaranteeNotFoundException
+   * Inactivate a Guarantee on all accounts if not already inactivated at a previous time
+   * @param guarantee Guarantee address
+   * @param inactiveAfter time after which the guarantee is inactivated
+   * @returns Number of accounts affected
    */
-  async removeGuaranteeFromAccount(handle: string, guarantee: Address): Promise<void> {
-    const account = await this.getAccountByHandle(handle)
-    if (!account) {
-      throw new AccountNotFoundException(handle)
-    }
-    if (!account.guarantees.some(({ guarantee }) => guarantee === guarantee)) {
-      throw new GuaranteeNotFoundException(handle, guarantee)
-    }
-    await this.guaranteeRepository.delete({ guarantee, account })
+  async inactivateGuarantee(guarantee: Address, inactiveAfter: Date): Promise<number> {
+    const result = await this.guaranteeRepository.update(
+      { guarantee, inactiveAfter: MoreThan(inactiveAfter) },
+      { inactiveAfter }
+    )
+    return result.affected ?? 0
   }
 
   /**

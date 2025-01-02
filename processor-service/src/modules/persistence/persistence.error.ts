@@ -40,14 +40,20 @@ export class SettlementNotFoundException extends HttpException {
   }
 }
 
-export class GuaranteeAlreadyExistException extends HttpException {
+export class GuaranteeAlreadyActiveException extends HttpException {
   constructor(safe: Address, guarantee: Address) {
-    super(`Guarantee ${guarantee} already exists for safe ${safe}`, HttpStatus.CONFLICT)
+    super(`Guarantee ${guarantee} already active for safe ${safe}`, HttpStatus.CONFLICT)
   }
 }
 
 export class GuaranteeNotFoundException extends HttpException {
   constructor(safe: Address, guarantee: Address) {
     super(`Guarantee ${guarantee} not found for safe ${safe}`, HttpStatus.NOT_FOUND)
+  }
+}
+
+export class InvalidTimeWindowException extends HttpException {
+  constructor(from: Date, to: Date) {
+    super(`Invalid time window: from ${from} to ${to}`, HttpStatus.BAD_REQUEST)
   }
 }

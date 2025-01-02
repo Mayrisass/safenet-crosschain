@@ -6,20 +6,21 @@ import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 import { Address, Hex, padHex, zeroAddress } from 'viem'
 
-import { Event } from '../../libs/ethereum/ethereum.service'
+import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import {
   AccountNotFoundException,
-  GuaranteeAlreadyExistException,
+  GuaranteeAlreadyActiveException,
   GuaranteeNotFoundException
 } from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
-import { AccountService, GuaranteeEngineAbi } from './account.service'
+import { AccountService, DEFAULT_GUARANTEE_DISABLED_AFTER, GuaranteeEngineAbi } from './account.service'
 
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
+const SAFE_ADDR2 = '0x496a3Fc15209350487F7136b7c3c163F9204eE70'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const GUARANTEE_ADDR = '0x865544E0599589ba604b0449858695937D571383'
 
@@ -40,7 +41,7 @@ const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
     transactionIndex: 50
   }) as Event
 
-const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAddress: Address) =>
+export const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAddress: Address) =>
   ({
     eventName: 'GuaranteeInstalled',
     address: zeroAddress, //guaranteeEngineeAddress,
@@ -76,9 +77,28 @@ const makeGuaranteeUninstalledEvent = (senderAddress: Address, guaranteeAddress:
     }
   }) as Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>
 
+const makeGuaranteeUnregisteredEvent = (guaranteeAddress: Address, unregisteredFrom: bigint) =>
+  ({
+    eventName: 'GuaranteeUnregistered',
+    address: zeroAddress, //guaranteeEngineeAddress,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [padHex(guaranteeAddress as Hex, { size: 32 }), padHex(unregisteredFrom.toString(16) as Hex, { size: 32 })],
+    transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+    transactionIndex: 50,
+    args: {
+      guarantee: guaranteeAddress,
+      unregisteredFrom
+    }
+  }) as Event<typeof GuaranteeEngineAbi, 'GuaranteeUnregistered'>
+
 describe('AccountService', () => {
   let accountService: AccountService
   let safeRepository: Repository<SafenetSafeEntity>
+  let ethereumService: EthereumService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -93,6 +113,7 @@ describe('AccountService', () => {
 
     accountService = app.get<AccountService>(AccountService)
     safeRepository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
+    ethereumService = app.get<EthereumService>(EthereumService)
   })
 
   afterEach(async () => {
@@ -157,7 +178,10 @@ describe('AccountService', () => {
     })
   })
 
-  describe('install/uninstall Guarantees on a Safenet account', () => {
+  describe('install/uninstall/unregister Guarantees on a Safenet account', () => {
+    const blockTime1 = new Date('2024-01-01')
+    const blockTime2 = new Date('2024-02-01')
+
     it('should fail if the account is not registered', async () => {
       // Try to install guarantee without account
       await expect(
@@ -165,7 +189,10 @@ describe('AccountService', () => {
       ).rejects.toThrow(AccountNotFoundException)
     })
 
-    it('should fail if the Guarantee is already installed', async () => {
+    it('should fail if the Guarantee is already active at the block time', async () => {
+      // Current block
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime1)
+
       // Create account
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
       // Install guarantee
@@ -173,13 +200,20 @@ describe('AccountService', () => {
         CHAIN_ID_SEPOLIA,
         makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
       )
+
+      // Future block
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime2)
+
       // Try to install the same guarantee again
       await expect(
         accountService.onGuaranteeInstalled(CHAIN_ID_SEPOLIA, makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR))
-      ).rejects.toThrow(GuaranteeAlreadyExistException)
+      ).rejects.toThrow(GuaranteeAlreadyActiveException)
     })
 
     it('should install a Guarantee on a Safenet-enabled Safe', async () => {
+      // Current block
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime1)
+
       // Create account
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
       // Install guarantee
@@ -197,11 +231,17 @@ describe('AccountService', () => {
             guard: GUARD_ADDR
           }
         ],
-        guarantees: [GUARANTEE_ADDR]
+        guarantees: [
+          {
+            guarantee: GUARANTEE_ADDR,
+            activeAfter: blockTime1,
+            inactiveAfter: DEFAULT_GUARANTEE_DISABLED_AFTER
+          }
+        ]
       })
     })
 
-    it('should fail if the Guarantee is not installed', async () => {
+    it('should fail to uninstall a Guarantee if the account is not registered', async () => {
       // Try to uninstall guarantee without account
       await expect(
         accountService.onGuaranteeUninstalled(
@@ -211,7 +251,7 @@ describe('AccountService', () => {
       ).rejects.toThrow(AccountNotFoundException)
     })
 
-    it('should fail if the Guarantee is not installed', async () => {
+    it('should fail to uninstall a Guarantee if the guarantee is not installed', async () => {
       // Create account
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
       // Try to uninstall guarantee without installing it first
@@ -223,7 +263,10 @@ describe('AccountService', () => {
       ).rejects.toThrow(GuaranteeNotFoundException)
     })
 
-    it('should uninstall a Guarantee on a Safenet-enabled Safe', async () => {
+    it('should uninstall a Guarantee on a Safenet-enabled Safe and check the guarantee active state at different times', async () => {
+      // Current block
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime1)
+
       // Create account
       await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
       // Install guarantee
@@ -231,12 +274,17 @@ describe('AccountService', () => {
         CHAIN_ID_SEPOLIA,
         makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
       )
+
+      // Future block
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime2)
+
       // Uninstall guarantee
       await accountService.onGuaranteeUninstalled(
         CHAIN_ID_SEPOLIA,
         makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)
       )
 
+      // Check the account
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
         handle: SAFE_ADDR,
         safes: [
@@ -246,7 +294,74 @@ describe('AccountService', () => {
             guard: GUARD_ADDR
           }
         ],
-        guarantees: []
+        guarantees: [
+          {
+            guarantee: GUARANTEE_ADDR,
+            activeAfter: blockTime1,
+            inactiveAfter: blockTime2
+          }
+        ]
+      })
+    })
+
+    it('should deactivate all guarantee records for all accounts after a guarantee is unregistered', async () => {
+      // Create 2 accounts
+      await Promise.all([
+        accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)),
+        accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR2, GUARD_ADDR))
+      ])
+      // Install guarantee
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime1)
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime1)
+      await Promise.all([
+        accountService.onGuaranteeInstalled(CHAIN_ID_SEPOLIA, makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR)),
+        accountService.onGuaranteeInstalled(CHAIN_ID_SEPOLIA, makeGuaranteeInstalledEvent(SAFE_ADDR2, GUARANTEE_ADDR))
+      ])
+
+      // Unregister guarantee
+      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValueOnce(blockTime2)
+      const unregisteredFrom = BigInt(Math.floor(blockTime2.getTime() / 1000) + +1 * 24 * 60 * 60)
+      await accountService.onGuaranteeUnregistered(
+        CHAIN_ID_SEPOLIA,
+        makeGuaranteeUnregisteredEvent(GUARANTEE_ADDR, unregisteredFrom)
+      )
+
+      // Check the account 1
+      expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
+        handle: SAFE_ADDR,
+        safes: [
+          {
+            chainId: CHAIN_ID_SEPOLIA,
+            address: SAFE_ADDR,
+            guard: GUARD_ADDR
+          }
+        ],
+        guarantees: [
+          {
+            guarantee: GUARANTEE_ADDR,
+            activeAfter: blockTime1,
+            inactiveAfter: new Date(Number(unregisteredFrom) * 1000)
+          }
+        ]
+      })
+
+      // Check the account 2
+      expect(await accountService.getAccountByHandle(SAFE_ADDR2)).toEqual({
+        handle: SAFE_ADDR2,
+        safes: [
+          {
+            chainId: CHAIN_ID_SEPOLIA,
+            address: SAFE_ADDR2,
+            guard: GUARD_ADDR
+          }
+        ],
+        guarantees: [
+          {
+            guarantee: GUARANTEE_ADDR,
+            activeAfter: blockTime1,
+            inactiveAfter: new Date(Number(unregisteredFrom) * 1000)
+          }
+        ]
       })
     })
   })

@@ -152,7 +152,24 @@ describe('TransactionController', () => {
     it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
       jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
         handle: SAFE_ADDR,
-        guarantees: ['no_delegatecall', 'recipient_signature', 'no_contract_recipient'],
+        guarantees: [
+          {
+            // Note: legacy code - should be a guarantee address
+            guarantee: 'no_delegatecall',
+            activeAfter: new Date('2100-01-01'),
+            inactiveAfter: new Date('2100-01-01')
+          },
+          {
+            guarantee: 'recipient_signature',
+            activeAfter: new Date('2100-01-01'),
+            inactiveAfter: new Date('2100-01-01')
+          },
+          {
+            guarantee: 'no_contract_recipient',
+            activeAfter: new Date('2100-01-01'),
+            inactiveAfter: new Date('2100-01-01')
+          }
+        ],
         safes: [
           { chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR },
           { chainId: CHAIN_ID_BASE_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR }

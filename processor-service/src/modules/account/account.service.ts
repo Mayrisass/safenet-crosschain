@@ -3,15 +3,22 @@ import { ConfigService } from '@nestjs/config'
 import { Address, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { Event } from '../../libs/ethereum/ethereum.service'
+import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
 import { AccountPersistence } from '../persistence/account.persistence'
-import { AccountNotFoundException } from '../persistence/persistence.error'
+import {
+  AccountNotFoundException,
+  GuaranteeAlreadyActiveException,
+  GuaranteeNotFoundException
+} from '../persistence/persistence.error'
 import { SafenetAccountDTO } from './dto/safenet-account.dto'
 
 export const GuaranteeEngineAbi = parseAbi([
   'event GuaranteeInstalled(address indexed account, address guarantee)',
-  'event GuaranteeUninstalled(address indexed account, address guarantee)'
+  'event GuaranteeUninstalled(address indexed account, address guarantee)',
+  'event GuaranteeUnregistered(address guarantee, uint256 unregisteredFrom)'
 ])
+
+export const DEFAULT_GUARANTEE_DISABLED_AFTER = new Date('2200-01-01')
 
 @Injectable()
 export class AccountService implements OnModuleInit {
@@ -26,6 +33,8 @@ export class AccountService implements OnModuleInit {
   constructor(
     @Inject(ConfigService)
     readonly configService: ConfigService,
+    @Inject(EthereumService)
+    private readonly ethereumService: EthereumService,
     @Inject(EthereumEventListenerService)
     private readonly ethereumEventListenerService: EthereumEventListenerService,
     @Inject(AccountPersistence)
@@ -78,6 +87,16 @@ export class AccountService implements OnModuleInit {
       },
       options: {
         startBlock: this.guaranteeEngineStartBlock
+      }
+    })
+    // start listening to `GuaranteeUnregistered` on home chain
+    await this.ethereumEventListenerService.registerEventListener({
+      jobName: 'guarantee-unregistered',
+      chainId: this.homeChainId,
+      onEventCallback: this.onGuaranteeUnregistered.bind(this),
+      eventDefinition: {
+        address: this.guaranteeEngineAddress,
+        event: parseAbiItem('event GuaranteeUnregistered(address guarantee, uint256 unregisteredFrom)')
       }
     })
   }
@@ -174,14 +193,29 @@ export class AccountService implements OnModuleInit {
    * @param event Log Event
    */
   async onGuaranteeInstalled(
-    _chainId: number,
+    chainId: number,
     event: Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>
   ): Promise<void> {
-    const account = getAddress(event.args.account)
-    const guarantee = getAddress(event.args.guarantee)
+    const handle = getAddress(event.args.account)
+    const guaranteeAddress = getAddress(event.args.guarantee)
 
-    // Add guarantee to account
-    await this.accountPersistence.addGuaranteeToAccount(account, guarantee)
+    // Check if account exists
+    const account = await this.getAccountByHandle(handle)
+
+    // Get block time
+    const blockTime = await this.ethereumService.getBlockTime(chainId, event.blockNumber)
+
+    // Check if guarantee is not already active for an anterior date
+    const guarantee = account.guarantees.find(({ guarantee }) => guarantee === guaranteeAddress)
+    if (guarantee && guarantee.activeAfter < blockTime) {
+      throw new GuaranteeAlreadyActiveException(handle, guaranteeAddress)
+    }
+
+    // Add or Update guarantee to account with time window
+    await this.accountPersistence.saveGuarantee(handle, guaranteeAddress, {
+      activeAfter: blockTime,
+      inactiveAfter: DEFAULT_GUARANTEE_DISABLED_AFTER
+    })
   }
 
   /**
@@ -191,18 +225,50 @@ export class AccountService implements OnModuleInit {
    * @param event Log Event
    */
   async onGuaranteeUninstalled(
-    _chainId: number,
+    chainId: number,
     event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>
   ): Promise<void> {
-    const account = getAddress(event.args.account)
-    const guarantee = getAddress(event.args.guarantee)
+    const handle = getAddress(event.args.account)
+    const guaranteeAddress = getAddress(event.args.guarantee)
 
-    // Remove guarantee from account
-    await this.accountPersistence.removeGuaranteeFromAccount(account, guarantee)
+    // Check if account exists
+    const account = await this.getAccountByHandle(handle)
+
+    // Check if guarantee is already installed
+    const guarantee = account.guarantees.find(({ guarantee }) => guarantee === guaranteeAddress)
+    if (!guarantee) {
+      throw new GuaranteeNotFoundException(handle, guaranteeAddress)
+    }
+
+    // Get block time
+    const blockTime = await this.ethereumService.getBlockTime(chainId, event.blockNumber)
+
+    // Inactivate guarantee
+    await this.accountPersistence.saveGuarantee(handle, guaranteeAddress, {
+      activeAfter: guarantee.activeAfter,
+      inactiveAfter: blockTime
+    })
   }
 
   /**
-   * Get Account
+   * Handle the GuaranteeUnregistered event
+   * Triggered by Ethereum EventsListener
+   * @param chainId Chain ID
+   * @param event Log Event
+   */
+  async onGuaranteeUnregistered(
+    _chainId: number,
+    event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUnregistered'>
+  ): Promise<void> {
+    const guaranteeAddress = getAddress(event.args.guarantee)
+    const unregisteredFrom = new Date(Number(event.args.unregisteredFrom) * 1000)
+
+    // inactivate guarantee for all accounts
+    await this.accountPersistence.inactivateGuarantee(guaranteeAddress, unregisteredFrom)
+  }
+
+  /**
+   * Get Account with active Safes and Guarantees
    * @param handle string
    * @returns SafenetAccountDTO
    * @throws AccountNotFoundException
@@ -215,7 +281,11 @@ export class AccountService implements OnModuleInit {
 
     return {
       handle,
-      guarantees: account.guarantees.map(({ guarantee }) => guarantee),
+      guarantees: account.guarantees.map(({ guarantee, inactiveAfter, activeAfter }) => ({
+        guarantee,
+        inactiveAfter,
+        activeAfter
+      })),
       safes: account.safes
         .filter(({ active }) => active)
         .map(({ chainId, address, guard }) => ({ chainId, address, guard }))

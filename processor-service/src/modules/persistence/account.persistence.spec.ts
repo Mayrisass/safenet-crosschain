@@ -5,9 +5,16 @@ import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { DEFAULT_GUARANTEE_DISABLED_AFTER } from '../account/account.service'
 import { AccountPersistence } from './account.persistence'
 import { SafenetSafeEntity } from './entity/safenet-safe.entity'
-import { AccountAlreadyExistException, SafeAlreadyExistException, SafeNotFoundException } from './persistence.error'
+import {
+  AccountAlreadyExistException,
+  AccountNotFoundException,
+  InvalidTimeWindowException,
+  SafeAlreadyExistException,
+  SafeNotFoundException
+} from './persistence.error'
 import { PersistenceModule } from './persistence.module'
 
 const CHAIN_ID = CHAINS.SEPOLIA
@@ -109,29 +116,88 @@ describe('AccountPersistence', () => {
     })
   })
 
-  describe('addGuaranteeToAccount', () => {
-    it('should add a guarantee to an account', async () => {
+  describe('saveGuarantee', () => {
+    const time1 = new Date('2024-01-01')
+    const time2 = new Date('2024-02-01')
+
+    it('should throw a InvalidTimeWindowException when activeAfter is after inactiveAfter', async () => {
+      await expect(
+        accountPersistence.saveGuarantee(SAFE_ADDR, GUARANTEE_ADDR, {
+          activeAfter: time2,
+          inactiveAfter: time1
+        })
+      ).rejects.toThrow(InvalidTimeWindowException)
+    })
+
+    it('should throw a GuaranteeNotFoundException when account does not exist', async () => {
+      await expect(
+        accountPersistence.saveGuarantee(SAFE_ADDR, GUARANTEE_ADDR, {
+          activeAfter: time1,
+          inactiveAfter: time2
+        })
+      ).rejects.toThrow(AccountNotFoundException)
+    })
+
+    it('should activate a guarantee to an account', async () => {
       await accountPersistence.createAccount(SAFE_ADDR, [SAFE1])
-      await accountPersistence.addGuaranteeToAccount(SAFE_ADDR, GUARANTEE_ADDR)
+      await accountPersistence.saveGuarantee(SAFE_ADDR, GUARANTEE_ADDR, {
+        activeAfter: time1,
+        inactiveAfter: time2
+      })
       expect(await accountPersistence.getAccountByHandle(SAFE_ADDR)).toMatchObject({
-        id: expect.any(String),
         handle: SAFE_ADDR,
-        safes: [SAFE1],
-        guarantees: [{ guarantee: GUARANTEE_ADDR }]
+        guarantees: [{ guarantee: GUARANTEE_ADDR, activeAfter: time1, inactiveAfter: time2 }]
       })
     })
   })
 
-  describe('removeGuaranteeFromAccount', () => {
-    it('should remove a guarantee from an account', async () => {
-      await accountPersistence.createAccount(SAFE_ADDR, [SAFE1])
-      await accountPersistence.addGuaranteeToAccount(SAFE_ADDR, GUARANTEE_ADDR)
-      await accountPersistence.removeGuaranteeFromAccount(SAFE_ADDR, GUARANTEE_ADDR)
+  describe('inactivateGuarantee', () => {
+    const time1 = new Date('2024-01-01')
+    const time2 = new Date('2024-02-01')
+    const time3 = new Date('2024-03-01')
+
+    it('should inactivate a guarantee for all accounts', async () => {
+      await Promise.all([
+        accountPersistence.createAccount(SAFE_ADDR, [SAFE1]),
+        accountPersistence.createAccount(SAFE_ADDR2, [SAFE2])
+      ])
+
+      await Promise.all([
+        accountPersistence.saveGuarantee(SAFE_ADDR, GUARANTEE_ADDR, {
+          activeAfter: time1,
+          inactiveAfter: DEFAULT_GUARANTEE_DISABLED_AFTER
+        }),
+        accountPersistence.saveGuarantee(SAFE_ADDR2, GUARANTEE_ADDR, {
+          activeAfter: time1,
+          inactiveAfter: DEFAULT_GUARANTEE_DISABLED_AFTER
+        })
+      ])
+
+      const affected = await accountPersistence.inactivateGuarantee(GUARANTEE_ADDR, time2)
+      expect(affected).toBe(2)
+
       expect(await accountPersistence.getAccountByHandle(SAFE_ADDR)).toMatchObject({
-        id: expect.any(String),
         handle: SAFE_ADDR,
-        safes: [SAFE1],
-        guarantees: []
+        guarantees: [{ guarantee: GUARANTEE_ADDR, activeAfter: time1, inactiveAfter: time2 }]
+      })
+      expect(await accountPersistence.getAccountByHandle(SAFE_ADDR2)).toMatchObject({
+        handle: SAFE_ADDR2,
+        guarantees: [{ guarantee: GUARANTEE_ADDR, activeAfter: time1, inactiveAfter: time2 }]
+      })
+    })
+
+    it('should not affect the account if the guarantee is already inactive', async () => {
+      await accountPersistence.createAccount(SAFE_ADDR, [SAFE1])
+      await accountPersistence.saveGuarantee(SAFE_ADDR, GUARANTEE_ADDR, {
+        activeAfter: time1,
+        inactiveAfter: time2
+      })
+      const affected = await accountPersistence.inactivateGuarantee(GUARANTEE_ADDR, time3)
+      expect(affected).toBe(0)
+
+      expect(await accountPersistence.getAccountByHandle(SAFE_ADDR)).toMatchObject({
+        handle: SAFE_ADDR,
+        guarantees: [{ guarantee: GUARANTEE_ADDR, activeAfter: time1, inactiveAfter: time2 }]
       })
     })
   })

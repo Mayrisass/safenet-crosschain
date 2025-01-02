@@ -192,7 +192,7 @@ export class TransactionService implements OnModuleInit {
 
     const { guarantees } = await this.accountService.getAccountByHandle(safe)
 
-    for (const guarantee of guarantees) {
+    for (const { guarantee } of guarantees) {
       const guaranteeCheckService = this.guaranteesCheckServices.get(guarantee)
       if (!guaranteeCheckService) {
         throw new InvalidGuaranteeIdError(guarantee)

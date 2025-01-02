@@ -94,6 +94,17 @@ export class EthereumService {
   }
 
   /**
+   * Get the time of a block
+   * @param chainId - The chain ID
+   * @param blockNumber - The block number
+   * @returns The time of the block
+   */
+  async getBlockTime(chainId: number, blockNumber: bigint): Promise<Date> {
+    const block = await this.getClient(chainId).getBlock({ blockNumber })
+    return new Date(Number(block.timestamp) * 1000)
+  }
+
+  /**
    * Get the logs for a block range and event options
    * @param chainId - The chain ID
    * @param blockRange - fromBlock and toBlock
