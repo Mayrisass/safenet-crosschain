@@ -1,10 +1,9 @@
 import { createMock, DeepMocked } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
-import { Repository } from 'typeorm'
 import { erc20Abi, parseAbiItem } from 'viem'
 
 import { TestDbModule } from '../test/test-db.module'
@@ -49,7 +48,6 @@ const makeTransferEvent = (blockNumber: bigint) =>
 describe('EthereumEventListenerService', () => {
   let app: INestApplication
   let service: EthereumEventListenerService
-  let repository: Repository<EventsListenerEntity>
   let ethereumService: DeepMocked<EthereumService>
 
   beforeEach(async () => {
@@ -64,7 +62,6 @@ describe('EthereumEventListenerService', () => {
     await app.init()
 
     service = app.get<EthereumEventListenerService>(EthereumEventListenerService)
-    repository = app.get<Repository<EventsListenerEntity>>(getRepositoryToken(EventsListenerEntity))
     ethereumService = app.get(EthereumService)
   })
 
@@ -100,6 +97,12 @@ describe('EthereumEventListenerService', () => {
       jest.spyOn(ethereumService, 'getLogs').mockResolvedValue([event])
 
       const eventCallback = jest.fn().mockResolvedValueOnce(true)
+      const options = {
+        startBlock: START_BLOCK,
+        cron: '0 0 0 1 1 *',
+        maxBlocksToProcess: 1000n,
+        blockConfirmations: BLOCK_CONFIRMATIONS
+      }
 
       // Register event listener
       await service.registerEventListener({
@@ -107,12 +110,7 @@ describe('EthereumEventListenerService', () => {
         chainId: CHAIN_ID_SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
-        options: {
-          startBlock: START_BLOCK,
-          cron: '0 0 0 1 1 *',
-          maxBlocksToProcess: 1000n,
-          blockConfirmations: BLOCK_CONFIRMATIONS
-        }
+        options
       })
 
       // Run job
@@ -121,23 +119,21 @@ describe('EthereumEventListenerService', () => {
         chainId: CHAIN_ID_SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
-        options: {
-          startBlock: START_BLOCK,
-          cron: '0 0 0 1 1 *',
-          maxBlocksToProcess: 1000n,
-          blockConfirmations: BLOCK_CONFIRMATIONS
-        }
+        options
       })
 
       expect(eventCallback).toHaveBeenCalledTimes(1)
       expect(eventCallback).toHaveBeenCalledWith(CHAIN_ID_SEPOLIA, event)
-      expect(await repository.findOneBy({ jobName: JOB_NAME, chainId: CHAIN_ID_SEPOLIA })).toEqual({
-        jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
-        lastProcessedBlock: CURRENT_BLOCK - BLOCK_CONFIRMATIONS,
-        createdAt: expect.any(Date),
-        updatedAt: expect.any(Date)
-      })
+
+      expect(await service.getEventsListeners()).toEqual([
+        {
+          jobName: JOB_NAME,
+          chainId: CHAIN_ID_SEPOLIA,
+          lastProcessedBlock: CURRENT_BLOCK - BLOCK_CONFIRMATIONS,
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date)
+        }
+      ])
     })
   })
 })

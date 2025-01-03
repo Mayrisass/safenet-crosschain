@@ -4,7 +4,8 @@ import { ConfigService } from '@nestjs/config'
 import { DataSource } from 'typeorm'
 import { Address } from 'viem'
 
-import { JSONRPCService } from '../json-rpc/json-rpc.service'
+import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
+import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { ConfigDTO } from './dto/about.dto'
 import { ConnectionStatus } from './dto/health.dto'
 
@@ -15,8 +16,10 @@ export class StatusService {
     private readonly configService: ConfigService,
     @Inject(DataSource)
     private readonly dataSource: DataSource,
-    @Inject(JSONRPCService)
-    private readonly jsonRpcService: JSONRPCService
+    @Inject(EthereumService)
+    private readonly ethereumService: EthereumService,
+    @Inject(EthereumEventListenerService)
+    private readonly ethereumEventListenerService: EthereumEventListenerService
   ) {}
 
   /**
@@ -53,13 +56,8 @@ export class StatusService {
     const result: [number, ConnectionStatus][] = await Promise.all(
       this.configService.getOrThrow<number[]>('chains').map(async (chainId) => {
         try {
-          await this.jsonRpcService.forward(chainId, {
-            method: 'eth_blockNumber',
-            params: [],
-            id: 1,
-            jsonrpc: '2.0'
-          })
-          return [chainId, { status: 'UP' }]
+          const latestBlock = await this.ethereumService.getBlockNumber(chainId)
+          return [chainId, { status: 'UP', info: { latestBlock } }]
         } catch (error) {
           return [chainId, { status: 'DOWN', error: (error as Error).message }]
         }
@@ -73,5 +71,17 @@ export class StatusService {
       }),
       {}
     )
+  }
+
+  async getEventsListenersStatus(): Promise<Array<ConnectionStatus>> {
+    const eventsListeners = await this.ethereumEventListenerService.getEventsListeners()
+    return eventsListeners.map((eventListener) => ({
+      status: 'UP',
+      info: {
+        chainId: eventListener.chainId,
+        jobName: eventListener.jobName,
+        lastProcessedBlock: eventListener.lastProcessedBlock
+      }
+    }))
   }
 }

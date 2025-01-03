@@ -185,4 +185,12 @@ export class EthereumEventListenerService implements OnModuleDestroy {
       { conflictPaths: ['jobName', 'chainId'] }
     )
   }
+
+  /**
+   * Get all events listeners
+   * @returns All events listeners
+   */
+  async getEventsListeners(): Promise<Array<EventsListenerEntity>> {
+    return await this.eventsListenerRepository.find()
+  }
 }

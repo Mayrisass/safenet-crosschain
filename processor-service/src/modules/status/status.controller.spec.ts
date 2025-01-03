@@ -2,29 +2,16 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
-import { JSONRPCSample, mockRPCCall } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
+import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { StatusModule } from './status.module'
 
-export const eth_blockNumber: JSONRPCSample = {
-  request: {
-    method: 'eth_blockNumber',
-    id: 1,
-    params: [],
-    jsonrpc: '2.0'
-  },
-  response: {
-    id: 1,
-    jsonrpc: '2.0',
-    result: '0x9'
-  }
-}
-
 describe('Status Controller', () => {
   let configService: ConfigService
+  let ethereumService: EthereumService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -38,6 +25,8 @@ describe('Status Controller', () => {
 
     app = moduleFixture.createNestApplication()
     await app.init()
+
+    ethereumService = moduleFixture.get<EthereumService>(EthereumService)
   })
 
   afterEach(async () => {
@@ -66,10 +55,7 @@ describe('Status Controller', () => {
 
   describe('health', () => {
     it('should return the /health response (UP)', async () => {
-      mockRPCCall('https://rpc_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
-      mockRPCCall('https://rpc_base_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
-      mockRPCCall('https://rpc_op_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
-      mockRPCCall('https://rpc_op_gnosis_chiado.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
+      jest.spyOn(ethereumService, 'getBlockNumber').mockResolvedValue(100n)
 
       const result = await supertest(app.getHttpServer()).get('/health').expect(200)
       expect(result.body).toEqual({
@@ -78,26 +64,42 @@ describe('Status Controller', () => {
           database: { status: 'UP' },
           rpc: {
             10200: {
-              status: 'UP'
+              status: 'UP',
+              info: {
+                latestBlock: '100'
+              }
             },
             11155111: {
-              status: 'UP'
+              status: 'UP',
+              info: {
+                latestBlock: '100'
+              }
             },
             11155420: {
-              status: 'UP'
+              status: 'UP',
+              info: {
+                latestBlock: '100'
+              }
             },
             84532: {
-              status: 'UP'
+              status: 'UP',
+              info: {
+                latestBlock: '100'
+              }
             }
-          }
+          },
+          eventsListeners: []
         }
       })
     })
 
     it('should return the /health response (DEGRADED)', async () => {
-      mockRPCCall('https://rpc_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
-      mockRPCCall('https://rpc_base_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
-      mockRPCCall('https://rpc_op_sepolia.m00ck.com', eth_blockNumber.request, eth_blockNumber.response)
+      jest.spyOn(ethereumService, 'getBlockNumber').mockImplementation((chainId) => {
+        if (chainId === 10200) {
+          return Promise.reject(new Error('test'))
+        }
+        return Promise.resolve(100n)
+      })
 
       const result = await supertest(app.getHttpServer()).get('/health').expect(200)
       expect(result.body).toEqual({
@@ -110,15 +112,25 @@ describe('Status Controller', () => {
               error: expect.any(String)
             },
             11155111: {
-              status: 'UP'
+              status: 'UP',
+              info: {
+                latestBlock: '100'
+              }
             },
             11155420: {
-              status: 'UP'
+              status: 'UP',
+              info: {
+                latestBlock: '100'
+              }
             },
             84532: {
-              status: 'UP'
+              status: 'UP',
+              info: {
+                latestBlock: '100'
+              }
             }
-          }
+          },
+          eventsListeners: []
         }
       })
     })

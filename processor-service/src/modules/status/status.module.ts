@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common'
 
-import { JSONRPCModule } from '../json-rpc/json-rpc.module'
+import { EthereumModule } from '../../libs/ethereum/ethereum.module'
 import { StatusController } from './status.controller'
 import { StatusService } from './status.service'
 
 @Module({
-  imports: [JSONRPCModule],
+  imports: [EthereumModule],
   providers: [StatusService],
   controllers: [StatusController],
   exports: []

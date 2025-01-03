@@ -44,8 +44,11 @@ export class StatusController {
   async health(): Promise<HealthDTO> {
     const databaseStatus = await this.statusService.getDatabaseStatus()
     const ethereumNodeStatus = await this.statusService.getEthereumNodeStatus()
+    const eventsListeners = await this.statusService.getEventsListenersStatus()
 
-    const status = [...Object.values(ethereumNodeStatus), databaseStatus].every((status) => status.status === 'UP')
+    const status = [...Object.values(ethereumNodeStatus), databaseStatus, ...eventsListeners].every(
+      (status) => status.status === 'UP'
+    )
       ? 'UP'
       : 'DEGRADED'
 
@@ -53,7 +56,8 @@ export class StatusController {
       status,
       connections: {
         database: databaseStatus,
-        rpc: ethereumNodeStatus
+        rpc: ethereumNodeStatus,
+        eventsListeners
       }
     }
   }
