@@ -1,0 +1,27 @@
+name: New Bug
+description: New bug that has been observed
+title: ""
+labels: ["t-bug"]
+projects: ["safe-global/28"]
+body:
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: Please provide the expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: Please provide the observed behavior
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repoduce
+      description: Please provide steps to reproduce the bug
+    validations:
+      required: true

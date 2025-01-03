@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Bug Bounty
+    url: https://docs.safe.global/advanced/smart-account-bug-bounty
+    about: Please report security vulnerabilities here.

@@ -1,0 +1,45 @@
+name: New Task
+description: New task to implement as part of the compontent
+title: ""
+labels: ["t-feature"]
+projects: ["safe-global/28"]
+body:
+  - type: dropdown
+    attributes:
+      label: Component
+      description: Please select the relevant component
+      options:
+        - Contracts
+        - Services
+        - UI
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Reference Links
+      description: Please paste reference links for this issue
+      placeholder: e.g. - [Specs](https://www.notion.so/...)
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Task summary
+      description: Please provide a summary for this task
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Definition of Done
+      description: Please provide the definition of done
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Missing info
+      description: Please list any information that are still missing
+      placeholder: | 
+        e.g. - Input delay
+  - type: textarea
+    attributes:
+      label: Notes
+      description: Any additional notes
