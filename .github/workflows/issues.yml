@@ -12,15 +12,24 @@ jobs:
     if: ${{ contains(github.event.issue.labels.*.name, 't-feature') }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
     steps:
+      - name: Generate token
+        id: generate-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PEM }}
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
             .github/scripts/assign_project_details.sh
           sparse-checkout-cone-mode: false
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
 
       - name: Run assignment script
         run: bash ./.github/scripts/assign_project_details.sh ${{ github.repository_owner }} ${{ github.repository }} ${{ env.PROJECT_NUMBER }} ${{ github.event.issue.number }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
