@@ -1,6 +1,5 @@
 name: New Bug
 description: New bug that has been observed
-title: ""
 labels: ["t-bug"]
 projects: ["safe-global/28"]
 body:

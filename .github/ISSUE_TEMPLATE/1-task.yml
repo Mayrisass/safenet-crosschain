@@ -1,6 +1,5 @@
 name: New Task
 description: New task to implement as part of the compontent
-title: ""
 labels: ["t-feature"]
 projects: ["safe-global/28"]
 body:
