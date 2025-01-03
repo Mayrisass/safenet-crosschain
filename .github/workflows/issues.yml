@@ -30,6 +30,6 @@ jobs:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
 
       - name: Run assignment script
-        run: bash ./.github/scripts/assign_project_details.sh ${{ github.repository_owner }} ${{ github.repository }} ${{ env.PROJECT_NUMBER }} ${{ github.event.issue.number }}
+        run: bash ./.github/scripts/assign_project_details.sh ${{ github.repository_owner }} ${{ github.event.repository.name }} ${{ env.PROJECT_NUMBER }} ${{ github.event.issue.number }}
         env:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
