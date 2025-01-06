@@ -8,4 +8,7 @@ export type Safe = Readonly<{
   threshold: number
   version: string
   guard: Address
+  fallbackHandler: Address
+  modules: Address[]
+  singleton: Address
 }>

@@ -18,7 +18,10 @@ const SAFE: Safe = {
   threshold: 1,
   nonce: 0,
   version: '1.3.0',
-  guard: '0x865544E0599589BA604b0449858695937d571382'
+  guard: '0x865544E0599589BA604b0449858695937d571382',
+  fallbackHandler: zeroAddress,
+  modules: [],
+  singleton: '0x29fcb43b46531bca003ddc8fcb67ffe91900c762'
 }
 
 const request: ExecTransactionDTO = {

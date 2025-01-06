@@ -47,20 +47,24 @@ export class SafeTransactionService {
    * from the transactions-service
    * @param chainId Chain ID
    * @param safeAddress Address of the Safe
-   * @returns Safe { chainId, address: safeAddress, owners, threshold, nonce, version, guard }
+   * @returns Safe { chainId, address: safeAddress, owners, threshold, nonce, version, guard, fallbackHandler, modules, singleton }
    */
   async loadSafe({ chainId, safeAddress }: { chainId: number; safeAddress: Address }): Promise<Safe> {
     const apiKit = this.init(chainId)
     try {
-      const { owners, threshold, nonce, version, guard } = await apiKit.getSafeInfo(safeAddress)
+      const safeInfo = await apiKit.getSafeInfo(safeAddress)
       return {
         chainId,
         address: safeAddress,
-        owners: owners as Address[],
-        threshold,
-        nonce,
-        version,
-        guard: guard as Address
+        owners: safeInfo.owners,
+        threshold: safeInfo.threshold,
+        nonce: safeInfo.nonce,
+        version: safeInfo.version,
+        guard: safeInfo.guard,
+        fallbackHandler: safeInfo.fallbackHandler,
+        modules: safeInfo.modules,
+        // See https://github.com/safe-global/safe-core-sdk/issues/1088
+        singleton: safeInfo['masterCopy']
       }
     } catch (error: unknown) {
       if (error instanceof Error && error.message === 'Not Found') {

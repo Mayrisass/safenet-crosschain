@@ -1,15 +1,14 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { calculateStorageProof, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { Address, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
 import { AccountPersistence } from '../persistence/account.persistence'
-import {
-  AccountNotFoundException,
-  GuaranteeAlreadyActiveException,
-  GuaranteeNotFoundException
-} from '../persistence/persistence.error'
+import { AccountNotFoundException } from '../persistence/persistence.error'
+import { GuaranteeAlreadyActiveException, GuaranteeNotFoundException } from '../persistence/persistence.error'
+import { StorageProofMismatchError } from './account.error'
 import { SafenetAccountDTO } from './dto/safenet-account.dto'
 
 export const GuaranteeEngineAbi = parseAbi([
@@ -38,7 +37,9 @@ export class AccountService implements OnModuleInit {
     @Inject(EthereumEventListenerService)
     private readonly ethereumEventListenerService: EthereumEventListenerService,
     @Inject(AccountPersistence)
-    private readonly accountPersistence: AccountPersistence
+    private readonly accountPersistence: AccountPersistence,
+    @Inject(SafeTransactionService)
+    private readonly safeTransactionService: SafeTransactionService
   ) {
     this.chainIds = configService.getOrThrow<Array<number>>('chains')
     this.guards = configService.getOrThrow<Record<number, Address>>('guards')
@@ -137,6 +138,9 @@ export class AccountService implements OnModuleInit {
 
     // Find account
     const account = await this.accountPersistence.getAccountByHandle(safeAddress)
+
+    // Check Safe validity by comparing storage proofs
+    await this.checkAccountStorageProof(chainId, safeAddress)
 
     // Create account if not exist
     if (!account) {
@@ -251,6 +255,37 @@ export class AccountService implements OnModuleInit {
   }
 
   /**
+   * Check if the storage proof is correct according to expected values (guard and modules)
+   * @param chainId Chain ID
+   * @param safeAddress Safe Address
+   * @throws StorageProofMismatchError
+   */
+  async checkAccountStorageProof(chainId: number, safeAddress: Address): Promise<void> {
+    const safe = await this.safeTransactionService.loadSafe({
+      chainId,
+      safeAddress
+    })
+
+    // Get current storage proof and expected storage proof
+    const [currentStorageProof, expectedStorageProof] = await Promise.all([
+      this.ethereumService.getStorageProof(chainId, safeAddress),
+      calculateStorageProof({
+        // Keep all user-defined values
+        ...safe,
+        // Safenet-enabled Safes are always guarded by the SafeGuard and SettlementModule only
+        guard: this.guards[chainId],
+        modules: [], // TODO: Add SettlementsModule only when ready
+        fallbackHandler: safe.fallbackHandler // TODO: Any fallback handler is allowed for now
+      })
+    ])
+
+    if (currentStorageProof !== expectedStorageProof) {
+      throw new StorageProofMismatchError(chainId, safeAddress, currentStorageProof, expectedStorageProof)
+    }
+  }
+
+  /**
+   * Get Account
    * Handle the GuaranteeUnregistered event
    * Triggered by Ethereum EventsListener
    * @param chainId Chain ID

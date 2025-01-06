@@ -130,7 +130,10 @@ describe('SafeTransactionService', () => {
         threshold: SAFE_INFO_RESPONSE.threshold,
         nonce: SAFE_INFO_RESPONSE.nonce,
         version: SAFE_INFO_RESPONSE.version,
-        guard: SAFE_INFO_RESPONSE.guard
+        guard: SAFE_INFO_RESPONSE.guard,
+        modules: SAFE_INFO_RESPONSE.modules,
+        fallbackHandler: SAFE_INFO_RESPONSE.fallbackHandler,
+        singleton: SAFE_INFO_RESPONSE.masterCopy
       })
     })
 

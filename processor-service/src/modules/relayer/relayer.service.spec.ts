@@ -6,6 +6,7 @@ import {
   CHAINS,
   generateAccount,
   randomHex,
+  Safe,
   SafeService,
   SafeTransactionService
 } from '@safe-global/safenet-nestjs-shared'
@@ -61,14 +62,17 @@ describe('RelayerService', () => {
         nonceIncrement: 1
       }
 
-      const mockSafe = {
+      const mockSafe: Safe = {
         chainId,
         address: safeAddress,
         owners: [zeroAddress],
         threshold: 1,
         nonce: 5,
         version: '1.4.0',
-        guard: zeroAddress
+        guard: zeroAddress,
+        fallbackHandler: zeroAddress,
+        modules: [],
+        singleton: '0x29fcb43b46531bca003ddc8fcb67ffe91900c762'
       }
 
       const mockSafeTransaction: SafeTransaction = {

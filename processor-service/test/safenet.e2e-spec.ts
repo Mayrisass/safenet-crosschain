@@ -209,6 +209,9 @@ describe('SafenetController (e2e)', () => {
   })
 
   const registerSafe = async ({ chainId, safeAddress }) => {
+    // Skip storage proof check
+    jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
+
     await accountService.registerSafe({
       chainId,
       safeAddress

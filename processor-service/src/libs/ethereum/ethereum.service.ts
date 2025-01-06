@@ -6,6 +6,7 @@ import {
   Address,
   BlockTag,
   createPublicClient,
+  Hash,
   Hex,
   http,
   Log,
@@ -129,5 +130,22 @@ export class EthereumService {
       logs = await client.getLogs({ address, event, fromBlock, toBlock, args })
     }
     return logs as Event<TAbi, TEventName, TAbiEvent>[]
+  }
+
+  /**
+   * Get the storage proof (root hash) for an account
+   * @param chainId - The chain ID
+   * @param address - The address
+   * @returns The storage proof
+   */
+  async getStorageProof(chainId: number, address: Address): Promise<Hash> {
+    const client = this.getClient(chainId)
+    const blockNumber = await this.getBlockNumber(chainId)
+    const storageProof = await client.getProof({
+      address,
+      storageKeys: [],
+      blockNumber
+    })
+    return storageProof.storageHash
   }
 }

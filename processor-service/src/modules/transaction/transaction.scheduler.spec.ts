@@ -111,6 +111,9 @@ describe('TransactionScheduler', () => {
   })
 
   beforeEach(async () => {
+    // Skip storage proof check
+    jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
+
     await accountService.registerSafe({
       chainId: SRC_CHAIN_ID,
       safeAddress: SAFE_ADDR
@@ -129,7 +132,10 @@ describe('TransactionScheduler', () => {
         owners: ['0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'],
         guard: GUARD_ADDR,
         version: '1.3.0+L2',
-        address: safe.safeAddress
+        address: safe.safeAddress,
+        fallbackHandler: zeroAddress,
+        modules: [],
+        singleton: '0x29fcb43b46531bca003ddc8fcb67ffe91900c762'
       }
     })
 

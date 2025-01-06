@@ -56,7 +56,8 @@ describe('AccountController', () => {
     })
 
     it('should return the Safenet account with 2 Safes and no guarantees', async () => {
-      // Register the Safes
+      jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
+
       await accountService.registerSafe({
         chainId: CHAINS.SEPOLIA,
         safeAddress: SAFE_ADDR
@@ -88,6 +89,9 @@ describe('AccountController', () => {
     })
 
     it('should return the Safenet account with guarantees', async () => {
+      // Skip storage proof check
+      jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValueOnce()
+
       // Register the Safenet account
       await accountService.registerSafe({
         chainId: CHAINS.SEPOLIA,

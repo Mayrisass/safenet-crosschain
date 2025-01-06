@@ -15,6 +15,7 @@
     "prepare": "npm run build"
   },
   "dependencies": {
+    "@ethereumjs/trie": "^6.2.1",
     "@nestjs/common": "^10.4.7",
     "@nestjs/config": "^3.3.0",
     "@nestjs/typeorm": "^10.0.2",
