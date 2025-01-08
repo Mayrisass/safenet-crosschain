@@ -172,6 +172,26 @@ library Attestation {
     }
 
     /**
+     * @notice Returns the hash of the debit.
+     * @param debit The debit information.
+     * @return The hash of the debit.
+     */
+    function hashDebit(Attestation.Debit memory debit) internal pure returns (bytes32) {
+        return
+            keccak256(
+                abi.encode(
+                    Attestation.DEBIT_TYPEHASH,
+                    debit.chainId,
+                    debit.safe,
+                    debit.token,
+                    debit.amount,
+                    debit.feeBeneficiary,
+                    debit.feeAmount
+                )
+            );
+    }
+
+    /**
      * @notice Returns the hash of the debits array.
      * @param debits The array of Debit information.
      * @return The hash of the debits array.
@@ -179,17 +199,7 @@ library Attestation {
     function hashDebits(Debit[] memory debits) internal pure returns (bytes32) {
         bytes32[] memory hashes = new bytes32[](debits.length);
         for (uint256 i = 0; i < debits.length; i++) {
-            hashes[i] = keccak256(
-                abi.encode(
-                    DEBIT_TYPEHASH,
-                    debits[i].chainId,
-                    debits[i].safe,
-                    debits[i].token,
-                    debits[i].amount,
-                    debits[i].feeBeneficiary,
-                    debits[i].feeAmount
-                )
-            );
+            hashes[i] = hashDebit(debits[i]);
         }
         return keccak256(abi.encodePacked(hashes));
     }

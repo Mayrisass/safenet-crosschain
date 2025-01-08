@@ -4,6 +4,7 @@
   "license": "LGPL-3.0-only",
   "scripts": {
     "build": "hardhat compile",
+    "build:ts:typecheck": "tsc --noEmit",
     "lint": "npm run lint:sol && npm run lint:ts",
     "lint:sol": "solhint 'src/**/*.sol'",
     "lint:ts": "eslint",
@@ -18,15 +19,22 @@
   },
   "dependencies": {
     "@openzeppelin/contracts": "^5.1.0",
-    "@safe-global/safe-contracts": "^1.4.1-2"
+    "@safe-global/safe-contracts": "^1.4.1-2",
+    "ethers": "^6.13.5"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@safe-global/safenet-nestjs-shared": "file:../nestjs-shared",
     "@safe-global/mock-contract": "^4.1.0",
     "@safe-global/safe-singleton-factory": "^1.0.36",
     "dotenv": "^16.4.5",
     "hardhat": "^2.22.16",
     "solhint": "^5.0.3",
     "solhint-plugin-prettier": "^0.1.0"
+  },
+  "overrides": {
+    "@safe-global/safe-contracts": {
+      "ethers": "^6.13.5"
+    }
   }
 }

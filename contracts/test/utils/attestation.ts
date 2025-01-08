@@ -1,7 +1,7 @@
-import type { AddressLike, BigNumberish, BytesLike } from 'ethers'
+import type { BigNumberish, BytesLike, AddressLike } from 'ethers'
 import { ethers } from 'hardhat'
 
-export const EIP712_TYPES = {
+export const ATTESTATION_EIP712_TYPES = {
   Attestation: [
     { name: 'entryPoint', type: 'address' },
     { name: 'timestamp', type: 'uint256' },
@@ -104,7 +104,7 @@ export async function hashAttestation({ homeChainId, attestationHandler }: Optio
     verifyingContract: await ethers.resolveAddress(attestationHandler)
   }
   attestation = await resolveAttestation(attestation)
-  return ethers.TypedDataEncoder.hash(domain, EIP712_TYPES, attestation)
+  return ethers.TypedDataEncoder.hash(domain, ATTESTATION_EIP712_TYPES, attestation)
 }
 
 export async function attestationToArgs(attestation: Attestation) {

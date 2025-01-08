@@ -56,15 +56,15 @@ export class SafeTransactionService {
       return {
         chainId,
         address: safeAddress,
-        owners: safeInfo.owners,
+        owners: safeInfo.owners as Address[],
         threshold: safeInfo.threshold,
         nonce: safeInfo.nonce,
         version: safeInfo.version,
-        guard: safeInfo.guard,
-        fallbackHandler: safeInfo.fallbackHandler,
-        modules: safeInfo.modules,
+        guard: safeInfo.guard as Address,
+        fallbackHandler: safeInfo.fallbackHandler as Address,
+        modules: safeInfo.modules as Address[],
         // See https://github.com/safe-global/safe-core-sdk/issues/1088
-        singleton: safeInfo['masterCopy']
+        singleton: safeInfo['masterCopy'] as Address
       }
     } catch (error: unknown) {
       if (error instanceof Error && error.message === 'Not Found') {
