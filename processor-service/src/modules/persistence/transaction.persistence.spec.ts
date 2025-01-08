@@ -12,6 +12,8 @@ import { TransactionPersistence } from './transaction.persistence'
 const token = 'USDC'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const SAFE_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
+const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
+const FULLFILED_AT = new Date(1736161408000)
 const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 
 const DTO: ExecTransactionDTO = {
@@ -46,14 +48,16 @@ const DTO: ExecTransactionDTO = {
       amount: 4950n,
       token,
       feeBeneficiary: zeroAddress,
-      feeAmount: 0n
+      feeAmount: 0n,
+      index: 0
     },
     {
       chainId: CHAINS.OP_SEPOLIA,
       amount: 5050n,
       token,
       feeBeneficiary: zeroAddress,
-      feeAmount: 0n
+      feeAmount: 0n,
+      index: 1
     }
   ],
   records: [
@@ -105,6 +109,27 @@ describe('TransactionPersistence', () => {
     })
   })
 
+  describe('getByAttestationHash', () => {
+    it('should throw a TransactionNotFoundException when the transaction does not exist', async () => {
+      await expect(transactionPersistence.getByAttestationHash(ATTESTATION_HASH)).rejects.toThrow(
+        TransactionNotFoundException
+      )
+    })
+
+    it('should return a transaction', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      const affected = await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, FULLFILED_AT)
+      expect(affected).toBe(1)
+      expect(await transactionPersistence.getById(tx.id)).toMatchObject({
+        ...tx,
+        updatedAt: expect.any(Date),
+        status: 'EXECUTED',
+        attestationHash: ATTESTATION_HASH,
+        fulfilledAt: FULLFILED_AT
+      })
+    })
+  })
+
   describe('store', () => {
     it('should store a new Safenet transaction', async () => {
       const tx = await transactionPersistence.store(DTO)
@@ -152,16 +177,17 @@ describe('TransactionPersistence', () => {
   })
 
   describe('markAsExecuted', () => {
-    it('should throw a TransactionNotFoundException when the transaction does not exist', async () => {
-      await expect(transactionPersistence.markAsExecuted('64191ab7-ec81-3fa5-a514-000000000000')).rejects.toThrow(
-        TransactionNotFoundException
-      )
-    })
-
     it('should mark a transaction as executed', async () => {
       const tx = await transactionPersistence.store(DTO)
-      const executedTx = await transactionPersistence.markAsExecuted(tx.id)
-      expect(executedTx.status).toBe('EXECUTED')
+      const affected = await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, FULLFILED_AT)
+      expect(affected).toBe(1)
+      expect(await transactionPersistence.getById(tx.id)).toMatchObject({
+        ...tx,
+        updatedAt: expect.any(Date),
+        status: 'EXECUTED',
+        attestationHash: ATTESTATION_HASH,
+        fulfilledAt: FULLFILED_AT
+      })
     })
   })
 })

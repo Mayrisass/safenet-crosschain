@@ -5,4 +5,9 @@ const AttestationV1Struct = [
   'struct AttestationV1 { address entryPoint; uint256 timestamp; bytes32 safeTxHash; Spend[] spends; Debit[] debits; Record[] records }'
 ] as const
 
-export { AttestationV1Struct }
+const SettlementStruct = [
+  'struct Settlement { bytes32 attestationHash; uint256 attestationTimestamp; uint256 debitIndex; Debit debit; }',
+  'struct Debit { uint256 chainId; address safe; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }'
+] as const
+
+export { AttestationV1Struct, SettlementStruct }

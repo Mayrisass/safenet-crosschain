@@ -11,11 +11,10 @@ export class SettlementController {
     private readonly settlementScheduler: SettlementScheduler
   ) {}
 
-  @ApiOperation({ summary: 'Settle processing Safenet transactions' })
+  @ApiOperation({ summary: 'Settle pending debits' })
   @Post('/initPendingSettlements')
   @HttpCode(HttpStatus.OK)
-  async initPendingSettlements(): Promise<{ count: number }> {
-    const count = await this.settlementScheduler.initPendingSettlements()
-    return { count }
+  async initPendingSettlements(): Promise<void> {
+    await this.settlementScheduler.initPendingSettlements()
   }
 }

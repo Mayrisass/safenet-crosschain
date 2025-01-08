@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
 import { Job, QueueEvents } from 'bullmq'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { TestConfigModule } from '../test/test-config.module'
 import { QueueManager } from './queue.manager'
@@ -11,6 +12,9 @@ import { QueueAlreadyRegisteredError } from './queue.manager.error'
  * @param job
  */
 export const waitForJobToComplete = async (job: Job): Promise<void> => {
+  // Initial delay to allow job to be added to the queue (to avoid race conditions)
+  await sleep(200)
+
   const queueEvents = new QueueEvents(job.queueName, {
     connection: {
       host: 'localhost', // test redis host

@@ -39,6 +39,8 @@ const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
+const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
+const ATTESTATION_TIMESTAMP = 1729228800
 const PROCESSOR_SAFE_ADDR = '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
 
 const MULTISIG_TX: SafeMultisigTransactionResponse = {
@@ -110,12 +112,13 @@ const SPENDS_AND_DEBITS: { spends: Spend[]; debits: Debit[] } = {
       token: 'USDC',
       amount: 10000n,
       feeBeneficiary: zeroAddress,
-      feeAmount: 0n
+      feeAmount: 0n,
+      index: 0
     }
   ]
 }
 
-const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
+const makeSafenetAttestationEvent = (safeTxHash: Hash, attestationHash: Hash) =>
   ({
     eventName: 'SafenetAttestation',
     address: zeroAddress, // EntryPoint address,
@@ -129,10 +132,10 @@ const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
     transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
     transactionIndex: 50,
     args: {
-      attestationHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+      attestationHash,
       attestation: {
         entryPoint: '0x0000000000000000000000000000000000000000',
-        timestamp: 1729228800n,
+        timestamp: BigInt(ATTESTATION_TIMESTAMP),
         safeTxHash: safeTxHash,
         spends: SPENDS_AND_DEBITS.spends.map((spend) => ({
           token: spend.token,
@@ -287,7 +290,8 @@ describe('TransactionService', () => {
         debits: [],
         records: [],
         status: 'SUBMITTED',
-        fulfillmentTxHash: EXECUTION_HASH
+        fulfillmentTxHash: EXECUTION_HASH,
+        attestationHash: null
       })
     })
 
@@ -359,7 +363,9 @@ describe('TransactionService', () => {
         debits: SPENDS_AND_DEBITS.debits,
         records: [],
         status: 'SUBMITTED',
-        fulfillmentTxHash: EXECUTION_HASH
+        fulfillmentTxHash: EXECUTION_HASH,
+        fulfilledAt: null,
+        attestationHash: null
       })
     })
   })
@@ -367,7 +373,10 @@ describe('TransactionService', () => {
   describe('onSafenetAttestation', () => {
     it('should fail if the transaction is not found in the DB', async () => {
       await expect(
-        transactionService.onSafenetAttestation(SRC_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+        transactionService.onSafenetAttestation(
+          SRC_CHAIN_ID,
+          makeSafenetAttestationEvent(SAFE_TX_HASH, ATTESTATION_HASH)
+        )
       ).rejects.toThrow(TransactionNotFoundException)
     })
 
@@ -399,7 +408,10 @@ describe('TransactionService', () => {
       })
 
       await expect(
-        transactionService.onSafenetAttestation(SRC_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+        transactionService.onSafenetAttestation(
+          SRC_CHAIN_ID,
+          makeSafenetAttestationEvent(SAFE_TX_HASH, ATTESTATION_HASH)
+        )
       ).rejects.toThrow(EventAlreadyProcessedError)
     })
 
@@ -432,11 +444,16 @@ describe('TransactionService', () => {
       })
 
       // Similate event being received by the processor
-      await transactionService.onSafenetAttestation(SRC_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+      await transactionService.onSafenetAttestation(
+        SRC_CHAIN_ID,
+        makeSafenetAttestationEvent(SAFE_TX_HASH, ATTESTATION_HASH)
+      )
 
       const tx = await transactionPersistence.getBySafeTxHash(SRC_CHAIN_ID, SAFE_TX_HASH)
       expect(tx).toMatchObject({
-        status: 'EXECUTED'
+        status: 'EXECUTED',
+        attestationHash: ATTESTATION_HASH,
+        fulfilledAt: new Date(ATTESTATION_TIMESTAMP * 1000)
       })
       expect(tx.debits?.every((d) => d.status === 'READY')).toBe(true)
     })

@@ -84,6 +84,16 @@ export class EthereumService {
   }
 
   /**
+   * Get the native token balance of an address
+   * @param chainId - The chain ID
+   * @param address - The address
+   * @returns The native token balance in wei
+   */
+  async getNativeBalance(chainId: number, address: Address): Promise<bigint> {
+    return this.getClient(chainId).getBalance({ address })
+  }
+
+  /**
    * Get the code of an address
    * @param chainId - The chain ID
    * @param address - The address

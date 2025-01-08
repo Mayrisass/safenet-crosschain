@@ -132,11 +132,13 @@ export class TransactionMultisigTxParser {
       feeAmount
     }
 
+    let index = 0
     for (const [chainId, balance] of sortedBalances) {
       if (balance >= outstandingFunds) {
         fundsSources.push({
           chainId: Number(chainId),
           amount: outstandingFunds,
+          index,
           ...defaultField
         })
         outstandingFunds = 0n
@@ -145,10 +147,12 @@ export class TransactionMultisigTxParser {
         fundsSources.push({
           chainId: Number(chainId),
           amount: balance,
+          index,
           ...defaultField
         })
         outstandingFunds -= balance
       }
+      index++
     }
 
     if (outstandingFunds > 0n) {

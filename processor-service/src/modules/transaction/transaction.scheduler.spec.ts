@@ -234,11 +234,14 @@ describe('TransactionScheduler', () => {
             feeAmount: 0n,
             status: 'PENDING',
             initTxHash: null,
-            executionTxHash: null
+            executionTxHash: null,
+            index: 0
           }
         ],
         status: 'SUBMITTED',
-        fulfillmentTxHash: EXECUTION_HASH
+        fulfillmentTxHash: EXECUTION_HASH,
+        attestationHash: null,
+        fulfilledAt: null
       })
     })
 

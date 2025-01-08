@@ -29,12 +29,14 @@ export class TransactionPersistence {
   /**
    * Mark a transaction as executed
    * @param id The transaction ID
-   * @returns The updated transaction
+   * @param attestationHash The attestation hash
+   * @param fulfilledAt The date the transaction was fulfilled
+   * @returns The number of updated transactions
    * @throws TransactionNotFoundException
    */
-  async markAsExecuted(id: string): Promise<SafenetTransactionEntity> {
-    const tx = await this.getById(id)
-    return this.repository.save({ ...tx, status: 'EXECUTED' })
+  async markAsExecuted(id: string, attestationHash: Hash, fulfilledAt: Date): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'EXECUTED', attestationHash, fulfilledAt })
+    return result.affected ?? 0
   }
 
   /**
@@ -68,6 +70,23 @@ export class TransactionPersistence {
     })
     if (!tx) {
       throw new TransactionNotFoundException({ chainId, safeTx: { safeTxHash } })
+    }
+    return tx
+  }
+
+  /**
+   * Get a transaction by attestation hash
+   * @param attestationHash The attestation hash
+   * @returns The transaction
+   * @throws TransactionNotFoundException
+   */
+  async getByAttestationHash(attestationHash: Hash): Promise<SafenetTransactionEntity> {
+    const tx = await this.repository.findOne({
+      where: { attestationHash },
+      relations: { safeTx: true, spends: true, debits: true, records: true }
+    })
+    if (!tx) {
+      throw new TransactionNotFoundException({ attestationHash })
     }
     return tx
   }

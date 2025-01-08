@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, Repository } from 'typeorm'
-import { Address } from 'viem'
+import { Address, Hash } from 'viem'
 
 import { Token } from '../../libs/types'
 import { SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
@@ -23,7 +23,7 @@ export class SettlementPersistence {
    * @throws SettlementNotFoundException
    */
   async getById(id: string): Promise<SafenetTransactionDebitEntity> {
-    const tx = await this.repository.findOneBy({ id })
+    const tx = await this.repository.findOne({ where: { id }, relations: { transaction: true } })
     if (!tx) {
       throw new SettlementNotFoundException({ id })
     }
@@ -37,6 +37,18 @@ export class SettlementPersistence {
    */
   async markAsReady(txId: string): Promise<number> {
     const result = await this.repository.update({ transaction: { id: txId }, status: 'PENDING' }, { status: 'READY' })
+    return result.affected ?? 0
+  }
+
+  /**
+   * Mark a debit as INITIATED
+   * @param id The ID of the debit
+   * @param initTxHash The transaction hash of the settlement initiation
+   * @param initAt The time of the settlement initiation
+   * @returns The number of debits marked as INITIATED
+   */
+  async markAsInitiated(id: string, initTxHash: Hash, initAt: Date): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'INITIATED', initTxHash, initAt })
     return result.affected ?? 0
   }
 
@@ -56,14 +68,12 @@ export class SettlementPersistence {
   }
 
   /**
-   * Get all debits of a chain that are READY for settlement
-   * @param chainId The ID of the chain
+   * Get all debits that are READY for settlement
    * @returns List of debits READY for settlement
    */
-  async getAllReadyByChainId(chainId: number): Promise<SafenetTransactionDebitEntity[]> {
+  async getAllReady(): Promise<SafenetTransactionDebitEntity[]> {
     const settlements = await this.repository.find({
-      where: { chainId, status: 'READY' },
-      relations: { transaction: true }
+      where: { status: 'READY' }
     })
 
     return settlements

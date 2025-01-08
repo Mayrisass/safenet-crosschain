@@ -67,6 +67,12 @@ export const ConfigSchema = z
     }),
     guarantee_engine: SmartContractConfigSchema,
     entrypoints: z.record(z.coerce.number(), SmartContractConfigSchema),
+    settlement_engine: z.record(
+      z.coerce.number(),
+      SmartContractConfigSchema.extend({
+        collateral: zc.bigint()
+      })
+    ),
     guards: z.record(z.coerce.number(), zc.address()),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
     txs_services: z.record(z.coerce.number(), z.string().url()),

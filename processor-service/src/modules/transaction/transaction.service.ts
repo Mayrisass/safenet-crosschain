@@ -131,14 +131,17 @@ export class TransactionService implements OnModuleInit {
   async onSafenetAttestation(chainId: number, event: Event<typeof EntryPointAbi, 'SafenetAttestation'>) {
     this.logger.log({ msg: 'onSafenetAttestation', event, chainId })
 
-    const safeTxHash = event.args.attestation.safeTxHash as Hash
+    const safeTxHash = event.args.attestation.safeTxHash
+    const attestationHash = event.args.attestationHash
+    const fulfilledAt = new Date(Number(event.args.attestation.timestamp) * 1000)
+
     const safenetTx = await this.transactionPersistence.getBySafeTxHash(chainId, safeTxHash)
     if (safenetTx.status !== 'SUBMITTED') {
       throw new EventAlreadyProcessedError(chainId, safeTxHash)
     }
 
     // Mark the transaction as EXECUTED
-    await this.transactionPersistence.markAsExecuted(safenetTx.id)
+    await this.transactionPersistence.markAsExecuted(safenetTx.id, attestationHash, fulfilledAt)
 
     // Mark the debits as READY for settlement
     await this.settlementPersistence.markAsReady(safenetTx.id)

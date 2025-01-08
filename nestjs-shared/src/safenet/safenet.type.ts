@@ -62,7 +62,8 @@ export const DebitSchema = z.object({
   token: z.string(),
   amount: zc.bigint(),
   feeBeneficiary: zc.address(),
-  feeAmount: zc.bigint()
+  feeAmount: zc.bigint(),
+  index: z.number()
 })
 export type Debit = z.infer<typeof DebitSchema>
 

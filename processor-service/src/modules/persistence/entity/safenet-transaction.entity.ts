@@ -33,6 +33,10 @@ export class SafenetTransactionEntity {
   status!: 'SUBMITTED' | 'EXECUTED' | 'FAILED'
   @Column({ nullable: true })
   fulfillmentTxHash?: Hash
+  @Column({ nullable: true })
+  fulfilledAt?: Date
+  @Column({ nullable: true })
+  attestationHash?: Hash
 
   @OneToOne(() => SafenetTransactionSafeTxEntity, (s) => s.transaction, {
     cascade: ['insert', 'update', 'remove']

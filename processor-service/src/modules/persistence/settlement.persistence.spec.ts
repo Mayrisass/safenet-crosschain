@@ -48,14 +48,16 @@ const DTO: ExecTransactionDTO = {
       amount: 4950n,
       token,
       feeBeneficiary: zeroAddress,
-      feeAmount: 0n
+      feeAmount: 0n,
+      index: 0
     },
     {
       chainId: CHAINS.OP_SEPOLIA,
       amount: 5050n,
       token,
       feeBeneficiary: zeroAddress,
-      feeAmount: 0n
+      feeAmount: 0n,
+      index: 1
     }
   ],
   records: []
@@ -88,6 +90,22 @@ describe('SettlementPersistence', () => {
         SettlementNotFoundException
       )
     })
+
+    it('should return a debit and associated transaction', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      const debit = await settlementPersistence.getById(tx.debits![0].id)
+      expect(debit).toBeDefined()
+      expect(debit.transaction).toBeDefined()
+    })
+  })
+
+  describe('getAllReady', () => {
+    it('should return all ready debits', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      await settlementPersistence.markAsReady(tx.id)
+      const debits = await settlementPersistence.getAllReady()
+      expect(debits.length).toBe(2)
+    })
   })
 
   describe('getProcessingBySafeAndToken', () => {
@@ -106,6 +124,22 @@ describe('SettlementPersistence', () => {
 
       const updatedTx = await transactionPersistence.getById(tx.id)
       expect(updatedTx.debits?.every((d) => d.status === 'READY')).toBe(true)
+    })
+  })
+
+  describe('markAsInitiated', () => {
+    it('should mark a debit as INITIATED', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      const debit = tx.debits![0]
+      const blockTime = new Date(2024, 1, 1)
+
+      const affected = await settlementPersistence.markAsInitiated(debit.id, '0x123', blockTime)
+      expect(affected).toBe(1)
+
+      const updatedDebit = await settlementPersistence.getById(debit.id)
+      expect(updatedDebit.status).toBe('INITIATED')
+      expect(updatedDebit.initTxHash).toBe('0x123')
+      expect(updatedDebit.initAt).toEqual(blockTime)
     })
   })
 })

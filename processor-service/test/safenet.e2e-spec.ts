@@ -10,12 +10,14 @@ import { Hash } from 'viem'
 import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
-import { Event } from '../src/libs/ethereum/ethereum.service'
+import { EthereumService, Event } from '../src/libs/ethereum/ethereum.service'
 import { waitForJobToComplete } from '../src/libs/queue/queue.manager.spec'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { AccountService } from '../src/modules/account/account.service'
 import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
+import { RelayerService } from '../src/modules/relayer/relayer.service'
+import { SettlementEngineAbi, SettlementService } from '../src/modules/settlement/settlement.service'
 import { EntryPointAbi, TransactionService } from '../src/modules/transaction/transaction.service'
 
 const SRC_CHAIN_ID = CHAINS.SEPOLIA
@@ -28,6 +30,10 @@ const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const EXEC_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
+const SETTLEMENT_INIT_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
+const SETTLEMENT_INIT_BLOCK_TIME = 1715000000
+const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
+const ATTESTATION_TIMESTAMP = 1729228800
 
 const PENDING_MULTISIG_TX = {
   safe: SAFE_ADDR,
@@ -101,10 +107,10 @@ const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
     transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
     transactionIndex: 50,
     args: {
-      attestationHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
+      attestationHash: ATTESTATION_HASH,
       attestation: {
         entryPoint: '0x0000000000000000000000000000000000000000',
-        timestamp: 1729228800n,
+        timestamp: BigInt(ATTESTATION_TIMESTAMP),
         safeTxHash: safeTxHash,
         spends: [],
         debits: [],
@@ -113,13 +119,48 @@ const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
     }
   }) as Event<typeof EntryPointAbi, 'SafenetAttestation'>
 
+const makeSettlementInitEvent = () =>
+  ({
+    eventName: 'SettlementInit',
+    address: zeroAddress, // SettlementEngine address,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    block: { timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME) },
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [padHex(ATTESTATION_HASH as Hex, { size: 32 }), randomHex()],
+    transactionHash: SETTLEMENT_INIT_TX_HASH,
+    transactionIndex: 50,
+    args: {
+      settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      settlement: {
+        attestationHash: ATTESTATION_HASH,
+        attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP),
+        debitIndex: BigInt(0),
+        debit: {
+          chainId: BigInt(CHAINS.CHIADO),
+          safe: SAFE_ADDR,
+          token: USDC_ADDRESS_SEPOLIA,
+          amount: 1000n,
+          feeBeneficiary: zeroAddress,
+          feeAmount: 0n
+        }
+      }
+    }
+  }) as Event<typeof SettlementEngineAbi, 'SettlementInit'>
+
 describe('SafenetController (e2e)', () => {
   let app: INestApplication
   let configService: ConfigService
   let accountService: AccountService
   let transactionService: TransactionService
   let transactionPersistence: TransactionPersistence
+  let settlementService: SettlementService
+  let ethereumService: EthereumService
+  let relayerService: RelayerService
   let addTxToExecQueueSpy: jest.SpyInstance
+  let addToSettlementQueueSpy: jest.SpyInstance
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -205,8 +246,12 @@ describe('SafenetController (e2e)', () => {
     accountService = app.get<AccountService>(AccountService)
     transactionService = app.get<TransactionService>(TransactionService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    settlementService = app.get<SettlementService>(SettlementService)
+    ethereumService = app.get<EthereumService>(EthereumService)
+    relayerService = app.get<RelayerService>(RelayerService)
 
     addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
+    addToSettlementQueueSpy = jest.spyOn(settlementService, 'addToSettlementQueue')
   })
 
   const registerSafe = async ({ chainId, safeAddress }) => {
@@ -302,8 +347,8 @@ describe('SafenetController (e2e)', () => {
       .expect(HttpStatus.OK)
 
     // Wait for the job to be processed
-    const job = await addTxToExecQueueSpy.mock.results[0].value
-    await waitForJobToComplete(job)
+    const jobFulfillment = await addTxToExecQueueSpy.mock.results[0].value
+    await waitForJobToComplete(jobFulfillment)
 
     // Check that the transaction is marked as SUBMITTED and all debits are marked as PENDING
     let tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
@@ -316,13 +361,30 @@ describe('SafenetController (e2e)', () => {
     // Check that the transaction is marked as EXECUTED and all debits are marked as READY
     tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
     expect(tx.status).toBe('EXECUTED')
+    expect(tx.attestationHash).toBe(ATTESTATION_HASH)
+    expect(tx.fulfilledAt).toEqual(new Date(ATTESTATION_TIMESTAMP * 1000))
     expect(tx.debits?.every((d) => d.status === 'READY')).toBe(true)
 
+    // Mock necessary services
+    jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_INIT_TX_HASH)
+    jest.spyOn(ethereumService, 'getNativeBalance').mockResolvedValueOnce(100000000000000000n)
+
     // Settle on the source chain
-    await request(app.getHttpServer())
-      .post('/settlement/initPendingSettlements')
-      .send()
-      .expect(HttpStatus.OK)
-      .expect({ count: 0 })
+    await request(app.getHttpServer()).post('/settlement/initPendingSettlements').send().expect(HttpStatus.OK)
+
+    // Check that the settlement job was added to the queue
+    expect(addToSettlementQueueSpy).toHaveBeenCalledTimes(1)
+    const jobSettlementInit = await addToSettlementQueueSpy.mock.results[0].value
+    await waitForJobToComplete(jobSettlementInit)
+
+    // Simulate the SettlementInit event
+    const event = makeSettlementInitEvent()
+    await settlementService.onSettlementInit(SRC_CHAIN_ID, event)
+
+    // Check that the debit is INITIATED
+    tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
+    expect(tx.debits?.every((d) => d.status === 'INITIATED')).toBe(true)
+    expect(tx.debits?.every((d) => d.initTxHash === SETTLEMENT_INIT_TX_HASH)).toBe(true)
+    expect(tx.debits?.every((d) => d.initAt?.getTime() === SETTLEMENT_INIT_BLOCK_TIME * 1000)).toBe(true)
   })
 })
