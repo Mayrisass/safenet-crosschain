@@ -18,4 +18,4 @@ This repository contains code for the Safenet (code name) project.
 
 ### Documentation
 
-- [Guard](./docs/Guard.md)
+- [Guard](./contracts/docs/Guard.md)
