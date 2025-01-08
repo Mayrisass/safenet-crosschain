@@ -20,9 +20,10 @@ const EVENT_DEFINITION = {
 }
 const START_BLOCK = 100n
 const CURRENT_BLOCK = 200n
+const CURRENT_BLOCK_TIME = 1710000000n
 const BLOCK_CONFIRMATIONS = 10n
 
-const makeTransferEvent = (blockNumber: bigint) =>
+const makeTransferEvent = (blockNumber: bigint, blockTime: bigint) =>
   ({
     eventName: 'Transfer',
     args: {
@@ -33,6 +34,7 @@ const makeTransferEvent = (blockNumber: bigint) =>
     address: '0x0000000000000000000000000000000000000003',
     blockHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
     blockNumber,
+    block: { timestamp: blockTime },
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -92,8 +94,9 @@ describe('EthereumEventListenerService', () => {
 
   describe('runJob', () => {
     it('should execute job logic', async () => {
-      const event = makeTransferEvent(CURRENT_BLOCK)
+      const event = makeTransferEvent(CURRENT_BLOCK, CURRENT_BLOCK_TIME)
       jest.spyOn(ethereumService, 'getBlockNumber').mockResolvedValue(CURRENT_BLOCK)
+      jest.spyOn(ethereumService, 'getBlock').mockResolvedValue({ timestamp: CURRENT_BLOCK_TIME })
       jest.spyOn(ethereumService, 'getLogs').mockResolvedValue([event])
 
       const eventCallback = jest.fn().mockResolvedValueOnce(true)

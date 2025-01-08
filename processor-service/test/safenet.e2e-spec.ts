@@ -93,6 +93,7 @@ const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
     address: zeroAddress, // EntryPoint address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
+    block: { timestamp: BigInt(1729228800) },
     data: '0x',
     logIndex: 65,
     removed: false,

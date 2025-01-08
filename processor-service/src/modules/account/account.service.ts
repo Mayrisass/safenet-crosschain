@@ -197,17 +197,15 @@ export class AccountService implements OnModuleInit {
    * @param event Log Event
    */
   async onGuaranteeInstalled(
-    chainId: number,
+    _chainId: number,
     event: Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>
   ): Promise<void> {
     const handle = getAddress(event.args.account)
     const guaranteeAddress = getAddress(event.args.guarantee)
+    const blockTime = new Date(Number(event.block.timestamp) * 1000)
 
     // Check if account exists
     const account = await this.getAccountByHandle(handle)
-
-    // Get block time
-    const blockTime = await this.ethereumService.getBlockTime(chainId, event.blockNumber)
 
     // Check if guarantee is not already active for an anterior date
     const guarantee = account.guarantees.find(({ guarantee }) => guarantee === guaranteeAddress)
@@ -229,11 +227,12 @@ export class AccountService implements OnModuleInit {
    * @param event Log Event
    */
   async onGuaranteeUninstalled(
-    chainId: number,
+    _chainId: number,
     event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>
   ): Promise<void> {
     const handle = getAddress(event.args.account)
     const guaranteeAddress = getAddress(event.args.guarantee)
+    const blockTime = new Date(Number(event.block.timestamp) * 1000)
 
     // Check if account exists
     const account = await this.getAccountByHandle(handle)
@@ -243,9 +242,6 @@ export class AccountService implements OnModuleInit {
     if (!guarantee) {
       throw new GuaranteeNotFoundException(handle, guaranteeAddress)
     }
-
-    // Get block time
-    const blockTime = await this.ethereumService.getBlockTime(chainId, event.blockNumber)
 
     // Inactivate guarantee
     await this.accountPersistence.saveGuarantee(handle, guaranteeAddress, {

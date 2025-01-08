@@ -159,8 +159,12 @@ export class EthereumEventListenerService implements OnModuleDestroy {
 
       for (const event of events) {
         // TODO: Optimization: use Redis and BullMQ to process events in parallel with retry, backoff, concurrency limit, etc.
+
+        // Get block
+        const block = await this.ethereumService.getBlock(chainId, event.blockNumber!)
+
         // Trigger the callback
-        await onEventCallback(chainId, event)
+        await onEventCallback(chainId, { ...event, block })
 
         // Update lastProcessedBlock after each event processed to avoid reprocessing the same event in case of failure
         await this.updateLastProcessedBlock(jobName, chainId, event.blockNumber!)

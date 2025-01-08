@@ -4,6 +4,7 @@ import {
   Abi,
   AbiEvent,
   Address,
+  Block,
   BlockTag,
   createPublicClient,
   Hash,
@@ -41,11 +42,18 @@ export type EventDefinition<
     }
 )
 
+/**
+ * Trick to facilitate testing/mocking since we only need the timestamp (for now)
+ */
+type BlockInfo = { timestamp: bigint } & Partial<Block>
+
 export type Event<
   TAbi extends Maybe<Abi> = undefined,
   TEventName extends Maybe<string> = undefined,
   TAbiEvent extends Maybe<AbiEvent> = undefined
-> = Log<bigint, number, false, TAbiEvent, true, TAbi, TEventName>
+> = Log<bigint, number, false, TAbiEvent, true, TAbi, TEventName> & {
+  block: BlockInfo
+}
 
 @Injectable()
 export class EthereumService {
@@ -95,14 +103,14 @@ export class EthereumService {
   }
 
   /**
-   * Get the time of a block
+   * Get a block
+   * Note: Consider using Redis to cache the block for a chainId/blockNumber
    * @param chainId - The chain ID
    * @param blockNumber - The block number
-   * @returns The time of the block
+   * @returns The block
    */
-  async getBlockTime(chainId: number, blockNumber: bigint): Promise<Date> {
-    const block = await this.getClient(chainId).getBlock({ blockNumber })
-    return new Date(Number(block.timestamp) * 1000)
+  async getBlock(chainId: number, blockNumber: bigint): Promise<BlockInfo> {
+    return this.getClient(chainId).getBlock({ blockNumber })
   }
 
   /**

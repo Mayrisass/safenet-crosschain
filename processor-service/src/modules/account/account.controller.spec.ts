@@ -4,7 +4,6 @@ import { Test } from '@nestjs/testing'
 import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { AccountNotFoundException } from '../persistence/persistence.error'
@@ -18,7 +17,6 @@ const GUARANTEE_ADDR = '0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97'
 
 describe('AccountController', () => {
   let accountService: AccountService
-  let ethereumService: EthereumService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -32,7 +30,6 @@ describe('AccountController', () => {
     await app.init()
 
     accountService = app.get(AccountService)
-    ethereumService = app.get(EthereumService)
   })
 
   afterEach(async () => {
@@ -99,8 +96,10 @@ describe('AccountController', () => {
       })
 
       // Install a Guarantee
-      jest.spyOn(ethereumService, 'getBlockTime').mockResolvedValue(new Date('2024-01-01'))
-      await accountService.onGuaranteeInstalled(CHAINS.SEPOLIA, makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR))
+      await accountService.onGuaranteeInstalled(
+        CHAINS.SEPOLIA,
+        makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, BigInt(1704067200))
+      )
 
       await supertest(app.getHttpServer())
         .get(`/account/${SAFE_ADDR}`)
