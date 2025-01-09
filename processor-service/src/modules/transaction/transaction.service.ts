@@ -283,7 +283,7 @@ export class TransactionService implements OnModuleInit {
         safeTxHash: multisigTx.safeTxHash as Hash,
         value: BigInt(multisigTx.value),
         to: multisigTx.to,
-        data: multisigTx.data as Hex,
+        data: (multisigTx.data ?? '0x') as Hex,
         operation: multisigTx.operation === 0 ? '0' : '1',
         safeTxGas: BigInt(multisigTx.safeTxGas),
         baseGas: BigInt(multisigTx.baseGas),
