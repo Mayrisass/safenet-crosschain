@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 
 export default [
   {
-    ignores: ['**/dist', '**/coverage']
+    ignores: ['**/dist', '**/coverage', '**/typechain-types']
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,

@@ -24,6 +24,11 @@ contract SafenetGuard is BaseGuard, Ownable {
     address public guarantor;
 
     /**
+     * @notice The address of the entry point contract that is used to execute Safenet actions.
+     */
+    address public entryPoint;
+
+    /**
      * @notice Mapping to store maturity timestamps for pre-approved Safe transactions.
      */
     mapping(address safe => mapping(bytes32 safeTxHash => uint256 approvedAfter)) public approvedHashes;
@@ -33,6 +38,12 @@ contract SafenetGuard is BaseGuard, Ownable {
      * @param guarantor The new guarantor address.
      */
     event GuarantorSet(address guarantor);
+
+    /**
+     * @notice A new entry point address is set.
+     * @param entryPoint The new entry point address.
+     */
+    event EntryPointSet(address entryPoint);
 
     /**
      * @notice A Safe transaction hash was pre-approved.
@@ -78,14 +89,14 @@ contract SafenetGuard is BaseGuard, Ownable {
         address gasToken,
         address payable refundReceiver,
         bytes calldata signatures,
-        address /* msgSender */
+        address msgSender
     ) external view override {
         // Cache guarantor storage access - we don't want to read it more than once.
         address _guarantor = guarantor;
 
         // First, check if either the guarantor is disabled (set to `address(0)`) or if they are the transaction origin
         // meaning that we have an implicit approval and do not need to verify an additional signature on-chain.
-        if (_guarantor == address(0) || _guarantor == tx.origin) {
+        if (_guarantor == address(0) || _guarantor == tx.origin || msgSender == _guarantor || msgSender == entryPoint) {
             return;
         }
 
@@ -138,6 +149,15 @@ contract SafenetGuard is BaseGuard, Ownable {
     function setGuarantor(address newGuarantor) external onlyOwner {
         guarantor = newGuarantor;
         emit GuarantorSet(newGuarantor);
+    }
+
+    /**
+     * @notice Set a new entry point address. This is the entry point that will be used to execute Safenet actions.
+     * @param newEntryPoint The new entry point address.
+     */
+    function setEntryPoint(address newEntryPoint) external onlyOwner {
+        entryPoint = newEntryPoint;
+        emit EntryPointSet(newEntryPoint);
     }
 
     /**

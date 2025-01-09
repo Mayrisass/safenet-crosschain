@@ -1,6 +1,5 @@
 import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
 import { expect } from 'chai'
-import type { Contract } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { deployGuard } from '../deploy'
@@ -16,7 +15,7 @@ import {
 
 describe('Guard', function () {
   async function fixture() {
-    const [deployer, manager, guarantor, owner, other] = await ethers.getSigners()
+    const [deployer, manager, guarantor, entryPoint, owner, other] = await ethers.getSigners()
 
     const {
       guard,
@@ -24,6 +23,8 @@ describe('Guard', function () {
     } = await deployGuard({ manager })
 
     await guard.connect(manager).setGuarantor(guarantor)
+
+    await guard.connect(manager).setEntryPoint(entryPoint)
 
     const safe = await createSafe({ owner, guard, saltNonce: 0xbeef })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })
@@ -34,7 +35,7 @@ describe('Guard', function () {
       value: ethers.parseEther('0.1')
     }
 
-    return { manager, guarantor, owner, other, guard, safe, delay, tx }
+    return { manager, guarantor, entryPoint, owner, other, guard, safe, delay, tx }
   }
 
   describe('constructor', function () {
@@ -66,7 +67,21 @@ describe('Guard', function () {
 
       const signatures = await signSafeTx(owner, safe, { ...tx, nonce: await safe.nonce() })
       await expect(
-        (safe.connect(guarantor) as Contract).execTransaction(
+        (safe.connect(guarantor) as Safe).execTransaction(
+          ...(await execTransactionParameters({
+            ...tx,
+            signatures
+          }))
+        )
+      ).to.be.not.be.reverted
+    })
+
+    it('Should allow transactions relayed by the entryPoint', async function () {
+      const { entryPoint, owner, safe, tx } = await loadFixture(fixture)
+
+      const signatures = await signSafeTx(owner, safe, { ...tx, nonce: await safe.nonce() })
+      await expect(
+        (safe.connect(entryPoint) as Safe).execTransaction(
           ...(await execTransactionParameters({
             ...tx,
             signatures
@@ -152,7 +167,7 @@ describe('Guard', function () {
   })
 
   describe('setGuarantor', function () {
-    it('Should set the guarantor', async function () {
+    it('Should set the guarantor in the initial state correctly', async function () {
       const { guard, guarantor } = await loadFixture(fixture)
       expect(await guard.guarantor()).to.equal(guarantor.address)
     })
@@ -171,6 +186,32 @@ describe('Guard', function () {
     it('Should revert if not called by the manager', async function () {
       const { guard, other } = await loadFixture(fixture)
       await expect(guard.connect(other).setGuarantor(other)).to.be.revertedWithCustomError(
+        guard,
+        'OwnableUnauthorizedAccount'
+      )
+    })
+  })
+
+  describe('setEntryPoint', function () {
+    it('Should set the entry point in the initial state correctly', async function () {
+      const { guard, entryPoint } = await loadFixture(fixture)
+      expect(await guard.entryPoint()).to.equal(entryPoint.address)
+    })
+
+    it('Should allow changing the entry point', async function () {
+      const { guard, manager, other } = await loadFixture(fixture)
+      await guard.connect(manager).setEntryPoint(other)
+      expect(await guard.entryPoint()).to.equal(other)
+    })
+
+    it('Should emit an event indicated a new entry point', async function () {
+      const { guard, manager, other } = await loadFixture(fixture)
+      await expect(guard.connect(manager).setEntryPoint(other)).to.emit(guard, 'EntryPointSet').withArgs(other.address)
+    })
+
+    it('Should revert if not called by the manager', async function () {
+      const { guard, other } = await loadFixture(fixture)
+      await expect(guard.connect(other).setEntryPoint(other)).to.be.revertedWithCustomError(
         guard,
         'OwnableUnauthorizedAccount'
       )
