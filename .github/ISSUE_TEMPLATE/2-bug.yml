@@ -1,7 +1,7 @@
 name: New Bug
 description: New bug that has been observed
-labels: ["t-bug"]
-projects: ["safe-global/28"]
+labels: ['t-bug']
+projects: ['safe-global/28']
 body:
   - type: textarea
     id: expected
@@ -24,3 +24,8 @@ body:
       description: Please provide steps to reproduce the bug
     validations:
       required: true
+  - type: textarea
+    id: proposed_solution
+    attributes:
+      label: Proposed solution(s)
+      description: Please provide a proposed solution to the bug
