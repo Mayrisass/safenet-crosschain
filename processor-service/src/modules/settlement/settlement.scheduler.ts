@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { Cron, CronExpression } from '@nestjs/schedule'
+import { Cron } from '@nestjs/schedule'
 
 import { SettlementService } from './settlement.service'
 
@@ -12,11 +12,19 @@ export class SettlementScheduler {
     private readonly settlementService: SettlementService
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @Cron('0 * * * * *') // Every minute at 0 seconds
   async initPendingSettlements(): Promise<void> {
     const debits = await this.settlementService.findAllReadyDebits()
     for (const debit of debits) {
-      await this.settlementService.addToSettlementQueue(debit.id)
+      await this.settlementService.addToInitQueue(debit.id)
+    }
+  }
+
+  @Cron('30 * * * * *') // Every minute at 30 seconds
+  async executeSettlements(): Promise<void> {
+    const debits = await this.settlementService.findAllInitiatedDebitsWithDelayPassed()
+    for (const debit of debits) {
+      await this.settlementService.addToExecuteQueue(debit.id)
     }
   }
 }

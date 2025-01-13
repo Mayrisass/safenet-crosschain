@@ -70,7 +70,8 @@ export const ConfigSchema = z
     settlement_engine: z.record(
       z.coerce.number(),
       SmartContractConfigSchema.extend({
-        collateral: zc.bigint()
+        collateral: zc.bigint(),
+        delay: z.coerce.number()
       })
     ),
     guards: z.record(z.coerce.number(), SmartContractConfigSchema),

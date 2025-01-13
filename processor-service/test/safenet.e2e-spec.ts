@@ -163,7 +163,7 @@ describe('SafenetController (e2e)', () => {
   let ethereumService: EthereumService
   let relayerService: RelayerService
   let addTxToExecQueueSpy: jest.SpyInstance
-  let addToSettlementQueueSpy: jest.SpyInstance
+  let addToInitQueueSpy: jest.SpyInstance
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -254,7 +254,7 @@ describe('SafenetController (e2e)', () => {
     relayerService = app.get<RelayerService>(RelayerService)
 
     addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
-    addToSettlementQueueSpy = jest.spyOn(settlementService, 'addToSettlementQueue')
+    addToInitQueueSpy = jest.spyOn(settlementService, 'addToInitQueue')
   })
 
   const registerSafe = async ({ chainId, safeAddress }) => {
@@ -376,8 +376,8 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer()).post('/settlement/initPendingSettlements').send().expect(HttpStatus.OK)
 
     // Check that the settlement job was added to the queue
-    expect(addToSettlementQueueSpy).toHaveBeenCalledTimes(1)
-    const jobSettlementInit = await addToSettlementQueueSpy.mock.results[0].value
+    expect(addToInitQueueSpy).toHaveBeenCalledTimes(1)
+    const jobSettlementInit = await addToInitQueueSpy.mock.results[0].value
     await waitForJobToComplete(jobSettlementInit)
 
     // Simulate the SettlementInit event

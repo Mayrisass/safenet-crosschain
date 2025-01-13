@@ -21,12 +21,15 @@ const token = 'USDC'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const SAFE_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
 const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
-const ATTESTATION_TIMESTAMP = new Date(1715000000)
+const ATTESTATION_TIMESTAMP = new Date('2025-01-01T00:00:00Z')
 const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 const COLLATERAL = 1000000000000000000n
 const SETTLEMENT_INIT_TX_HASH1 = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
 const SETTLEMENT_INIT_TX_HASH2 = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63452'
-const SETTLEMENT_INIT_BLOCK_TIME = new Date(1715000000)
+const SETTLEMENT_HASH1 = '0xeb65ecf67a9958370b90828d7b66425935876775bbd49af96080bfd856fbf800'
+const SETTLEMENT_HASH2 = '0xeb65ecf67a9958370b90828d7b66425935876775bbd49af96080bfd856fbf801'
+const SETTLEMENT_EXEC_TX_HASH1 = '0x8d322a48e0fadfb901eaaabf2f815382b7fb0542b622ac33a03361e0d161855a'
+const SETTLEMENT_EXEC_TX_HASH2 = '0x8d322a48e0fadfb901eaaabf2f815382b7fb0542b622ac33a03361e0d161855b'
 
 const DTO: ExecTransactionDTO = {
   safe: SAFE_ADDR,
@@ -76,14 +79,20 @@ const DTO: ExecTransactionDTO = {
   records: []
 }
 
-const makeSettlementInitEvent = (attestationHash: Hash, chainId: number, debitIndex: number, txHash: Hash) =>
+const makeSettlementInitEvent = (
+  chainId: number,
+  attestationHash: Hash,
+  debitIndex: number,
+  settlementHash: Hash,
+  txHash: Hash
+) =>
   ({
     chainId,
     eventName: 'SettlementInit',
     address: zeroAddress, // SettlementEngine address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: createMock<Block>({ timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME.getTime() / 1000) }),
+    block: createMock<Block>({ timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -91,7 +100,7 @@ const makeSettlementInitEvent = (attestationHash: Hash, chainId: number, debitIn
     transactionHash: txHash,
     transactionIndex: 50,
     args: {
-      settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      settlementHash,
       settlement: {
         attestationHash,
         attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime()),
@@ -108,6 +117,25 @@ const makeSettlementInitEvent = (attestationHash: Hash, chainId: number, debitIn
     }
   }) as Event<typeof SettlementEngineAbi, 'SettlementInit'>
 
+const makeSettlementExecutedEvent = (chainId: number, settlementHash: Hash, txHash: Hash) =>
+  ({
+    chainId,
+    eventName: 'SettlementExecuted',
+    address: zeroAddress, // SettlementEngine address,
+    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
+    blockNumber: 5338747n,
+    block: createMock<Block>({ timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
+    data: '0x',
+    logIndex: 65,
+    removed: false,
+    topics: [randomHex(), padHex(settlementHash as Hex, { size: 32 })],
+    transactionHash: txHash,
+    transactionIndex: 50,
+    args: {
+      settlementHash
+    }
+  }) as Event<typeof SettlementEngineAbi, 'SettlementExecuted'>
+
 describe('SettlementScheduler', () => {
   let settlementScheduler: SettlementScheduler
   let settlementPersistence: SettlementPersistence
@@ -116,7 +144,8 @@ describe('SettlementScheduler', () => {
   let ethereumService: EthereumService
   let relayerService: RelayerService
   let app: INestApplication
-  let addToQueueSpy: jest.SpyInstance
+  let addToQueueInitSpy: jest.SpyInstance
+  let addToQueueExecSpy: jest.SpyInstance
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -137,17 +166,26 @@ describe('SettlementScheduler', () => {
     ethereumService = app.get(EthereumService)
     relayerService = app.get(RelayerService)
 
-    addToQueueSpy = jest.spyOn(settlementService, 'addToSettlementQueue')
+    addToQueueInitSpy = jest.spyOn(settlementService, 'addToInitQueue')
+    addToQueueExecSpy = jest.spyOn(settlementService, 'addToExecuteQueue')
+  })
+
+  beforeEach(() => {
+    jest.useFakeTimers({ advanceTimers: true })
   })
 
   afterEach(async () => {
     await app.close()
   })
 
-  describe('initPendingSettlements', () => {
-    it('should find all READY debits and initiate the settlement', async () => {
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  describe('settlement flow', () => {
+    it('should find all READY debits, initiate the settlement, execute the settlement after the delay', async () => {
       // Insert a transaction
-      const tx = await transactionPersistence.store(DTO)
+      let tx = await transactionPersistence.store(DTO)
 
       // Mark the transaction as executed
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
@@ -164,28 +202,81 @@ describe('SettlementScheduler', () => {
       await settlementScheduler.initPendingSettlements()
 
       // Wait for the jobs to be processed by the worker
-      expect(addToQueueSpy).toHaveBeenCalledTimes(2) // 2 debits
-      const [job1, job2] = await Promise.all(addToQueueSpy.mock.results.map(({ value }) => value))
+      expect(addToQueueInitSpy).toHaveBeenCalledTimes(2) // 2 debits
+      const [job1, job2] = await Promise.all(addToQueueInitSpy.mock.results.map(({ value }) => value))
       await Promise.all([waitForJobToComplete(job1), waitForJobToComplete(job2)])
       expect(job1.data.debitId).toEqual(tx.debits![0].id)
       expect(job2.data.debitId).toEqual(tx.debits![1].id)
 
       // Simulate Events
-      const event1 = makeSettlementInitEvent(ATTESTATION_HASH, CHAINS.CHIADO, 0, SETTLEMENT_INIT_TX_HASH1)
+      const event1 = makeSettlementInitEvent(
+        CHAINS.CHIADO,
+        ATTESTATION_HASH,
+        0,
+        SETTLEMENT_HASH1,
+        SETTLEMENT_INIT_TX_HASH1
+      )
       await settlementService.onSettlementInit(event1)
-      const event2 = makeSettlementInitEvent(ATTESTATION_HASH, CHAINS.OP_SEPOLIA, 1, SETTLEMENT_INIT_TX_HASH2)
+      const event2 = makeSettlementInitEvent(
+        CHAINS.OP_SEPOLIA,
+        ATTESTATION_HASH,
+        1,
+        SETTLEMENT_HASH2,
+        SETTLEMENT_INIT_TX_HASH2
+      )
       await settlementService.onSettlementInit(event2)
 
       // Check that the settlement was initiated
-      const txAfter = await transactionPersistence.getById(tx.id)
-      expect(txAfter.debits![0]).toMatchObject({
+      tx = await transactionPersistence.getById(tx.id)
+      expect(tx.debits![0]).toMatchObject({
         status: 'INITIATED',
-        initTxHash: SETTLEMENT_INIT_TX_HASH1
+        initTxHash: SETTLEMENT_INIT_TX_HASH1,
+        initAt: new Date(Number(event1.block.timestamp) * 1000),
+        settlementHash: SETTLEMENT_HASH1
       })
-      expect(txAfter.debits![1]).toMatchObject({
+      expect(tx.debits![1]).toMatchObject({
         status: 'INITIATED',
         initTxHash: SETTLEMENT_INIT_TX_HASH2,
-        initAt: SETTLEMENT_INIT_BLOCK_TIME
+        initAt: new Date(Number(event2.block.timestamp) * 1000),
+        settlementHash: SETTLEMENT_HASH2
+      })
+
+      // Mock relaySafeTx to return the settlement exec tx hash
+      jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_EXEC_TX_HASH1)
+      jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_EXEC_TX_HASH2)
+
+      // Manually Trigger the scheduler directly after init
+      await settlementScheduler.executeSettlements()
+      expect(addToQueueExecSpy).toHaveBeenCalledTimes(0) // No debits to execute
+
+      // Advance the timer by 1 day (delay) + 1 second
+      jest.advanceTimersByTime(86400 * 1000 + 1000)
+
+      // Manually Trigger the scheduler again
+      await settlementScheduler.executeSettlements()
+
+      // Wait for the jobs to be processed by the worker
+      expect(addToQueueExecSpy).toHaveBeenCalledTimes(2) // 2 debits
+      const [job3, job4] = await Promise.all(addToQueueExecSpy.mock.results.map(({ value }) => value))
+      await Promise.all([waitForJobToComplete(job3), waitForJobToComplete(job4)])
+      expect(job3.data.debitId).toEqual(tx.debits![1].id)
+      expect(job4.data.debitId).toEqual(tx.debits![0].id)
+
+      // Simulate Events
+      const event3 = makeSettlementExecutedEvent(CHAINS.CHIADO, SETTLEMENT_HASH1, SETTLEMENT_EXEC_TX_HASH1)
+      await settlementService.onSettlementExecuted(event3)
+      const event4 = makeSettlementExecutedEvent(CHAINS.OP_SEPOLIA, SETTLEMENT_HASH2, SETTLEMENT_EXEC_TX_HASH2)
+      await settlementService.onSettlementExecuted(event4)
+
+      // Check that the settlement was executed
+      tx = await transactionPersistence.getById(tx.id)
+      expect(tx.debits![0]).toMatchObject({
+        status: 'EXECUTED',
+        executedAt: new Date(Number(event3.block.timestamp) * 1000)
+      })
+      expect(tx.debits![1]).toMatchObject({
+        status: 'EXECUTED',
+        executedAt: new Date(Number(event4.block.timestamp) * 1000)
       })
     })
   })

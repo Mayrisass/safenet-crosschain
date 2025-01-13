@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, Repository } from 'typeorm'
+import { In, LessThan, Repository } from 'typeorm'
 import { Address, Hash } from 'viem'
 
 import { Token } from '../../libs/types'
@@ -31,6 +31,20 @@ export class SettlementPersistence {
   }
 
   /**
+   * Get a settlement by its settlement hash
+   * @param settlementHash The hash of the settlement
+   * @returns The settlement
+   * @throws SettlementNotFoundException
+   */
+  async getBySettlementHash(settlementHash: Hash): Promise<SafenetTransactionDebitEntity> {
+    const tx = await this.repository.findOne({ where: { settlementHash }, relations: { transaction: true } })
+    if (!tx) {
+      throw new SettlementNotFoundException({ settlementHash })
+    }
+    return tx
+  }
+
+  /**
    * Mark all debits of a transaction as READY for settlement
    * @param txId The ID of the transaction
    * @returns The number of debits marked as READY
@@ -43,12 +57,33 @@ export class SettlementPersistence {
   /**
    * Mark a debit as INITIATED
    * @param id The ID of the debit
-   * @param initTxHash The transaction hash of the settlement initiation
-   * @param initAt The time of the settlement initiation
+   * @param params The parameters to persist
+   * @param params.initTxHash The transaction hash of the settlement initiation
+   * @param params.initAt The time of the settlement initiation
+   * @param params.settlementHash The transaction hash of the settlement
    * @returns The number of debits marked as INITIATED
    */
-  async markAsInitiated(id: string, initTxHash: Hash, initAt: Date): Promise<number> {
-    const result = await this.repository.update({ id }, { status: 'INITIATED', initTxHash, initAt })
+  async markAsInitiated(
+    id: string,
+    { initTxHash, initAt, settlementHash }: { initTxHash: Hash; initAt: Date; settlementHash: Hash }
+  ): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'INITIATED', initTxHash, initAt, settlementHash })
+    return result.affected ?? 0
+  }
+
+  /**
+   * Mark a debit as EXECUTED
+   * @param id The ID of the debit
+   * @param params The parameters to persist
+   * @param params.executionTxHash The transaction hash of the settlement execution
+   * @param params.executedAt The time of the settlement execution
+   * @returns The number of debits marked as EXECUTED
+   */
+  async markAsExecuted(
+    id: string,
+    { executionTxHash, executedAt }: { executionTxHash: Hash; executedAt: Date }
+  ): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'EXECUTED', executionTxHash, executedAt })
     return result.affected ?? 0
   }
 
@@ -76,6 +111,19 @@ export class SettlementPersistence {
       where: { status: 'READY' }
     })
 
+    return settlements
+  }
+
+  /**
+   * Get all debits that are INITIATED and have passed the delay
+   * @param chainId The chain ID
+   * @param delay The delay in seconds
+   * @returns List of debits INITIATED with delay passed for the given chain
+   */
+  async getAllInitiatedWithDelayPassed(chainId: number, delay: number): Promise<SafenetTransactionDebitEntity[]> {
+    const settlements = await this.repository.find({
+      where: { status: 'INITIATED', chainId, initAt: LessThan(new Date(Date.now() - delay * 1000)) }
+    })
     return settlements
   }
 }

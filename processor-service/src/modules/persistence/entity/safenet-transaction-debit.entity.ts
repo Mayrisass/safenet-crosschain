@@ -38,6 +38,8 @@ export class SafenetTransactionDebitEntity {
   feeAmount!: bigint
   @Column()
   index!: number
+  @Column({ nullable: true })
+  settlementHash?: Hash
   @Column({ default: 'PENDING' })
   status!: 'PENDING' | 'READY' | 'INITIATED' | 'CHALLENGED' | 'EXECUTED' | 'FAILED'
   @Column({ nullable: true })
@@ -46,4 +48,6 @@ export class SafenetTransactionDebitEntity {
   initAt?: Date
   @Column({ nullable: true })
   executionTxHash?: Hash
+  @Column({ nullable: true })
+  executedAt?: Date
 }

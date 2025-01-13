@@ -36,3 +36,12 @@ export class InvalidDebitError extends DomainException {
     })
   }
 }
+
+export class DebitNotExecutableError extends DomainException {
+  constructor(chaindId: number, debitId: string) {
+    super(`Debit is not executable`, {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chaindId, debitId }
+    })
+  }
+}

@@ -99,12 +99,63 @@ describe('SettlementPersistence', () => {
     })
   })
 
+  describe('getBySettlementHash', () => {
+    it('should throw a SettlementNotFoundException', async () => {
+      await expect(
+        settlementPersistence.getBySettlementHash('0x0000000000000000000000000000000000000000000000000000000000000000')
+      ).rejects.toThrow(SettlementNotFoundException)
+    })
+
+    it('should return a debit and associated transaction', async () => {
+      const settlementHash = '0x0000000000000000000000000000000000000000000000000000000000000001'
+      const tx = await transactionPersistence.store(DTO)
+
+      await settlementPersistence.markAsInitiated(tx.debits![0].id, {
+        initTxHash: '0x123',
+        initAt: new Date(2024, 1, 1),
+        settlementHash
+      })
+
+      const debit = await settlementPersistence.getBySettlementHash(settlementHash)
+      expect(debit).toBeDefined()
+      expect(debit.transaction).toBeDefined()
+    })
+  })
+
   describe('getAllReady', () => {
     it('should return all ready debits', async () => {
       const tx = await transactionPersistence.store(DTO)
       await settlementPersistence.markAsReady(tx.id)
       const debits = await settlementPersistence.getAllReady()
       expect(debits.length).toBe(2)
+    })
+  })
+
+  describe('getAllInitiatedWithDelayPassed', () => {
+    it('should return all initiated debits with delay passed', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      const delay = 10 // sec
+
+      // Initiate the debit 0 (delay passed)
+      await settlementPersistence.markAsInitiated(tx.debits![0].id, {
+        initTxHash: '0x123',
+        initAt: new Date(Date.now() - delay * 1000),
+        settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000'
+      })
+
+      // Initiate the debit 1 (delay not passed)
+      await settlementPersistence.markAsInitiated(tx.debits![1].id, {
+        initTxHash: '0x123',
+        initAt: new Date(Date.now()),
+        settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000'
+      })
+
+      const debits1 = await settlementPersistence.getAllInitiatedWithDelayPassed(CHAINS.CHIADO, delay)
+      expect(debits1.length).toBe(1)
+      expect(debits1[0].id).toBe(tx.debits![0].id)
+
+      const debits2 = await settlementPersistence.getAllInitiatedWithDelayPassed(CHAINS.OP_SEPOLIA, delay)
+      expect(debits2.length).toBe(0)
     })
   })
 
@@ -131,15 +182,37 @@ describe('SettlementPersistence', () => {
     it('should mark a debit as INITIATED', async () => {
       const tx = await transactionPersistence.store(DTO)
       const debit = tx.debits![0]
-      const blockTime = new Date(2024, 1, 1)
 
-      const affected = await settlementPersistence.markAsInitiated(debit.id, '0x123', blockTime)
+      const affected = await settlementPersistence.markAsInitiated(debit.id, {
+        initTxHash: '0x123',
+        initAt: new Date(2024, 1, 1),
+        settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000'
+      })
       expect(affected).toBe(1)
 
       const updatedDebit = await settlementPersistence.getById(debit.id)
       expect(updatedDebit.status).toBe('INITIATED')
       expect(updatedDebit.initTxHash).toBe('0x123')
-      expect(updatedDebit.initAt).toEqual(blockTime)
+      expect(updatedDebit.initAt).toEqual(new Date(2024, 1, 1))
+      expect(updatedDebit.settlementHash).toBe('0x0000000000000000000000000000000000000000000000000000000000000000')
+    })
+  })
+
+  describe('markAsExecuted', () => {
+    it('should mark a debit as EXECUTED', async () => {
+      const tx = await transactionPersistence.store(DTO)
+      const debit = tx.debits![0]
+
+      const affected = await settlementPersistence.markAsExecuted(debit.id, {
+        executionTxHash: '0x123',
+        executedAt: new Date(2024, 1, 1)
+      })
+      expect(affected).toBe(1)
+
+      const updatedDebit = await settlementPersistence.getById(debit.id)
+      expect(updatedDebit.status).toBe('EXECUTED')
+      expect(updatedDebit.executionTxHash).toBe('0x123')
+      expect(updatedDebit.executedAt).toEqual(new Date(2024, 1, 1))
     })
   })
 })
