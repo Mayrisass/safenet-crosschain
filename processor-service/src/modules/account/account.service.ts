@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { calculateStorageProof, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Address, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
 
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
@@ -24,7 +25,7 @@ export class AccountService implements OnModuleInit {
   private readonly logger = new Logger(AccountService.name)
 
   private readonly chainIds: Array<number>
-  private readonly guards: Record<number, Address>
+  private readonly guards: Record<number, SmartContractConfig>
   private readonly homeChainId: number
   private readonly guaranteeEngineAddress: Address
   private readonly guaranteeEngineStartBlock: bigint
@@ -42,7 +43,7 @@ export class AccountService implements OnModuleInit {
     private readonly safeTransactionService: SafeTransactionService
   ) {
     this.chainIds = configService.getOrThrow<Array<number>>('chains')
-    this.guards = configService.getOrThrow<Record<number, Address>>('guards')
+    this.guards = configService.getOrThrow<Record<number, SmartContractConfig>>('guards')
     this.homeChainId = configService.getOrThrow<number>('home_chain')
     this.guaranteeEngineAddress = this.configService.getOrThrow<Address>('guarantee_engine.address')
     this.guaranteeEngineStartBlock = this.configService.getOrThrow<bigint>('guarantee_engine.start_block')
@@ -60,6 +61,9 @@ export class AccountService implements OnModuleInit {
             parseAbiItem('event ChangedGuard(address guard)'), // before v1.4.1
             parseAbiItem('event ChangedGuard(address indexed guard)') // v1.4.1+
           ]
+        },
+        options: {
+          startBlock: this.guards[chainId].start_block
         }
       })
     }
@@ -121,7 +125,7 @@ export class AccountService implements OnModuleInit {
       guard = getAddress(slice(event.data, 12)) // bytes32 to Address (20 bytes)
     }
 
-    if (guard === this.guards[chainId]) {
+    if (guard === this.guards[chainId].address) {
       // Note: default to all available guarantees
       await this.registerSafe({ safeAddress, chainId })
     } else {
@@ -145,7 +149,7 @@ export class AccountService implements OnModuleInit {
     // Create account if not exist
     if (!account) {
       await this.accountPersistence.createAccount(safeAddress, [
-        { chainId, address: safeAddress, guard: this.guards[chainId] }
+        { chainId, address: safeAddress, guard: this.guards[chainId].address }
       ])
       return
     }
@@ -156,7 +160,7 @@ export class AccountService implements OnModuleInit {
       await this.accountPersistence.addSafeToAccount(account.handle, {
         chainId,
         address: safeAddress,
-        guard: this.guards[chainId]
+        guard: this.guards[chainId].address
       })
       return
     }
@@ -269,7 +273,7 @@ export class AccountService implements OnModuleInit {
         // Keep all user-defined values
         ...safe,
         // Safenet-enabled Safes are always guarded by the SafeGuard and SettlementModule only
-        guard: this.guards[chainId],
+        guard: this.guards[chainId].address,
         modules: [], // TODO: Add SettlementsModule only when ready
         fallbackHandler: safe.fallbackHandler // TODO: Any fallback handler is allowed for now
       })

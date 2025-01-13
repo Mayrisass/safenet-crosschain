@@ -2,6 +2,7 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
 import supertest from 'supertest'
 
 import { EthereumService } from '../../libs/ethereum/ethereum.service'
@@ -44,7 +45,10 @@ describe('Status Controller', () => {
         buildNumber: expect.any(String),
         config: {
           chains: configService.get('chains'),
-          guards: configService.get('guards'),
+          guards: Object.entries(configService.getOrThrow<Record<number, SmartContractConfig>>('guards')).reduce(
+            (acc, [chainId, { address }]) => ({ ...acc, [chainId]: address }),
+            {}
+          ),
           tokens: configService.get('tokens'),
           processors: configService.get('processors.safes'),
           guarantees: configService.get('guarantees')

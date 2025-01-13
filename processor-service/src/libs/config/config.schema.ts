@@ -73,7 +73,7 @@ export const ConfigSchema = z
         collateral: zc.bigint()
       })
     ),
-    guards: z.record(z.coerce.number(), zc.address()),
+    guards: z.record(z.coerce.number(), SmartContractConfigSchema),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
     txs_services: z.record(z.coerce.number(), z.string().url()),
     tokens: z.record(z.string(), z.record(z.coerce.number(), zc.address())),

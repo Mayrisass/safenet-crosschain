@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { Inject } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { DataSource } from 'typeorm'
 import { Address } from 'viem'
 
@@ -27,11 +28,21 @@ export class StatusService {
    * @returns The configuration
    */
   getConfig(): ConfigDTO {
+    const chains = this.configService.getOrThrow<number[]>('chains')
+    const guards = this.configService.getOrThrow<Record<number, SmartContractConfig>>('guards')
+    const tokens = this.configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
+    const processors = this.configService.getOrThrow<Record<number, Address>>('processors.safes')
+
+    const guardAddrs = Object.entries(guards).reduce(
+      (acc, [chainId, { address }]) => ({ ...acc, [chainId]: address }),
+      {}
+    )
+
     return {
-      chains: this.configService.getOrThrow<number[]>('chains'),
-      guards: this.configService.getOrThrow<Record<number, Address>>('guards'),
-      tokens: this.configService.getOrThrow<Record<string, Record<number, Address>>>('tokens'),
-      processors: this.configService.getOrThrow<Record<number, Address>>('processors.safes')
+      chains,
+      guards: guardAddrs,
+      tokens,
+      processors
     }
   }
 
