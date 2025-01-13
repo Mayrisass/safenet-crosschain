@@ -1,29 +1,39 @@
-import { HttpException, HttpStatus } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
+import { DomainException } from '@safe-global/safenet-nestjs-shared'
 import { Address } from 'viem'
 
-export class InvalidRecipientSignatureError extends HttpException {
+export class InvalidRecipientSignatureError extends DomainException {
   constructor(recoveredAddress: Address, expectedAddress: Address) {
-    super(
-      `Invalid Signature. Recovered ${recoveredAddress} but expecting ${expectedAddress}`,
-      HttpStatus.UNPROCESSABLE_ENTITY
-    )
+    super('Invalid Signature', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { recoveredAddress, expectedAddress }
+    })
   }
 }
 
-export class RecipientSignatureRequestNotFoundError extends HttpException {
+export class RecipientSignatureRequestNotFoundError extends DomainException {
   constructor(id: string) {
-    super(`Recipient signature request not found for ID: ${id}`, HttpStatus.NOT_FOUND)
+    super('Recipient signature request not found for ID', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { id }
+    })
   }
 }
 
-export class RecipientSignatureRequestAlreadyExistsError extends HttpException {
+export class RecipientSignatureRequestAlreadyExistsError extends DomainException {
   constructor(id: string) {
-    super(`Recipient signature request already exists for ID: ${id}`, HttpStatus.CONFLICT)
+    super('Recipient signature request already exists', {
+      suggestedHttpStatus: HttpStatus.CONFLICT,
+      context: { id }
+    })
   }
 }
 
-export class RecipientSignatureAlreadyStoredError extends HttpException {
+export class RecipientSignatureAlreadyStoredError extends DomainException {
   constructor(id: string) {
-    super(`Recipient signature already stored for ID: ${id}`, HttpStatus.CONFLICT)
+    super('Recipient signature already stored', {
+      suggestedHttpStatus: HttpStatus.CONFLICT,
+      context: { id }
+    })
   }
 }

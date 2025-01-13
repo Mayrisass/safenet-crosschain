@@ -185,15 +185,15 @@ export class SettlementService implements OnModuleInit {
   /**
    * Handle the SettlementInit event
    * and mark the debit as INITIATED after the settlement tx is successfully initiated
-   * @param chainId The chain ID
    * @param event The event
    * @throws TransactionNotFoundException
    * @throws DebitNotFoundError
    * @throws InvalidDebitError
    */
-  async onSettlementInit(chainId: number, event: Event<typeof SettlementEngineAbi, 'SettlementInit'>) {
-    this.logger.log({ msg: 'onSettlementInit', event, chainId })
+  async onSettlementInit(event: Event<typeof SettlementEngineAbi, 'SettlementInit'>) {
+    this.logger.log({ msg: 'onSettlementInit', event })
 
+    const chainId = event.chainId
     const attestationHash = event.args.settlement.attestationHash
     const debitIndex = Number(event.args.settlement.debitIndex)
     const blockTime = new Date(Number(event.block.timestamp) * 1000)

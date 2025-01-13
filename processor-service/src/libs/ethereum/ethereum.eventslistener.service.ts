@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
+import { DomainException } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
 import { Abi, AbiEvent } from 'viem'
@@ -15,7 +16,7 @@ export type OnEventCallback<
   TAbiEvent extends Maybe<AbiEvent>,
   TAbi extends Maybe<Abi>,
   TEventName extends Maybe<string>
-> = (chainId: number, event: Event<TAbi, TEventName, TAbiEvent>) => Promise<void>
+> = (event: Event<TAbi, TEventName, TAbiEvent>) => Promise<void>
 
 @Injectable()
 export class EthereumEventListenerService implements OnModuleDestroy {
@@ -158,13 +159,10 @@ export class EthereumEventListenerService implements OnModuleDestroy {
       })
 
       for (const event of events) {
-        // TODO: Optimization: use Redis and BullMQ to process events in parallel with retry, backoff, concurrency limit, etc.
-
-        // Get block
-        const block = await this.ethereumService.getBlock(chainId, event.blockNumber!)
+        // TODO: Optimization: use Redis and BullMQ to process events in parallel with ret
 
         // Trigger the callback
-        await onEventCallback(chainId, { ...event, block })
+        await this.processEvent(chainId, event, onEventCallback)
 
         // Update lastProcessedBlock after each event processed to avoid reprocessing the same event in case of failure
         await this.updateLastProcessedBlock(jobName, chainId, event.blockNumber!)
@@ -174,6 +172,40 @@ export class EthereumEventListenerService implements OnModuleDestroy {
       await this.updateLastProcessedBlock(jobName, chainId, toBlock)
     } catch (error) {
       this.logger.error(`Error processing job ${jobName} on chain ${chainId}: ${error}`)
+      throw error
+    }
+  }
+
+  /**
+   * Process an event and catch any DomainException to avoid stopping the job
+   * @param chainId - The chain id
+   * @param event - The event
+   * @param onEventCallback - The callback function
+   * @returns true if the events were processed successfully, false otherwise
+   */
+  private async processEvent<
+    TAbi extends Maybe<Abi>,
+    TEventName extends Maybe<string>,
+    TAbiEvent extends Maybe<AbiEvent>
+  >(
+    chainId: number,
+    event: Event<TAbi, TEventName, TAbiEvent>,
+    onEventCallback: OnEventCallback<TAbiEvent, TAbi, TEventName>
+  ) {
+    try {
+      // Get block
+      const block = await this.ethereumService.getBlock(chainId, event.blockNumber!)
+
+      // Trigger the callback
+      await onEventCallback({ ...event, block, chainId })
+    } catch (error) {
+      if (error instanceof DomainException) {
+        // if business exception, log and skip
+        this.logger.error({ msg: `Error processing event: ${error.message}`, ...error.context })
+      } else {
+        // Rethrow technical/unexpected exceptions to stop the task and try again at next cron run
+        throw error
+      }
     }
   }
 

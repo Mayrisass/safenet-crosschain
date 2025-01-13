@@ -42,17 +42,13 @@ export type EventDefinition<
     }
 )
 
-/**
- * Trick to facilitate testing/mocking since we only need the timestamp (for now)
- */
-type BlockInfo = { timestamp: bigint } & Partial<Block>
-
 export type Event<
   TAbi extends Maybe<Abi> = undefined,
   TEventName extends Maybe<string> = undefined,
   TAbiEvent extends Maybe<AbiEvent> = undefined
 > = Log<bigint, number, false, TAbiEvent, true, TAbi, TEventName> & {
-  block: BlockInfo
+  block: Block
+  chainId: number
 }
 
 @Injectable()
@@ -119,7 +115,7 @@ export class EthereumService {
    * @param blockNumber - The block number
    * @returns The block
    */
-  async getBlock(chainId: number, blockNumber: bigint): Promise<BlockInfo> {
+  async getBlock(chainId: number, blockNumber: bigint): Promise<Block> {
     return this.getClient(chainId).getBlock({ blockNumber })
   }
 

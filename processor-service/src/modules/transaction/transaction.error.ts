@@ -1,65 +1,78 @@
-import { HttpException, HttpStatus } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
+import { DomainException } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hash } from 'viem'
 
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { SimulationResultDTO } from './dto/simulation.dto'
 
-export class ProcessorInsufficientBalanceError extends HttpException {
+export class ProcessorInsufficientBalanceError extends DomainException {
   constructor(token: Address, chaindId: number) {
-    super(
-      `Insufficient balance in the processor pool for token ${token} on chain ${chaindId}`,
-      HttpStatus.UNPROCESSABLE_ENTITY
-    )
+    super('Insufficient balance in the processor pool', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { token, chaindId }
+    })
   }
 }
 
-export class FundsSourceNotFoundError extends HttpException {
+export class FundsSourceNotFoundError extends DomainException {
   constructor(safe: Address) {
-    super(`No funds available on source chains for safe ${safe}`, HttpStatus.UNPROCESSABLE_ENTITY)
+    super('No funds available on source chains for safe', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { safe }
+    })
   }
 }
 
-export class NoGuardError extends HttpException {
+export class NoGuardError extends DomainException {
   constructor(account: Address, guard: Address, chaindId: number) {
-    super(`Guard ${guard} not enabled on account ${account} on chain ${chaindId}`, HttpStatus.UNPROCESSABLE_ENTITY)
+    super('Guard not enabled on account', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { account, guard, chaindId }
+    })
   }
 }
 
-export class InsufficientAllowanceError extends HttpException {
+export class InsufficientAllowanceError extends DomainException {
   constructor(account: Address, spender: Address, token: Address, chaindId: number) {
-    super(
-      `Insufficient allowance for token ${token} from account ${account} toward spender ${spender} on chain ${chaindId}`,
-      HttpStatus.UNPROCESSABLE_ENTITY
-    )
+    super('Insufficient allowance', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { account, spender, token, chaindId }
+    })
   }
 }
 
-export class InvalidGuaranteeIdError extends HttpException {
+export class InvalidGuaranteeIdError extends DomainException {
   constructor(guaranteeId: string) {
-    super(`No Guarantee implementation found for ID: ${guaranteeId}`, HttpStatus.UNPROCESSABLE_ENTITY)
+    super('No Guarantee implementation found for ID', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { guaranteeId }
+    })
   }
 }
 
-export class SkipExecutionConfirmationMissingError extends HttpException {
+export class SkipExecutionConfirmationMissingError extends DomainException {
   constructor({ chainId, safe, safeTxHash }: ExecTransactionRequestDTO) {
-    super(
-      `Skipping execution due to missing confirmations for safe ${safe} and safeTxHash ${safeTxHash} on chain ${chainId}`,
-      HttpStatus.UNPROCESSABLE_ENTITY
-    )
+    super('Skipping execution due to missing confirmations', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chainId, safe, safeTxHash }
+    })
   }
 }
 
-export class SkipExecutionError extends HttpException {
+export class SkipExecutionError extends DomainException {
   constructor(simulation: SimulationResultDTO) {
-    super(
-      `Skipping execution due to a pending or failed guarantee: ${JSON.stringify(simulation)}`,
-      HttpStatus.UNPROCESSABLE_ENTITY
-    )
+    super('Skipping execution due to a pending or failed guarantee', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { simulation }
+    })
   }
 }
 
-export class EventAlreadyProcessedError extends HttpException {
+export class EventAlreadyProcessedError extends DomainException {
   constructor(chainId: number, safeTxHash: Hash) {
-    super(`Event already processed for transaction ${safeTxHash} on chain ${chainId}`, HttpStatus.UNPROCESSABLE_ENTITY)
+    super('Event already processed', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chainId, safeTxHash }
+    })
   }
 }

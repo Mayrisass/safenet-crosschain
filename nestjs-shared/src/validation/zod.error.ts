@@ -1,5 +1,7 @@
-import { HttpException, HttpStatus } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
 import { ZodError, ZodIssue } from 'zod'
+
+import { DomainException } from '../exception'
 
 const formatZodIssue = (issue: ZodIssue): string => {
   const { path, message } = issue
@@ -17,8 +19,11 @@ const formatZodError = (error: ZodError): string => {
   return 'unknown error'
 }
 
-export class ZodValidationError extends HttpException {
+export class ZodValidationError extends DomainException {
   constructor(error: ZodError) {
-    super(`Validation failed: ${formatZodError(error)}`, HttpStatus.BAD_REQUEST)
+    super('Validation failed', {
+      suggestedHttpStatus: HttpStatus.BAD_REQUEST,
+      context: { error: formatZodError(error) }
+    })
   }
 }

@@ -97,7 +97,6 @@ describe('AccountController', () => {
 
       // Install a Guarantee
       await accountService.onGuaranteeInstalled(
-        CHAINS.SEPOLIA,
         makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, BigInt(1704067200))
       )
 

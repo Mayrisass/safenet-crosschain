@@ -109,10 +109,10 @@ export class AccountService implements OnModuleInit {
   /**
    * Handle the ChangedGuard event
    * Triggered by Ethereum EventsListener
-   * @param chainId Chain ID
    * @param event Log Event
    */
-  async onChangedGuard(chainId: number, event: Event): Promise<void> {
+  async onChangedGuard(event: Event): Promise<void> {
+    const chainId = event.chainId
     const safeAddress = getAddress(event.address)
 
     // Extract the address of the guard
@@ -197,13 +197,9 @@ export class AccountService implements OnModuleInit {
   /**
    * Handle the GuaranteeInstalled event
    * Triggered by Ethereum EventsListener
-   * @param chainId Chain ID
    * @param event Log Event
    */
-  async onGuaranteeInstalled(
-    _chainId: number,
-    event: Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>
-  ): Promise<void> {
+  async onGuaranteeInstalled(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>): Promise<void> {
     const handle = getAddress(event.args.account)
     const guaranteeAddress = getAddress(event.args.guarantee)
     const blockTime = new Date(Number(event.block.timestamp) * 1000)
@@ -227,13 +223,9 @@ export class AccountService implements OnModuleInit {
   /**
    * Handle the GuaranteeUninstalled event
    * Triggered by Ethereum EventsListener
-   * @param chainId Chain ID
    * @param event Log Event
    */
-  async onGuaranteeUninstalled(
-    _chainId: number,
-    event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>
-  ): Promise<void> {
+  async onGuaranteeUninstalled(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>): Promise<void> {
     const handle = getAddress(event.args.account)
     const guaranteeAddress = getAddress(event.args.guarantee)
     const blockTime = new Date(Number(event.block.timestamp) * 1000)
@@ -288,13 +280,9 @@ export class AccountService implements OnModuleInit {
    * Get Account
    * Handle the GuaranteeUnregistered event
    * Triggered by Ethereum EventsListener
-   * @param chainId Chain ID
    * @param event Log Event
    */
-  async onGuaranteeUnregistered(
-    _chainId: number,
-    event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUnregistered'>
-  ): Promise<void> {
+  async onGuaranteeUnregistered(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUnregistered'>): Promise<void> {
     const guaranteeAddress = getAddress(event.args.guarantee)
     const unregisteredFrom = new Date(Number(event.args.unregisteredFrom) * 1000)
 

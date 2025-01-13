@@ -2,7 +2,7 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CHAINS, randomHex } from '@safe-global/safenet-nestjs-shared'
-import { Address, Hash, Hex, padHex, zeroAddress } from 'viem'
+import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
 import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
 import { QueueManager } from '../../libs/queue/queue.manager'
@@ -78,11 +78,12 @@ const DTO: ExecTransactionDTO = {
 
 const makeSettlementInitEvent = (attestationHash: Hash, chainId: number, debitIndex: number, txHash: Hash) =>
   ({
+    chainId,
     eventName: 'SettlementInit',
     address: zeroAddress, // SettlementEngine address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME.getTime() / 1000) },
+    block: createMock<Block>({ timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME.getTime() / 1000) }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -171,9 +172,9 @@ describe('SettlementScheduler', () => {
 
       // Simulate Events
       const event1 = makeSettlementInitEvent(ATTESTATION_HASH, CHAINS.CHIADO, 0, SETTLEMENT_INIT_TX_HASH1)
-      await settlementService.onSettlementInit(CHAINS.CHIADO, event1)
+      await settlementService.onSettlementInit(event1)
       const event2 = makeSettlementInitEvent(ATTESTATION_HASH, CHAINS.OP_SEPOLIA, 1, SETTLEMENT_INIT_TX_HASH2)
-      await settlementService.onSettlementInit(CHAINS.OP_SEPOLIA, event2)
+      await settlementService.onSettlementInit(event2)
 
       // Check that the settlement was initiated
       const txAfter = await transactionPersistence.getById(tx.id)

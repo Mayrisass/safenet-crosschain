@@ -123,14 +123,14 @@ export class TransactionService implements OnModuleInit {
    * Callback on Safenet attestation event received
    * This event is triggered by the EntryPoint when a Safenet transaction is executed
    * Mark the transaction as executed in the DB
-   * @param chainId The chain ID
    * @param event The event
    * @throws TransactionNotFoundException
    * @throws EventAlreadyProcessedError
    */
-  async onSafenetAttestation(chainId: number, event: Event<typeof EntryPointAbi, 'SafenetAttestation'>) {
-    this.logger.log({ msg: 'onSafenetAttestation', event, chainId })
+  async onSafenetAttestation(event: Event<typeof EntryPointAbi, 'SafenetAttestation'>) {
+    this.logger.log({ msg: 'onSafenetAttestation', event })
 
+    const chainId = event.chainId
     const safeTxHash = event.args.attestation.safeTxHash
     const attestationHash = event.args.attestationHash
     const fulfilledAt = new Date(Number(event.args.attestation.timestamp) * 1000)

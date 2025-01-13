@@ -1,3 +1,4 @@
+import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import {
@@ -10,7 +11,7 @@ import {
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Job } from 'bullmq'
-import { Address, Hash, Hex, padHex, zeroAddress } from 'viem'
+import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { Event } from '../../libs/ethereum/ethereum.service'
@@ -118,13 +119,14 @@ const SPENDS_AND_DEBITS: { spends: Spend[]; debits: Debit[] } = {
   ]
 }
 
-const makeSafenetAttestationEvent = (safeTxHash: Hash, attestationHash: Hash) =>
+const makeSafenetAttestationEvent = (chainId: number, safeTxHash: Hash, attestationHash: Hash) =>
   ({
+    chainId,
     eventName: 'SafenetAttestation',
     address: zeroAddress, // EntryPoint address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: BigInt(1710000000) },
+    block: createMock<Block>({ timestamp: BigInt(1710000000) }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -374,8 +376,7 @@ describe('TransactionService', () => {
     it('should fail if the transaction is not found in the DB', async () => {
       await expect(
         transactionService.onSafenetAttestation(
-          SRC_CHAIN_ID,
-          makeSafenetAttestationEvent(SAFE_TX_HASH, ATTESTATION_HASH)
+          makeSafenetAttestationEvent(SRC_CHAIN_ID, SAFE_TX_HASH, ATTESTATION_HASH)
         )
       ).rejects.toThrow(TransactionNotFoundException)
     })
@@ -409,8 +410,7 @@ describe('TransactionService', () => {
 
       await expect(
         transactionService.onSafenetAttestation(
-          SRC_CHAIN_ID,
-          makeSafenetAttestationEvent(SAFE_TX_HASH, ATTESTATION_HASH)
+          makeSafenetAttestationEvent(SRC_CHAIN_ID, SAFE_TX_HASH, ATTESTATION_HASH)
         )
       ).rejects.toThrow(EventAlreadyProcessedError)
     })
@@ -445,8 +445,7 @@ describe('TransactionService', () => {
 
       // Similate event being received by the processor
       await transactionService.onSafenetAttestation(
-        SRC_CHAIN_ID,
-        makeSafenetAttestationEvent(SAFE_TX_HASH, ATTESTATION_HASH)
+        makeSafenetAttestationEvent(SRC_CHAIN_ID, SAFE_TX_HASH, ATTESTATION_HASH)
       )
 
       const tx = await transactionPersistence.getBySafeTxHash(SRC_CHAIN_ID, SAFE_TX_HASH)

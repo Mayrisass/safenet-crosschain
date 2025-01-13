@@ -1,8 +1,13 @@
-import { HttpException, HttpStatus } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
 import { Address } from 'viem'
 
-export class SafeNotDeployedError extends HttpException {
+import { DomainException } from '../exception'
+
+export class SafeNotDeployedError extends DomainException {
   constructor(chainId: number, safe: Address) {
-    super(`Safe ${safe} not deployed on chain ${chainId}`, HttpStatus.BAD_REQUEST)
+    super('Safe not deployed', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { chainId, safe }
+    })
   }
 }

@@ -1,9 +1,10 @@
+import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAINS, randomHex, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
-import { Hex } from 'viem'
+import { Block, Hex } from 'viem'
 import { padHex, zeroAddress } from 'viem'
 import { Hash } from 'viem'
 
@@ -93,13 +94,14 @@ const PENDING_MULTISIG_TX = {
   signatures: null
 }
 
-const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
+const makeSafenetAttestationEvent = (chainId: number, safeTxHash: Hash) =>
   ({
+    chainId,
     eventName: 'SafenetAttestation',
     address: zeroAddress, // EntryPoint address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: BigInt(1729228800) },
+    block: createMock<Block>({ timestamp: BigInt(1729228800) }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -119,13 +121,14 @@ const makeSafenetAttestationEvent = (safeTxHash: Hash) =>
     }
   }) as Event<typeof EntryPointAbi, 'SafenetAttestation'>
 
-const makeSettlementInitEvent = () =>
+const makeSettlementInitEvent = (chainId: number) =>
   ({
+    chainId,
     eventName: 'SettlementInit',
     address: zeroAddress, // SettlementEngine address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME) },
+    block: createMock<Block>({ timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME) }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -356,7 +359,7 @@ describe('SafenetController (e2e)', () => {
     expect(tx.debits?.every((d) => d.status === 'PENDING')).toBe(true)
 
     // Simulate the SafenetAttestation event
-    await transactionService.onSafenetAttestation(DEST_CHAIN_ID, makeSafenetAttestationEvent(SAFE_TX_HASH))
+    await transactionService.onSafenetAttestation(makeSafenetAttestationEvent(DEST_CHAIN_ID, SAFE_TX_HASH))
 
     // Check that the transaction is marked as EXECUTED and all debits are marked as READY
     tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
@@ -378,8 +381,7 @@ describe('SafenetController (e2e)', () => {
     await waitForJobToComplete(jobSettlementInit)
 
     // Simulate the SettlementInit event
-    const event = makeSettlementInitEvent()
-    await settlementService.onSettlementInit(SRC_CHAIN_ID, event)
+    await settlementService.onSettlementInit(makeSettlementInitEvent(SRC_CHAIN_ID))
 
     // Check that the debit is INITIATED
     tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)

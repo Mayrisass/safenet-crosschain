@@ -1,59 +1,88 @@
-import { HttpException, HttpStatus } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
+import { DomainException } from '@safe-global/safenet-nestjs-shared'
 import { FindOptionsWhere } from 'typeorm'
 import { Address } from 'viem'
 
 import { SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 
-export class AccountAlreadyExistException extends HttpException {
+export class AccountAlreadyExistException extends DomainException {
   constructor(handle: string) {
-    super(`Account ${handle} already exists`, HttpStatus.CONFLICT)
+    super('Account already exists', {
+      suggestedHttpStatus: HttpStatus.CONFLICT,
+      context: { handle }
+    })
   }
 }
 
-export class AccountNotFoundException extends HttpException {
+export class AccountNotFoundException extends DomainException {
   constructor(handle: string) {
-    super(`Account ${handle} not found`, HttpStatus.NOT_FOUND)
+    super('Account not found', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { handle }
+    })
   }
 }
 
-export class SafeAlreadyExistException extends HttpException {
+export class SafeAlreadyExistException extends DomainException {
   constructor(safe: Address) {
-    super(`Safe ${safe} already recorded`, HttpStatus.CONFLICT)
+    super('Safe already recorded', {
+      suggestedHttpStatus: HttpStatus.CONFLICT,
+      context: { safe }
+    })
   }
 }
 
-export class SafeNotFoundException extends HttpException {
+export class SafeNotFoundException extends DomainException {
   constructor(safe: Address, chainId: number) {
-    super(`Safe ${safe} not found on chain ${chainId}`, HttpStatus.NOT_FOUND)
+    super('Safe not found', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { safe, chainId }
+    })
   }
 }
 
-export class TransactionNotFoundException extends HttpException {
+export class TransactionNotFoundException extends DomainException {
   constructor(criteria: FindOptionsWhere<SafenetTransactionEntity>) {
-    super(`Transaction ${JSON.stringify(criteria)} not found`, HttpStatus.NOT_FOUND)
+    super('Transaction not found', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { criteria }
+    })
   }
 }
-export class SettlementNotFoundException extends HttpException {
+
+export class SettlementNotFoundException extends DomainException {
   constructor(criteria: FindOptionsWhere<SafenetTransactionDebitEntity>) {
-    super(`Settlement ${JSON.stringify(criteria)} not found`, HttpStatus.NOT_FOUND)
+    super('Settlement not found', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { criteria }
+    })
   }
 }
 
-export class GuaranteeAlreadyActiveException extends HttpException {
+export class GuaranteeAlreadyActiveException extends DomainException {
   constructor(safe: Address, guarantee: Address) {
-    super(`Guarantee ${guarantee} already active for safe ${safe}`, HttpStatus.CONFLICT)
+    super('Guarantee already active', {
+      suggestedHttpStatus: HttpStatus.CONFLICT,
+      context: { safe, guarantee }
+    })
   }
 }
 
-export class GuaranteeNotFoundException extends HttpException {
+export class GuaranteeNotFoundException extends DomainException {
   constructor(safe: Address, guarantee: Address) {
-    super(`Guarantee ${guarantee} not found for safe ${safe}`, HttpStatus.NOT_FOUND)
+    super('Guarantee not found', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { safe, guarantee }
+    })
   }
 }
 
-export class InvalidTimeWindowException extends HttpException {
+export class InvalidTimeWindowException extends DomainException {
   constructor(from: Date, to: Date) {
-    super(`Invalid time window: from ${from} to ${to}`, HttpStatus.BAD_REQUEST)
+    super('Invalid time window', {
+      suggestedHttpStatus: HttpStatus.BAD_REQUEST,
+      context: { from, to }
+    })
   }
 }

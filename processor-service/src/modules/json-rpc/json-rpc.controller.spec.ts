@@ -6,6 +6,7 @@ import nock from 'nock'
 import supertest from 'supertest'
 import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 
+import { GlobalExceptionFilter } from '../../libs/filter/globalexception.filter'
 import { TestConfigModule } from '../../libs/test/test-config.module'
 import { BalanceService } from '../balance/balance.service'
 import { JSONRPCModule } from './json-rpc.module'
@@ -80,6 +81,7 @@ describe('JSONRPCController', () => {
       .compile()
 
     app = moduleFixture.createNestApplication()
+    app.useGlobalFilters(new GlobalExceptionFilter())
     await app.init()
 
     service = app.get<JSONRPCService>(JSONRPCService)
@@ -95,13 +97,13 @@ describe('JSONRPCController', () => {
   describe('POST /jsonrpc/:chainId', () => {
     describe('forwarding requests', () => {
       it('should fail with a non supported network', async () => {
-        await supertest(app.getHttpServer())
+        const { body } = await supertest(app.getHttpServer())
           .post('/jsonrpc/0')
           .send(eth_getTransactionCount.request)
-          .expect((res) => {
-            expect(res.statusCode).toBe(HttpStatus.BAD_REQUEST)
-            expect(res.body.message).toMatch(/Invalid Chain ID/i)
-          })
+          .expect(HttpStatus.BAD_REQUEST)
+
+        expect(body.message).toBe('Validation failed')
+        expect(body.context.error).toMatch(/Invalid Chain ID/i)
       })
 
       it('should succesfully forward a single request (eth_getTransactionCount)', async () => {
@@ -135,9 +137,15 @@ describe('JSONRPCController', () => {
           jsonrpc: '2.0'
         }
 
-        await supertest(app.getHttpServer()).post(`/jsonrpc/${CHAIN_ID}`).send(invalidRequest).expect({
+        const { body } = await supertest(app.getHttpServer())
+          .post(`/jsonrpc/${CHAIN_ID}`)
+          .send(invalidRequest)
+          .expect(HttpStatus.BAD_REQUEST)
+
+        expect(body).toMatchObject({
           statusCode: HttpStatus.BAD_REQUEST,
-          message: 'Validation failed: to: Invalid Address'
+          message: 'Validation failed',
+          context: { error: 'to: Invalid Address' }
         })
       })
 

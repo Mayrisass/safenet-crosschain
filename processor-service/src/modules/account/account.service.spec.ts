@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { CHAINS, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
-import { Address, Hex, padHex, zeroAddress } from 'viem'
+import { Address, Block, Hex, padHex, zeroAddress } from 'viem'
 
 import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
@@ -28,11 +28,12 @@ const OWNER_1 = '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
 
 const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
   ({
+    chainId: CHAIN_ID_SEPOLIA,
     eventName: 'ChangedGuard',
     address: safeAddress,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: BigInt(1710000000) },
+    block: createMock<Block>({ timestamp: BigInt(1710000000) }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -46,11 +47,12 @@ const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
 
 export const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAddress: Address, blockTime: bigint) =>
   ({
+    chainId: CHAIN_ID_SEPOLIA,
     eventName: 'GuaranteeInstalled',
     address: zeroAddress, //guaranteeEngineeAddress,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: blockTime },
+    block: createMock<Block>({ timestamp: blockTime }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -65,11 +67,12 @@ export const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAdd
 
 const makeGuaranteeUninstalledEvent = (senderAddress: Address, guaranteeAddress: Address, blockTime: bigint) =>
   ({
+    chainId: CHAIN_ID_SEPOLIA,
     eventName: 'GuaranteeUninstalled',
     address: zeroAddress, //guaranteeEngineeAddress,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: blockTime },
+    block: createMock<Block>({ timestamp: blockTime }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -84,11 +87,12 @@ const makeGuaranteeUninstalledEvent = (senderAddress: Address, guaranteeAddress:
 
 const makeGuaranteeUnregisteredEvent = (guaranteeAddress: Address, unregisteredFrom: bigint, blockTime: bigint) =>
   ({
+    chainId: CHAIN_ID_SEPOLIA,
     eventName: 'GuaranteeUnregistered',
     address: zeroAddress, //guaranteeEngineeAddress,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
-    block: { timestamp: blockTime },
+    block: createMock<Block>({ timestamp: blockTime }),
     data: '0x',
     logIndex: 65,
     removed: false,
@@ -154,7 +158,7 @@ describe('AccountService', () => {
     it('should register sucessfully a Safenet-enabled Safe without guarantees', async () => {
       // Register Safe
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
         handle: SAFE_ADDR,
@@ -174,11 +178,11 @@ describe('AccountService', () => {
 
       // Register Safe
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+      await accountService.onChangedGuard(event)
 
       // Try to register the same Safe again
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, event)
+      await accountService.onChangedGuard(event)
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
         handle: SAFE_ADDR,
@@ -196,10 +200,10 @@ describe('AccountService', () => {
     it('should unregister a Safenet-enabled Safe', async () => {
       // Register Safe
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Unregister Safe
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, zeroAddress))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, zeroAddress))
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
         handle: SAFE_ADDR,
@@ -213,7 +217,7 @@ describe('AccountService', () => {
 
     it('should do nothing if the Safe is not registered', async () => {
       // Try to unregister a Safe that is not registered
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, zeroAddress))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, zeroAddress))
 
       const safe = await safeRepository.findOneBy({ address: SAFE_ADDR, chainId: CHAIN_ID_SEPOLIA })
       expect(safe).toBeNull()
@@ -223,9 +227,9 @@ describe('AccountService', () => {
     it('should fail if the storage proof does not match', async () => {
       // Register Safe and set an invalid storage proof
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, '0x1122334455667788990011223344556677889900')
-      await expect(
-        accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
-      ).rejects.toThrow(StorageProofMismatchError)
+      await expect(accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))).rejects.toThrow(
+        StorageProofMismatchError
+      )
     })
   })
 
@@ -236,43 +240,31 @@ describe('AccountService', () => {
     it('should fail if the account is not registered', async () => {
       // Try to install guarantee without account
       await expect(
-        accountService.onGuaranteeInstalled(
-          CHAIN_ID_SEPOLIA,
-          makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)
-        )
+        accountService.onGuaranteeInstalled(makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1))
       ).rejects.toThrow(AccountNotFoundException)
     })
 
     it('should fail if the Guarantee is already active at the block time', async () => {
       // Create account
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Install guarantee
-      await accountService.onGuaranteeInstalled(
-        CHAIN_ID_SEPOLIA,
-        makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)
-      )
+      await accountService.onGuaranteeInstalled(makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1))
 
       // Try to install the same guarantee again
       await expect(
-        accountService.onGuaranteeInstalled(
-          CHAIN_ID_SEPOLIA,
-          makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime2)
-        )
+        accountService.onGuaranteeInstalled(makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime2))
       ).rejects.toThrow(GuaranteeAlreadyActiveException)
     })
 
     it('should install a Guarantee on a Safenet-enabled Safe', async () => {
       // Create account
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Install guarantee
-      await accountService.onGuaranteeInstalled(
-        CHAIN_ID_SEPOLIA,
-        makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)
-      )
+      await accountService.onGuaranteeInstalled(makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1))
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
         handle: SAFE_ADDR,
@@ -296,43 +288,31 @@ describe('AccountService', () => {
     it('should fail to uninstall a Guarantee if the account is not registered', async () => {
       // Try to uninstall guarantee without account
       await expect(
-        accountService.onGuaranteeUninstalled(
-          CHAIN_ID_SEPOLIA,
-          makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)
-        )
+        accountService.onGuaranteeUninstalled(makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1))
       ).rejects.toThrow(AccountNotFoundException)
     })
 
     it('should fail to uninstall a Guarantee if the guarantee is not installed', async () => {
       // Create account
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Try to uninstall guarantee without installing it first
       await expect(
-        accountService.onGuaranteeUninstalled(
-          CHAIN_ID_SEPOLIA,
-          makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)
-        )
+        accountService.onGuaranteeUninstalled(makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1))
       ).rejects.toThrow(GuaranteeNotFoundException)
     })
 
     it('should uninstall a Guarantee on a Safenet-enabled Safe and check the guarantee active state at different times', async () => {
       // Create account
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      await accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
+      await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Install guarantee
-      await accountService.onGuaranteeInstalled(
-        CHAIN_ID_SEPOLIA,
-        makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)
-      )
+      await accountService.onGuaranteeInstalled(makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1))
 
       // Uninstall guarantee
-      await accountService.onGuaranteeUninstalled(
-        CHAIN_ID_SEPOLIA,
-        makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime2)
-      )
+      await accountService.onGuaranteeUninstalled(makeGuaranteeUninstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime2))
 
       // Check the account
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
@@ -359,25 +339,18 @@ describe('AccountService', () => {
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
       mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR2, GUARD_ADDR)
       await Promise.all([
-        accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)),
-        accountService.onChangedGuard(CHAIN_ID_SEPOLIA, makeChangedGuardEvent(SAFE_ADDR2, GUARD_ADDR))
+        accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)),
+        accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR2, GUARD_ADDR))
       ])
       // Install guarantee
       await Promise.all([
-        accountService.onGuaranteeInstalled(
-          CHAIN_ID_SEPOLIA,
-          makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)
-        ),
-        accountService.onGuaranteeInstalled(
-          CHAIN_ID_SEPOLIA,
-          makeGuaranteeInstalledEvent(SAFE_ADDR2, GUARANTEE_ADDR, blockTime1)
-        )
+        accountService.onGuaranteeInstalled(makeGuaranteeInstalledEvent(SAFE_ADDR, GUARANTEE_ADDR, blockTime1)),
+        accountService.onGuaranteeInstalled(makeGuaranteeInstalledEvent(SAFE_ADDR2, GUARANTEE_ADDR, blockTime1))
       ])
 
       // Unregister guarantee
       const unregisteredFrom = blockTime2 + BigInt(1 * 24 * 60 * 60)
       await accountService.onGuaranteeUnregistered(
-        CHAIN_ID_SEPOLIA,
         makeGuaranteeUnregisteredEvent(GUARANTEE_ADDR, unregisteredFrom, blockTime2)
       )
 

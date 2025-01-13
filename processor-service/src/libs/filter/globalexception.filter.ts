@@ -1,5 +1,6 @@
 import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common'
 import { Logger } from '@nestjs/common'
+import { DomainException } from '@safe-global/safenet-nestjs-shared'
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -12,24 +13,27 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     if (host.getType() === 'http') {
       // Handle HTTP exceptions
-      const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR
-      const is500 = status >= HttpStatus.INTERNAL_SERVER_ERROR
+      const statusCode = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR
+      const context = exception instanceof DomainException ? exception.context : {}
+      const is500 = statusCode >= HttpStatus.INTERNAL_SERVER_ERROR
 
       this.logger.error({
-        msg: exception.message,
-        status,
+        statusCode,
         path: request.url,
+        msg: exception.message,
+        ...context,
         ...(is500 && { stack: exception.stack })
       })
 
       // Only show message if status < 500 to avoid leaking sensitive information
-      const msg = !is500 ? exception.message : 'Internal server error'
+      const message = !is500 ? exception.message : 'Internal server error'
 
-      response.status(status).json({
+      response.status(statusCode).json({
         timestamp: new Date().toISOString(),
         path: request.url,
-        statusCode: status,
-        message: msg
+        statusCode,
+        message,
+        context
       })
     } else {
       // Handle non-HTTP exceptions (e.g., from schedulers, connections, etc.)

@@ -1,7 +1,11 @@
-import { HttpException, HttpStatus } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
+import { DomainException } from '@safe-global/safenet-nestjs-shared'
 
-export class NetworkNotSupportedError extends HttpException {
+export class NetworkNotSupportedError extends DomainException {
   constructor(chainId: number) {
-    super(`Network ${chainId} is not supported`, HttpStatus.UNPROCESSABLE_ENTITY)
+    super('Network is not supported', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chainId }
+    })
   }
 }
