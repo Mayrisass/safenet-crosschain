@@ -7,7 +7,8 @@ import crypto from 'crypto'
 import { Address, Hex, zeroAddress } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { waitForJobToComplete } from '../../libs/queue/queue.manager.spec'
+import { QueueManager } from '../../libs/queue/queue.manager'
+import { QueueManagerTestFactory, waitForJobToComplete } from '../../libs/queue/queue.manager.utils'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
@@ -94,7 +95,8 @@ describe('TransactionScheduler', () => {
     })
       .overrideProvider(SafeService)
       .useValue(createMock<SafeService>())
-      .useMocker(createMock)
+      .overrideProvider(QueueManager)
+      .useFactory(QueueManagerTestFactory)
       .compile()
 
     app = moduleFixture.createNestApplication()

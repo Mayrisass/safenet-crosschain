@@ -5,7 +5,8 @@ import { CHAINS, randomHex } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hash, Hex, padHex, zeroAddress } from 'viem'
 
 import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
-import { waitForJobToComplete } from '../../libs/queue/queue.manager.spec'
+import { QueueManager } from '../../libs/queue/queue.manager'
+import { QueueManagerTestFactory, waitForJobToComplete } from '../../libs/queue/queue.manager.utils'
 import { TestDbModule } from '../../libs/test/test-db.module'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -120,6 +121,8 @@ describe('SettlementScheduler', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [TestDbModule, SettlementModule]
     })
+      .overrideProvider(QueueManager)
+      .useFactory(QueueManagerTestFactory)
       .useMocker(createMock)
       .compile()
 

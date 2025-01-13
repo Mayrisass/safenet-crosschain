@@ -37,6 +37,8 @@ export class QueueManager implements OnModuleDestroy {
         await queue.waitUntilReady()
         // Close the queue
         await queue.close()
+
+        this.registry.delete(queue.name)
       }
     } catch (error) {
       this.logger.error({ msg: 'Error closing worker or queue', error })
