@@ -17,17 +17,17 @@ The default path to handle a Safenet action is to take a signed Safe transaction
 
 Verifying the link between Attestation and Settlement is not always directly possible onchain. Therefore, the Settlement will only be executed after a [delay](./src/SafenetGuard.sol#L19). During this delay, it is possible to challenge the Settlement on the [Settlement Engine](./src/SafenetSettlementEngine.sol#TODO). It is required to provide collateral when challenging a Settlement to avoid a denial of service attack. 
 
-When the Settlement has been challenged, it is necessary to prove the link between the Attestation and the Settlement. For this it is possible to request the Entrypoint to send the information to the Settlement contracts. As multiple Settlements (on different networks) can be linked to a single Attestation, this process is proxied through an [Attestation Handler](./src/SafenetAttestationHandler.sol). The Attestation Handler will verify the information from the Entrypoint and signal the different Settlement Engines that the Settlement is valid.
+When the Settlement has been challenged, it is necessary to prove the link between the Attestation and the Settlement. For this it is possible to request the Entrypoint to send the information to the Settlement contracts. As multiple Settlements (on different networks) can be linked to a single Attestation, this process is proxied through an [Attestation Handler](./src/SafenetAttestationHandler.sol). The Attestation Handler will verify the information from the Entrypoint and signal the different Settlement Engines that the Settlement is valid. These and some additional requirements are handled in the [Protocol Guarantees](./src/SafenetProtocolGuarantees.sol).
 
 ![Verification flow](./docs/verification_flow.jpg)
 
 In case the link between the Attestation and the Settlement cannot be proven in the given timeframe, the Settlement will be marked as invalid and cannot be finalized.
 
-// TODO detailed information on core guarantees in separate page
+// TODO detailed information on protocol guarantees in separate page
 
 ### Additional Guarantees
 
-Additional guarantees can be configured for a Safenet Action, which are managed through the [Guarantee Engine](./src/SafenetGuaranteeEngine.sol) that resides on the `Home Chain`. When a settlement is verified, the Attestation Handler interacts with the Guarantee Engine to ensure that the configured additional guarantees have been proven.
+Additional guarantees can be configured for a Safenet Action, which are managed through the [User Guarantees Handler](./src/SafenetUserGuaranteesHandler.sol) that resides on the `Home Chain`. When a settlement is verified, the Attestation Handler interacts with the User Guarantees Handler to ensure that the configured additional guarantees have been proven.
 
 ![Guarantee flow](./docs/guarantee_flow.jpg)
 
