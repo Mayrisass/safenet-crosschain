@@ -1,10 +1,12 @@
+import { HttpStatus } from '@nestjs/common'
+import { DomainException } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hash } from 'viem'
 
-export class StorageProofMismatchError extends Error {
+export class StorageProofMismatchError extends DomainException {
   constructor(chainId: number, safeAddress: Address, currentStorageProof: Hash, expectedStorageProof: Hash) {
-    super(
-      `Storage proof mismatch for safe ${safeAddress} on chain ${chainId}:` +
-        ` currentStorageProof: ${currentStorageProof}, expectedStorageProof: ${expectedStorageProof}`
-    )
+    super('Storage proof mismatch found on safe', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chainId, safeAddress, currentStorageProof, expectedStorageProof }
+    })
   }
 }
