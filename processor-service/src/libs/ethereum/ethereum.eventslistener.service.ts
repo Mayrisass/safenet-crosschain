@@ -124,12 +124,9 @@ export class EthereumEventListenerService implements OnModuleDestroy {
       const lastBlockProcessed = await this.eventsListenerRepository.findOneBy({ jobName, chainId })
 
       // Determine the starting block
-      let fromBlock: bigint
-      if (!lastBlockProcessed) {
-        fromBlock = options?.startBlock || 0n
-      } else {
-        fromBlock = lastBlockProcessed.lastProcessedBlock + 1n
-      }
+      const startBlock = options.startBlock ?? 0n
+      const lastProcessedBlock = lastBlockProcessed ? lastBlockProcessed.lastProcessedBlock + 1n : 0n
+      const fromBlock = startBlock > lastProcessedBlock ? startBlock : lastProcessedBlock
 
       // Determine the ending block
       const currentBlock = await this.ethereumService.getBlockNumber(chainId)

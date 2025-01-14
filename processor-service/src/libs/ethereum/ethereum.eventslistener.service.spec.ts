@@ -220,5 +220,68 @@ describe('EthereumEventListenerService', () => {
         }
       ])
     })
+
+    it('should use startBlock if higher than lastProcessedBlock', async () => {
+      const NEW_START_BLOCK = 9000n
+      const event = makeTransferEvent(CURRENT_BLOCK, CURRENT_BLOCK_TIME)
+      jest.spyOn(ethereumService, 'getBlockNumber').mockResolvedValue(NEW_START_BLOCK + 1000n)
+      jest.spyOn(ethereumService, 'getBlock').mockResolvedValue(event.block)
+      jest.spyOn(ethereumService, 'getLogs').mockResolvedValue([])
+
+      const eventCallback = jest.fn().mockResolvedValueOnce(true)
+      const options = {
+        startBlock: 0n,
+        cron: '0 0 0 1 1 *',
+        maxBlocksToProcess: 1000n,
+        blockConfirmations: BLOCK_CONFIRMATIONS
+      }
+
+      // Register event listener
+      await service.registerEventListener({
+        jobName: JOB_NAME,
+        chainId: CHAIN_ID_SEPOLIA,
+        onEventCallback: eventCallback,
+        eventDefinition: EVENT_DEFINITION,
+        options
+      })
+
+      // Process first 1000 blocks
+      await service.runJob({
+        jobName: JOB_NAME,
+        chainId: CHAIN_ID_SEPOLIA,
+        onEventCallback: eventCallback,
+        eventDefinition: EVENT_DEFINITION,
+        options
+      })
+
+      expect(await service.getEventsListeners()).toEqual([
+        {
+          jobName: JOB_NAME,
+          chainId: CHAIN_ID_SEPOLIA,
+          lastProcessedBlock: 1000n,
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date)
+        }
+      ])
+
+      // change startBlock to 10000 and run again
+      await service.runJob({
+        jobName: JOB_NAME,
+        chainId: CHAIN_ID_SEPOLIA,
+        onEventCallback: eventCallback,
+        eventDefinition: EVENT_DEFINITION,
+        options: { ...options, startBlock: NEW_START_BLOCK }
+      })
+
+      expect(await service.getEventsListeners()).toEqual([
+        {
+          jobName: JOB_NAME,
+          chainId: CHAIN_ID_SEPOLIA,
+          lastProcessedBlock: NEW_START_BLOCK + 1000n - BLOCK_CONFIRMATIONS,
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date)
+        }
+      ])
+    })
   })
 })
