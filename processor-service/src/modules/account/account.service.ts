@@ -127,7 +127,7 @@ export class AccountService implements OnModuleInit {
 
     if (guard === this.guards[chainId].address) {
       // Note: default to all available guarantees
-      await this.registerSafe({ safeAddress, chainId })
+      await this.registerSafe({ safeAddress, chainId, blockNumber: event.block.number })
     } else {
       await this.unregisterSafe({ safeAddress, chainId })
     }
@@ -137,14 +137,22 @@ export class AccountService implements OnModuleInit {
    * Register a Safenet-enabled Safe in the processor DB.
    * @param request {safeAddress: Address, chainId: number}
    */
-  async registerSafe({ safeAddress, chainId }: { safeAddress: Address; chainId: number }): Promise<void> {
+  async registerSafe({
+    safeAddress,
+    chainId,
+    blockNumber
+  }: {
+    safeAddress: Address
+    chainId: number
+    blockNumber?: bigint | null
+  }): Promise<void> {
     this.logger.log({ msg: 'Register Safenet account', safeAddress, chainId })
 
     // Find account
     const account = await this.accountPersistence.getAccountByHandle(safeAddress)
 
     // Check Safe validity by comparing storage proofs
-    await this.checkAccountStorageProof(chainId, safeAddress)
+    await this.checkAccountStorageProof(chainId, safeAddress, blockNumber)
 
     // Create account if not exist
     if (!account) {
@@ -250,9 +258,10 @@ export class AccountService implements OnModuleInit {
    * Check if the storage proof is correct according to expected values (guard and modules)
    * @param chainId Chain ID
    * @param safeAddress Safe Address
+   * @param blockNumber the blockNumber of the ChangedGuard event
    * @throws StorageProofMismatchError
    */
-  async checkAccountStorageProof(chainId: number, safeAddress: Address): Promise<void> {
+  async checkAccountStorageProof(chainId: number, safeAddress: Address, blockNumber?: bigint | null): Promise<void> {
     const safe = await this.safeTransactionService.loadSafe({
       chainId,
       safeAddress
@@ -260,7 +269,7 @@ export class AccountService implements OnModuleInit {
 
     // Get current storage proof and expected storage proof
     const [currentStorageProof, expectedStorageProof] = await Promise.all([
-      this.ethereumService.getStorageProof(chainId, safeAddress),
+      this.ethereumService.getStorageProof(chainId, safeAddress, blockNumber),
       calculateStorageProof({
         // Keep all user-defined values
         ...safe,

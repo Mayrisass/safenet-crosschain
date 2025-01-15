@@ -150,15 +150,16 @@ export class EthereumService {
    * Get the storage proof (root hash) for an account
    * @param chainId - The chain ID
    * @param address - The address
+   * @param blockNumber - The block number of the ChangedGuard event
    * @returns The storage proof
    */
-  async getStorageProof(chainId: number, address: Address): Promise<Hash> {
+  async getStorageProof(chainId: number, address: Address, blockNumber?: bigint | null): Promise<Hash> {
     const client = this.getClient(chainId)
-    const blockNumber = await this.getBlockNumber(chainId)
+    const nonNullBlockNumber = blockNumber || (await this.getBlockNumber(chainId))
     const storageProof = await client.getProof({
       address,
       storageKeys: [],
-      blockNumber
+      blockNumber: nonNullBlockNumber
     })
     return storageProof.storageHash
   }
