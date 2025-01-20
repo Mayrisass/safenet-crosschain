@@ -1,5 +1,6 @@
 import { HttpStatus } from '@nestjs/common'
-import { DomainException } from '@safe-global/safenet-nestjs-shared'
+
+import { DomainException } from '../exception/domain.exception'
 
 export class QueueAlreadyRegisteredError extends DomainException {
   constructor(queueName: string) {

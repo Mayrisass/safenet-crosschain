@@ -1,9 +1,8 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { SafeModule } from '@safe-global/safenet-nestjs-shared'
+import { SafeModule, QueueModule } from '@safe-global/safenet-nestjs-shared'
 
 import { EthereumModule } from '../../libs/ethereum/ethereum.module'
-import { QueueModule } from '../../libs/queue/queue.module'
 import { AccountModule } from '../account/account.module'
 import { BalanceModule } from '../balance/balance.module'
 import { PersistenceModule } from '../persistence/persistence.module'

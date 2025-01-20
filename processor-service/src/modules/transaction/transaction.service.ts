@@ -1,6 +1,11 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { AttestationV1Struct, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import {
+  AttestationV1Struct,
+  SafeService,
+  SafeTransactionService,
+  QueueManager
+} from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
@@ -8,7 +13,6 @@ import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from '
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
 import { Event } from '../../libs/ethereum/ethereum.service'
-import { QueueManager } from '../../libs/queue/queue.manager'
 import { AccountService } from '../account/account.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { SafeNotFoundException } from '../persistence/persistence.error'

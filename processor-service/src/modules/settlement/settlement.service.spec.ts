@@ -7,6 +7,7 @@ import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
 import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestQueueModule } from '../../libs/test/test-queue-manager.module'
 import { SettlementNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -144,7 +145,7 @@ describe('SettlementService', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, SettlementModule],
+      imports: [TestDbModule, TestQueueModule, SettlementModule],
       controllers: []
     }).compile()
 

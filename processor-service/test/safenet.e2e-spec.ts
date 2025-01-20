@@ -2,7 +2,13 @@ import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAINS, randomHex, SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  randomHex,
+  SafeService,
+  SafeTransactionService,
+  waitForJobToComplete
+} from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
 import { Block, Hex } from 'viem'
 import { padHex, zeroAddress } from 'viem'
@@ -12,7 +18,6 @@ import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
 import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
 import { EthereumService, Event } from '../src/libs/ethereum/ethereum.service'
-import { waitForJobToComplete } from '../src/libs/queue/queue.manager.utils'
 import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
 import { AccountService } from '../src/modules/account/account.service'

@@ -1,15 +1,20 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, SafeService, SafeTransactionService, generateAccount } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  SafeService,
+  SafeTransactionService,
+  generateAccount,
+  waitForJobToComplete
+} from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import crypto from 'crypto'
 import { Address, Hex, zeroAddress } from 'viem'
 
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { QueueManager } from '../../libs/queue/queue.manager'
-import { QueueManagerTestFactory, waitForJobToComplete } from '../../libs/queue/queue.manager.utils'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestQueueModule } from '../../libs/test/test-queue-manager.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -90,13 +95,11 @@ describe('TransactionScheduler', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, TransactionModule],
+      imports: [TestDbModule, TestQueueModule, TransactionModule],
       controllers: []
     })
       .overrideProvider(SafeService)
       .useValue(createMock<SafeService>())
-      .overrideProvider(QueueManager)
-      .useFactory(QueueManagerTestFactory)
       .compile()
 
     app = moduleFixture.createNestApplication()

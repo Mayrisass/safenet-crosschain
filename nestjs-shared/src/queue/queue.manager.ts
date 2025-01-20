@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import { ConnectionOptions, DefaultJobOptions, Job, Queue, Worker, WorkerOptions } from 'bullmq'
 
 import { QueueAlreadyRegisteredError } from './queue.manager.error'
+import { QueueModuleOptions } from './queue.module'
 
 @Injectable()
 export class QueueManager implements OnModuleDestroy {
@@ -12,12 +12,12 @@ export class QueueManager implements OnModuleDestroy {
   private readonly registry: Map<string, { worker: Worker; queue: Queue }> = new Map()
 
   constructor(
-    @Inject(ConfigService)
-    configService: ConfigService
+    @Inject('QUEUE_MODULE_OPTIONS')
+    { redisHost, redisPort }: QueueModuleOptions
   ) {
     this.connection = {
-      host: configService.getOrThrow<string>('redis.host'),
-      port: configService.getOrThrow<number>('redis.port'),
+      host: redisHost,
+      port: redisPort,
       // Graceful shutdown
       // Prevent the worker from being stuck in a loop during tests
       enableReadyCheck: false,

@@ -1,10 +1,10 @@
 import { INestApplication } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
 
-import { TestConfigModule } from '../test/test-config.module'
 import { QueueManager } from './queue.manager'
 import { QueueAlreadyRegisteredError } from './queue.manager.error'
 import { waitForJobToComplete } from './queue.manager.utils'
+import { QueueModule } from './queue.module'
 
 describe('QueueManager Integration', () => {
   let app: INestApplication
@@ -12,8 +12,15 @@ describe('QueueManager Integration', () => {
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [TestConfigModule],
-      providers: [QueueManager]
+      imports: [
+        QueueModule.forRootAsync({
+          useFactory: () => ({
+            redisHost: 'localhost',
+            redisPort: 6389
+          }),
+          inject: []
+        })
+      ]
     }).compile()
 
     app = moduleFixture.createNestApplication()

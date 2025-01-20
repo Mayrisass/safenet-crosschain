@@ -6,7 +6,7 @@ SAFENET_JEST_NUM_WORKERS=${SAFENET_JEST_NUM_WORKERS:-4}
 
 # Ensure stop() is always executed
 function stop() {
-  docker compose -f docker-compose.yml --profile test down
+  docker compose -f docker-compose.yml --profile test down --volumes
 }
 trap stop EXIT
 

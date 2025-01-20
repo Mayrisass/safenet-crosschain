@@ -16,6 +16,7 @@ import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { Event } from '../../libs/ethereum/ethereum.service'
 import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestQueueModule } from '../../libs/test/test-queue-manager.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { SafeNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
@@ -169,7 +170,7 @@ describe('TransactionService', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, TransactionModule],
+      imports: [TestDbModule, TestQueueModule, TransactionModule],
       controllers: []
     }).compile()
 
