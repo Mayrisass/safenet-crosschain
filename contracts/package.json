@@ -13,6 +13,7 @@
     "lint:fix:ts": "eslint --fix",
     "deploy": "hardhat run script/deploy.ts",
     "test": "hardhat test",
+    "test:gas": "SAFENET_CONTRACTS_REPORT_GAS=1 hardhat test",
     "test:bench": "hardhat test --grep '@bench'",
     "test:coverage": "hardhat coverage",
     "test:e2e:setup": "hardhat run script/e2e/setup.ts"

@@ -14,6 +14,9 @@ const config: HardhatUserConfig = {
       viaIR: true
     }
   },
+  gasReporter: {
+    enabled: process.env.SAFENET_CONTRACTS_REPORT_GAS ? true : false
+  },
   paths: {
     sources: 'src'
   }
