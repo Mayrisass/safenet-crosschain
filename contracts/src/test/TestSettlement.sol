@@ -14,6 +14,15 @@ contract TestSettlement {
         return Settlement.getSettlementHash(domainSeparator, settlement);
     }
 
+    function getSettlementHeaderHash(
+        uint256 chainId,
+        address verifyingContract,
+        Settlement.V1Header memory settlement
+    ) public pure returns (bytes32) {
+        bytes32 domainSeparator = Settlement.getDomainSeparator(chainId, verifyingContract);
+        return Settlement.getSettlementHeaderHash(domainSeparator, settlement);
+    }
+
     function getDomainSeparator(uint256 chainId, address verifyingContract) public pure returns (bytes32) {
         return Settlement.getDomainSeparator(chainId, verifyingContract);
     }

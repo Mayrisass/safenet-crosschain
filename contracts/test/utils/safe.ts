@@ -105,9 +105,10 @@ export type SafeCreationOptions = {
   owner: Signer
   guard?: SafenetGuard
   saltNonce?: BigNumberish
+  safeModule?: AddressLike
 }
 
-export async function createSafe({ owner, guard, saltNonce }: SafeCreationOptions): Promise<Contract> {
+export async function createSafe({ owner, guard, saltNonce, safeModule }: SafeCreationOptions): Promise<Contract> {
   const { safe: singleton, safeProxyFactory } = await deploySafe()
   const initializer = singleton.interface.encodeFunctionData('setup', [
     [await owner.getAddress()],
@@ -130,6 +131,16 @@ export async function createSafe({ owner, guard, saltNonce }: SafeCreationOption
         ...EMPTY_SAFE_TX,
         to: safe,
         data: safe.interface.encodeFunctionData('setGuard', [guard.target]),
+        signatures: await preApprovedSignature(owner)
+      }))
+    )
+  }
+  if (safeModule !== undefined) {
+    await safe.execTransaction(
+      ...(await execTransactionParameters({
+        ...EMPTY_SAFE_TX,
+        to: safe,
+        data: safe.interface.encodeFunctionData('enableModule', [safeModule]),
         signatures: await preApprovedSignature(owner)
       }))
     )

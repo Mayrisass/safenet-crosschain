@@ -26,14 +26,16 @@ library Settlement {
      * @notice The state of the settlement.
      * @custom:member INITIALIZED The settlement is initialized.
      * @custom:member CHALLENGED The settlement is challenged.
-     * @custom:member FAILED The settlement is failed.
-     * @custom:member SETTLED The settlement is settled.
+     * @custom:member INVALID The settlement is invalid.
+     * @custom:member PROVEN The settlement is proven.
+     * @custom:member EXECUTED The settlement is executed.
      */
     enum State {
         INITIALIZED,
         CHALLENGED,
-        FAILED,
-        SETTLED
+        INVALID,
+        PROVEN,
+        EXECUTED
     }
 
     /**
@@ -49,6 +51,21 @@ library Settlement {
         uint256 attestationTimestamp;
         uint256 debitIndex;
         Attestation.Debit debit;
+    }
+
+    /**
+     * @notice The Settlement details (V1Header)
+     * @dev Settlements are created from attestation data and are used to collect debits on the debit chain.
+     * @custom:member attestationHash The hash of the attestation.
+     * @custom:member attestationTimestamp Timestamp of when the Safenet action executed.
+     * @custom:member debitIndex The index of the debit in the attestation's debits array.
+     * @custom:member debitRootHash The root hash of the debit.
+     */
+    struct V1Header {
+        bytes32 attestationHash;
+        uint256 attestationTimestamp;
+        uint256 debitIndex;
+        bytes32 debitRootHash;
     }
 
     /**
@@ -82,11 +99,37 @@ library Settlement {
         return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
     }
 
-    /// @notice Creates a Settlement.V1 struct from an attestation and debit index
-    /// @param homeChainDomainSeparator The Home Chaindomain separator hash for computing the attestation hash
-    /// @param attestation The attestation containing the debit information
-    /// @param debitIndex The index of the debit in the attestation's debits array
-    /// @return V1 A Settlement.V1 struct containing the settlement information
+    /**
+     * @notice Returns the settlement hash from a V1Header.
+     * @param domainSeparator The domain separator hash.
+     * @param settlement The settlement data.
+     * @return The settlement hash.
+     * @dev TODO: Iteration on the hash format is required.
+     *      Also we could use assembly for better gas efficiency.
+     */
+    function getSettlementHeaderHash(
+        bytes32 domainSeparator,
+        V1Header memory settlement
+    ) internal pure returns (bytes32) {
+        bytes32 hash = keccak256(
+            abi.encode(
+                SETTLEMENT_TYPEHASH,
+                settlement.attestationHash,
+                settlement.attestationTimestamp,
+                settlement.debitIndex,
+                settlement.debitRootHash
+            )
+        );
+        return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
+    }
+
+    /**
+     * @notice Creates a Settlement.V1 struct from an attestation and debit index
+     * @param homeChainDomainSeparator The Home Chaindomain separator hash for computing the attestation hash
+     * @param attestation The attestation containing the debit information
+     * @param debitIndex The index of the debit in the attestation's debits array
+     * @return V1 A Settlement.V1 struct containing the settlement information
+     */
     function getSettlementFromAttestation(
         bytes32 homeChainDomainSeparator,
         Attestation.V1 memory attestation,
@@ -98,6 +141,27 @@ library Settlement {
                 attestation.timestamp,
                 debitIndex,
                 attestation.debits[debitIndex]
+            );
+    }
+
+    /**
+     * @notice Creates a Settlement.V1Header struct from an attestation and debit index
+     * @param homeChainDomainSeparator The Home Chaindomain separator hash for computing the attestation hash
+     * @param attestation The attestation containing the debit information
+     * @param debitIndex The index of the debit in the attestation's debits array
+     * @return V1Header A Settlement.V1Header struct containing the settlement information
+     */
+    function getSettlementHeaderFromAttestation(
+        bytes32 homeChainDomainSeparator,
+        Attestation.V1 memory attestation,
+        uint256 debitIndex
+    ) internal pure returns (V1Header memory) {
+        return
+            V1Header(
+                Attestation.getAttestationHash(homeChainDomainSeparator, attestation),
+                attestation.timestamp,
+                debitIndex,
+                Attestation.hashDebit(attestation.debits[debitIndex])
             );
     }
 }

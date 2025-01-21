@@ -4,7 +4,7 @@ The Safenet contracts utilize Smart Account capabilities to separate execution a
 
 ### Execution and Settlement
 
-The Execution is represented by an [Attestation](./src/libraries/Attestation.sol) (TODO: maybe rename it to ExecutionAttestation), which is created when interacting with the [Entrypoint](./src/SafenetEntryPoint.sol). The Attestation is linked to different [Settlements](./src/SafenetSettlementEngine.sol), which can be finalized on the corresponding accounts.
+The Execution is represented by an [Attestation](./src/libraries/Attestation.sol) (TODO: maybe rename it to ExecutionAttestation), which is created when interacting with the [Entrypoint](./src/SafenetEntryPoint.sol). The Attestation is linked to different [Settlements](./src/libraries/Settlement.sol), which can be finalized on the corresponding accounts.
 
 ![Separation of Execution and Settlement](./docs/separation_execution_settlement.jpg)
 
@@ -15,9 +15,18 @@ The default path to handle a Safenet action is to take a signed Safe transaction
 
 ### Verification of Settlement
 
-Verifying the link between Attestation and Settlement is not always directly possible onchain. Therefore, the Settlement will only be executed after a [delay](./src/SafenetGuard.sol#L19). During this delay, it is possible to challenge the Settlement on the [Settlement Engine](./src/SafenetSettlementEngine.sol#TODO). It is required to provide collateral when challenging a Settlement to avoid a denial of service attack. 
+The settlement can be initiated during the init period. This period is set in the [Settlement Engine](./src/SafenetSettlementEngine.sol).
 
-When the Settlement has been challenged, it is necessary to prove the link between the Attestation and the Settlement. For this it is possible to request the Entrypoint to send the information to the Settlement contracts. As multiple Settlements (on different networks) can be linked to a single Attestation, this process is proxied through an [Attestation Handler](./src/SafenetAttestationHandler.sol). The Attestation Handler will verify the information from the Entrypoint and signal the different Settlement Engines that the Settlement is valid. These and some additional requirements are handled in the [Protocol Guarantees](./src/SafenetProtocolGuarantees.sol).
+Verifying the link between Attestation and Settlement is not always directly possible onchain. Therefore, the Settlement will only be executed after a challenge period. During this period, it is possible to challenge the Settlement on the [Settlement Engine](./src/SafenetSettlementEngine.sol). It is required to provide collateral when challenging a Settlement to avoid a denial of service attack. 
+
+When the Settlement has been challenged, the proof period starts. Now it is necessary for the Processor to prove the link between the Attestation and the Settlement. For this it is possible to request the Entrypoint to send the information to the Settlement Engine contract. As multiple Settlements (on different networks) can be linked to a single Attestation, this process is proxied through an [Attestation Handler](./src/SafenetAttestationHandler.sol). The Attestation Handler will verify the information from the Entrypoint and signal the different Settlement Engines that the Settlement is valid. These and some additional requirements are handled in the [Protocol Guarantees](./src/SafenetProtocolGuarantees.sol).
+
+When the settlement is ready to be finalized, which means that it is either:
+1. Initialized without a challenge
+2. Challenged and proven
+3. Challenged and not proven
+
+A finalizing action can be triggered by the processor or the challenger. Finalizing action for the challenger is invalidating the settlement and getting back the collateral. Finalizing action for the processor is executing the settlement and debiting the user account.
 
 ![Verification flow](./docs/verification_flow.jpg)
 

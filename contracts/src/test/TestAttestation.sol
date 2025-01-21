@@ -12,4 +12,8 @@ contract TestAttestation {
         bytes32 domainSeparator = Attestation.getDomainSeparator(chainId, verifyingContract);
         return Attestation.getAttestationHash(domainSeparator, attestation);
     }
+
+    function getDebitHash(Attestation.Debit memory debit) public pure returns (bytes32) {
+        return Attestation.hashDebit(debit);
+    }
 }

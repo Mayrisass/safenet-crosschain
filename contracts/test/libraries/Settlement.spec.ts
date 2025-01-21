@@ -2,16 +2,19 @@ import { loadFixture } from '@nomicfoundation/hardhat-network-helpers'
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
+import { TestAttestation } from '../../typechain-types'
 import { Settlement, TestSettlement } from '../../typechain-types/src/test/TestSettlement'
 import { hashAttestation } from '../utils/attestation'
 import { getSettlementAsStructOutput, hashSettlement } from '../utils/settlement'
 
 describe('Settlement', function () {
   async function fixture() {
-    const Settlement = await ethers.getContractFactory('TestSettlement')
-    const settlement = (await Settlement.deploy()) as unknown as TestSettlement
+    const SettlementFactory = await ethers.getContractFactory('TestSettlement')
+    const settlement = (await SettlementFactory.deploy()) as unknown as TestSettlement
+    const AttestationFactory = await ethers.getContractFactory('TestAttestation')
+    const attestation = (await AttestationFactory.deploy()) as unknown as TestAttestation
 
-    return { settlement }
+    return { settlement, attestation }
   }
 
   describe('Check EIP712 hash creation', function () {
@@ -19,7 +22,6 @@ describe('Settlement', function () {
       const { settlement } = await loadFixture(fixture)
 
       const runs = 100
-
       for (let i = 0; i < runs; i++) {
         const chainId = ethers.hexlify(ethers.randomBytes(32))
         const verifyingContract = ethers.hexlify(ethers.randomBytes(20))
@@ -51,6 +53,53 @@ describe('Settlement', function () {
           })}`
         )
       }
+    })
+
+    it('Settlement Header hash should be correct', async function () {
+      const { settlement, attestation } = await loadFixture(fixture)
+
+      const chainId = ethers.hexlify(ethers.randomBytes(32))
+      const verifyingContract = ethers.hexlify(ethers.randomBytes(20))
+
+      const debit = {
+        chainId,
+        safe: ethers.hexlify(ethers.randomBytes(20)),
+        token: ethers.hexlify(ethers.randomBytes(20)),
+        amount: ethers.hexlify(ethers.randomBytes(32)),
+        feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
+        feeAmount: ethers.hexlify(ethers.randomBytes(32))
+      }
+
+      const settlementStruct: Settlement.V1Struct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: ethers.hexlify(ethers.randomBytes(32)),
+        debitIndex: ethers.hexlify(ethers.randomBytes(8)),
+        debit
+      }
+
+      const settlementHeaderStruct: Settlement.V1HeaderStruct = {
+        attestationHash: settlementStruct.attestationHash,
+        attestationTimestamp: settlementStruct.attestationTimestamp,
+        debitIndex: settlementStruct.debitIndex,
+        debitRootHash: await attestation.getDebitHash(debit)
+      }
+
+      const settlementHeaderHash = await settlement.getSettlementHeaderHash(
+        chainId,
+        verifyingContract,
+        settlementHeaderStruct
+      )
+
+      expect(settlementHeaderHash).to.equal(
+        await settlement.getSettlementHash(chainId, verifyingContract, settlementStruct),
+        `Incorrect hash: ${JSON.stringify({
+          domain: {
+            chainId,
+            verifyingContract
+          },
+          settlement: settlementStruct
+        })}`
+      )
     })
   })
 
@@ -106,12 +155,12 @@ describe('Settlement', function () {
         )
 
         expect(settlementFromAttestation).to.deep.equal(
-          getSettlementAsStructOutput(
-            await hashAttestation({ homeChainId, attestationHandler }, attestationV1),
-            attestationV1.timestamp,
-            i,
-            debits[i]
-          ),
+          await getSettlementAsStructOutput({
+            attestationHash: await hashAttestation({ homeChainId, attestationHandler }, attestationV1),
+            attestationTimestamp: attestationV1.timestamp,
+            debitIndex: i,
+            debit: debits[i]
+          }),
           `Incorrect settlement: ${JSON.stringify({
             domain: {
               chainId: homeChainId,
