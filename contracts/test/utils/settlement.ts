@@ -116,6 +116,22 @@ async function getSettlementStateAsStructOutput(
   ]
 }
 
+function getSettlementStructFromContractOutput(settlementArray: Settlement.V1StructOutput): Settlement {
+  return {
+    attestationHash: settlementArray[0],
+    attestationTimestamp: settlementArray[1],
+    debitIndex: settlementArray[2],
+    debit: {
+      chainId: settlementArray[3][0],
+      safe: settlementArray[3][1],
+      token: settlementArray[3][2],
+      amount: settlementArray[3][3],
+      feeBeneficiary: settlementArray[3][4],
+      feeAmount: settlementArray[3][5]
+    }
+  }
+}
+
 export type { Settlement }
 export {
   SETTLEMENT_EIP712_TYPE,
@@ -124,5 +140,6 @@ export {
   hashSettlement,
   getSettlementAsStructOutput,
   getSettlementEngineParamsAsStructOutput,
-  getSettlementStateAsStructOutput
+  getSettlementStateAsStructOutput,
+  getSettlementStructFromContractOutput
 }

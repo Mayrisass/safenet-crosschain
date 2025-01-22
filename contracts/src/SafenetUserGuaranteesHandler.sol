@@ -3,16 +3,16 @@ pragma solidity 0.8.28;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ISafenetGuarantee} from "./interfaces/ISafenetGuarantee.sol";
-import {ISafenetGuaranteeEngine} from "./interfaces/ISafenetGuaranteeEngine.sol";
+import {ISafenetUserGuaranteesHandler} from "./interfaces/ISafenetUserGuaranteesHandler.sol";
 import {AddressSet} from "./libraries/AddressSet.sol";
 import {Attestation} from "./libraries/Attestation.sol";
 
 /**
- * @title Safenet Guarantee Engine
+ * @title Safenet User Guarantees Handler
  * @notice An on-chain registry of verifiable Safenet guarantees. This contract lives on the Safenet home chain and is
  *         additionally responsible for keeping track of on-going verification flows and account configuration.
  */
-contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
+contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler {
     using AddressSet for AddressSet.Data;
 
     /**
@@ -34,7 +34,7 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      * @dev A deregistered guarantee cannot be used for verification, therefore, an unregistration delay is necessary in
      *      order to permit pending attestations that make use of the guarantee to be verified and settled on-chain.
      *      Note that registration of a new guarantee is immediate, as it does not affect pending attestations.
@@ -96,7 +96,7 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function registerGuarantee(address guarantee) external onlyOwner {
         if (!ISafenetGuarantee(guarantee).supportsInterface(type(ISafenetGuarantee).interfaceId)) {
@@ -108,7 +108,7 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function unregisterGuarantee(address guarantee) external onlyOwner onlyRegisteredGuarantee(guarantee) {
         uint256 registeredUntil = block.timestamp + delay;
@@ -117,14 +117,14 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function isGuaranteeRegistered(address guarantee) public view returns (bool registered) {
         return _guarantees[guarantee] > block.timestamp;
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function installGuarantee(address guarantee) external onlyRegisteredGuarantee(guarantee) {
         AccountConfiguration storage account = _accounts[msg.sender];
@@ -135,7 +135,7 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function uninstallGuarantee(address guarantee) external {
         AccountConfiguration storage account = _accounts[msg.sender];
@@ -146,7 +146,7 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function proveGuarantee(
         Attestation.Handle memory attestationHandle,
@@ -164,14 +164,14 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function isGuaranteeInstalled(address account, address guarantee) public view returns (bool installed) {
         return _accounts[account].guarantees.values[guarantee];
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function isGuaranteeProven(
         Attestation.Handle memory attestationHandle,
@@ -181,7 +181,7 @@ contract SafenetGuaranteeEngine is Ownable, ISafenetGuaranteeEngine {
     }
 
     /**
-     * @inheritdoc ISafenetGuaranteeEngine
+     * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function isAttestationProvenNow(Attestation.Handle memory attestationHandle) public view returns (bool proven) {
         AttestationGuarantees storage proof = _getProof(attestationHandle);

@@ -38,11 +38,6 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
     mapping(bytes32 attestationHash => uint256 timestamp) attestations;
 
     /**
-     * @notice Error indicating that the attestation handler address on the home chain is zero.
-     */
-    error InvalidAttestationHandler();
-
-    /**
      * @param relayer The address of the account that relays Safenet actions.
      * @param attestationHandler The address of the verifying contract in Home Chain (Guarantee Engine).
      * @param messageSender The address of the home chain message sender to use.
@@ -95,6 +90,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
 
         Attestation.V1 memory attestation = Attestation.V1({
             entryPoint: address(this),
+            safe: safeTx.safe,
             timestamp: block.timestamp,
             safeTxHash: safeTxHash,
             spends: spends,

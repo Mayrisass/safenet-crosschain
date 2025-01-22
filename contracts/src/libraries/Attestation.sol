@@ -42,6 +42,7 @@ library Attestation {
      * @dev keccak256(abi.encodePacked(
      *              "Attestation(",
      *                  "address entryPoint,",
+     *                  "address safe,",
      *                  "uint256 timestamp,",
      *                  "bytes32 safeTxHash,",
      *                  "Spend[] spends,",
@@ -57,15 +58,16 @@ library Attestation {
      *                  "uint256 feeAmount",
      *              ")",
      *              "Record(uint8 kind,address recorder,bytes data)Spend(address token,uint256 amount)")) =
-     *          0x7c2eaa7ee758e4e10d5d906aaa01a557de14a18cebf996c76445c087ae07048b
+     *          0xe4c129afc1af56a21a10b03e320d729b53eefd97d7accc76218b26967365d2f5
      */
-    bytes32 constant ATTESTATION_TYPEHASH = 0x7c2eaa7ee758e4e10d5d906aaa01a557de14a18cebf996c76445c087ae07048b;
+    bytes32 constant ATTESTATION_TYPEHASH = 0xe4c129afc1af56a21a10b03e320d729b53eefd97d7accc76218b26967365d2f5;
 
     /**
      * @notice The attestation details (V1)
      * @dev Attestations contain all information related to the execution of a Safenet action, and are used in validity
      *      proofs for Safenet settlements on the home chain.
      * @custom:member entryPoint The address of the entry point contract.
+     * @custom:member safe The address of the Safe executing the Safenet action in Spend Chain.
      * @custom:member timestamp Timestamp of when the Safenet action executed.
      * @custom:member safeTxHash The hash of the Safe transaction.
      * @custom:member spends The spending details for Safenet action in spend chain.
@@ -74,11 +76,34 @@ library Attestation {
      */
     struct V1 {
         address entryPoint;
+        address safe;
         uint256 timestamp;
         bytes32 safeTxHash;
         Spend[] spends;
         Debit[] debits;
         Record[] records;
+    }
+
+    /**
+     * @notice A partial attestation that can be used to prove a guarantee.
+     * @custom:member domainSeparator The domain separator for computing attestation hashes.
+     * @custom:member entryPoint The address of the entry point contract that produced the attestation.
+     * @custom:member safe The address of the safe that executed the Safenet Action.
+     * @custom:member timestamp The timestamp of the attestation.
+     * @custom:member safeTxHash The hash of the safe transaction.
+     * @custom:member spendsRoot The root of the spends tree.
+     * @custom:member debitsRoot The root of the debits tree.
+     * @custom:member recordsRoot The root of the records tree.
+     */
+    struct AttestationHeader {
+        bytes32 domainSeparator;
+        address entryPoint;
+        address safe;
+        uint256 timestamp;
+        bytes32 safeTxHash;
+        bytes32 spendsRoot;
+        bytes32 debitsRoot;
+        bytes32 recordsRoot;
     }
 
     /**
@@ -232,6 +257,7 @@ library Attestation {
             abi.encode(
                 ATTESTATION_TYPEHASH,
                 attestation.entryPoint,
+                attestation.safe,
                 attestation.timestamp,
                 attestation.safeTxHash,
                 hashSpends(attestation.spends),
@@ -240,5 +266,26 @@ library Attestation {
             )
         );
         return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
+    }
+
+    /**
+     * @notice Returns the partial attestation hash.
+     * @param attestation The partial attestation data.
+     * @return The partial attestation hash.
+     */
+    function getAttestationHeaderHash(AttestationHeader memory attestation) internal pure returns (bytes32) {
+        bytes32 hash = keccak256(
+            abi.encode(
+                ATTESTATION_TYPEHASH,
+                attestation.entryPoint,
+                attestation.safe,
+                attestation.timestamp,
+                attestation.safeTxHash,
+                attestation.spendsRoot,
+                attestation.debitsRoot,
+                attestation.recordsRoot
+            )
+        );
+        return keccak256(abi.encodePacked(bytes2(0x1901), attestation.domainSeparator, hash));
     }
 }

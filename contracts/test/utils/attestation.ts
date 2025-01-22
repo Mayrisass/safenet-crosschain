@@ -4,6 +4,7 @@ import { ethers } from 'hardhat'
 export const ATTESTATION_EIP712_TYPES = {
   Attestation: [
     { name: 'entryPoint', type: 'address' },
+    { name: 'safe', type: 'address' },
     { name: 'timestamp', type: 'uint256' },
     { name: 'safeTxHash', type: 'bytes32' },
     { name: 'spends', type: 'Spend[]' },
@@ -62,6 +63,7 @@ export type Options = {
 
 export type Attestation = {
   entryPoint: AddressLike
+  safe: AddressLike
   timestamp: number
   safeTxHash: BytesLike
   spends: Spend[]
@@ -75,26 +77,45 @@ export async function resolveAttestation(attestation: Attestation) {
   return {
     ...attestation,
     entryPoint: await ethers.resolveAddress(attestation.entryPoint),
+    safe: await ethers.resolveAddress(attestation.safe),
     spends: await Promise.all(
       attestation.spends.map(async (spend) => ({
-        ...spend,
-        token: await ethers.resolveAddress(spend.token)
+        ...(await resolveSpend(spend))
       }))
     ),
     debits: await Promise.all(
       attestation.debits.map(async (debit) => ({
-        ...debit,
-        safe: await ethers.resolveAddress(debit.safe),
-        token: await ethers.resolveAddress(debit.token),
-        feeBeneficiary: await ethers.resolveAddress(debit.feeBeneficiary)
+        ...(await resolveDebit(debit))
       }))
     ),
     records: await Promise.all(
       attestation.records.map(async (record) => ({
-        ...record,
-        recorder: await ethers.resolveAddress(record.recorder)
+        ...(await resolveRecord(record))
       }))
     )
+  }
+}
+
+export async function resolveSpend(spend: Spend) {
+  return {
+    ...spend,
+    token: await ethers.resolveAddress(spend.token)
+  }
+}
+
+export async function resolveDebit(debit: Debit) {
+  return {
+    ...debit,
+    safe: await ethers.resolveAddress(debit.safe),
+    token: await ethers.resolveAddress(debit.token),
+    feeBeneficiary: await ethers.resolveAddress(debit.feeBeneficiary)
+  }
+}
+
+export async function resolveRecord(record: Record) {
+  return {
+    ...record,
+    recorder: await ethers.resolveAddress(record.recorder)
   }
 }
 
@@ -111,6 +132,7 @@ export async function attestationToArgs(attestation: Attestation) {
   attestation = await resolveAttestation(attestation)
   return [
     attestation.entryPoint,
+    attestation.safe,
     attestation.timestamp,
     attestation.safeTxHash,
     attestation.spends.map((spend) => [spend.token, spend.amount] as const),

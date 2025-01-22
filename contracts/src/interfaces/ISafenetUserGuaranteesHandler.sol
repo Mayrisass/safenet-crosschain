@@ -4,11 +4,11 @@ pragma solidity ^0.8.20;
 import {Attestation} from "../libraries/Attestation.sol";
 
 /**
- * @title Safenet Guarantee Engine
- * @notice An on-chain registry of verifiable Safenet guarantees. This contract lives on the Safenet home chain and is
+ * @title Safenet User Guarantee Handler
+ * @notice An on-chain registry of verifiable Safenet user guarantees. This contract lives on the Safenet home chain and is
  *         additionally responsible for keeping track of on-going verification flows and account configuration.
  */
-interface ISafenetGuaranteeEngine {
+interface ISafenetUserGuaranteesHandler {
     /**
      * @notice Event emitted when a Safenet guarantee is registered.
      * @param guarantee The address of the guarantee that was registered.

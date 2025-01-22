@@ -4,8 +4,9 @@ pragma solidity ^0.8.20;
 import {ISafenetGuarantee} from "../interfaces/ISafenetGuarantee.sol";
 import {Attestation} from "../libraries/Attestation.sol";
 
-contract TestGuarantee is ISafenetGuarantee {
+contract TestUserGuarantee is ISafenetGuarantee {
     bytes32 public constant PROOF = keccak256("PROOF");
+    mapping(bytes32 attestationHash => bool) public provenUserAttestationHash;
 
     error InvalidProof();
 
@@ -13,7 +14,8 @@ contract TestGuarantee is ISafenetGuarantee {
         return interfaceId == type(ISafenetGuarantee).interfaceId;
     }
 
-    function prove(Attestation.Handle memory attestationHandle, bytes calldata data) external pure override {
+    function prove(Attestation.Handle memory attestationHandle, bytes calldata data) external override {
         if (keccak256(data) != PROOF) revert InvalidProof();
+        provenUserAttestationHash[attestationHandle.attestationHash] = true;
     }
 }

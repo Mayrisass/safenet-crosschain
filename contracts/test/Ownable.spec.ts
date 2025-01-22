@@ -6,25 +6,47 @@ import { ethers } from 'hardhat'
 import {
   deployAttestationHandler,
   deployEntryPoint,
-  deployGuaranteeEngine,
+  deployUserGuaranteesHandler,
   deployGuard,
-  deployLocalMessageSender
+  deployLocalMessageSender,
+  deployProtocolGuarantees
 } from '../deploy'
 
 describe('Ownable', function () {
   async function fixture() {
     const [_deployer, owner, other] = await ethers.getSigners()
 
-    const { guaranteeEngine: SafenetGuaranteeEngine } = await deployGuaranteeEngine({ manager: owner })
     const { guard: SafenetGuard } = await deployGuard({ manager: owner })
-    const { attestationHandler: SafenetAttestationHandler } = await deployAttestationHandler({ manager: owner })
+
+    const { protocolGuarantees: SafenetProtocolGuarantees } = await deployProtocolGuarantees({
+      DAO: owner
+    })
+
+    const { userGuaranteesHandler: SafenetUserGuaranteesHandler } = await deployUserGuaranteesHandler({
+      manager: owner
+    })
+
+    const { attestationHandler: SafenetAttestationHandler } = await deployAttestationHandler({
+      manager: owner,
+      protocolGuarantees: SafenetProtocolGuarantees,
+      userGuaranteesHandler: SafenetUserGuaranteesHandler
+    })
+
     const { entryPoint: SafenetEntryPoint } = await deployEntryPoint({
       ...(await deployLocalMessageSender()),
       relayer: owner,
       attestationHandler: SafenetAttestationHandler
     })
 
-    return { owner, other, SafenetGuaranteeEngine, SafenetGuard, SafenetAttestationHandler, SafenetEntryPoint }
+    return {
+      owner,
+      other,
+      SafenetUserGuaranteesHandler,
+      SafenetGuard,
+      SafenetAttestationHandler,
+      SafenetEntryPoint,
+      SafenetProtocolGuarantees
+    }
   }
 
   type Fixture = ReturnType<typeof fixture> extends Promise<infer Fixture> ? Fixture : never
@@ -77,8 +99,9 @@ describe('Ownable', function () {
     })
   }
 
-  suite('SafenetGuaranteeEngine')
+  suite('SafenetUserGuaranteesHandler')
   suite('SafenetGuard')
   suite('SafenetAttestationHandler')
   suite('SafenetEntryPoint')
+  suite('SafenetProtocolGuarantees')
 })

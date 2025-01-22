@@ -3,7 +3,13 @@ import { expect } from 'chai'
 import type { BytesLike, ContractTransactionResponse, EventLog } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployAttestationHandler, deployEntryPoint, deployLocalMessageSender, deployMintableERC20 } from '../deploy'
+import {
+  deployAttestationHandler,
+  deployEntryPoint,
+  deployLocalMessageSender,
+  deployMintableERC20,
+  deployUserGuaranteesHandler
+} from '../deploy'
 import { attestationToArgs, hashAttestation, RecordKind } from './utils/attestation'
 import { createSafe, EMPTY_SAFE_TX, getSafeTxHash, SafeTxParameters, signSafeTx } from './utils/safe'
 
@@ -11,7 +17,19 @@ describe('SafenetEnrtyPoint', function () {
   async function fixture() {
     const [deployer, manager, relayer, liquidityProvider, safeOwner, other] = await ethers.getSigners()
 
-    const { attestationHandler } = await deployAttestationHandler({ manager })
+    const TestProtocolGuarantee = await ethers.getContractFactory('TestProtocolGuarantee')
+    const protocolGuarantees = await TestProtocolGuarantee.deploy()
+
+    const { userGuaranteesHandler } = await deployUserGuaranteesHandler({
+      manager: manager
+    })
+
+    const { attestationHandler } = await deployAttestationHandler({
+      manager: manager,
+      protocolGuarantees: protocolGuarantees,
+      userGuaranteesHandler: userGuaranteesHandler
+    })
+
     const { messageSender } = await deployLocalMessageSender()
     const { entryPoint } = await deployEntryPoint({
       relayer,
@@ -136,6 +154,7 @@ describe('SafenetEnrtyPoint', function () {
       const timestamp = (await time.latest()) + 12
       const attestation = {
         entryPoint,
+        safe,
         timestamp,
         safeTxHash,
         spends,
@@ -213,7 +232,7 @@ describe('SafenetEnrtyPoint', function () {
       const attestationHash = await attestationHashForTransaction(execution)
 
       await entryPoint.sendAttestation(attestationHash)
-      expect(await attestationHandler.attestations(attestationHash)).to.be.true
+      expect(await attestationHandler.attestationRecorded(attestationHash)).to.be.true
     })
 
     it('Should revert for non-recorded attestations', async function () {

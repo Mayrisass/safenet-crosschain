@@ -81,7 +81,7 @@ describe('Settlement', function () {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: await attestation.getDebitHash(debit)
+        debitRootHash: await attestation.hashDebit(debit)
       }
 
       const settlementHeaderHash = await settlement.getSettlementHeaderHash(
@@ -139,6 +139,7 @@ describe('Settlement', function () {
 
       const attestationV1 = {
         entryPoint: ethers.hexlify(ethers.randomBytes(20)),
+        safe: ethers.hexlify(ethers.randomBytes(20)),
         timestamp: 10,
         safeTxHash: ethers.hexlify(ethers.randomBytes(32)),
         spends: [],

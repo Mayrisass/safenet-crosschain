@@ -59,6 +59,11 @@ interface ISafenetEntryPoint {
     error SafeTransactionReverted(bytes32 safeTxHash);
 
     /**
+     * @notice Error indicating that the attestation handler address on the home chain is zero.
+     */
+    error InvalidAttestationHandler();
+
+    /**
      * @notice Executes a Safenet action.
      * @param safeTx The underlying Safe transaction for the Safenet action.
      * @param spends The funds spent in the Safenet action.
