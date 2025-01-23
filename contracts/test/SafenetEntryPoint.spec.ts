@@ -13,7 +13,7 @@ import {
 import { attestationToArgs, hashAttestation, RecordKind } from './utils/attestation'
 import { createSafe, EMPTY_SAFE_TX, getSafeTxHash, SafeTxParameters, signSafeTx } from './utils/safe'
 
-describe('SafenetEnrtyPoint', function () {
+describe('SafenetEntryPoint', function () {
   async function fixture() {
     const [deployer, manager, relayer, liquidityProvider, safeOwner, other] = await ethers.getSigners()
 
@@ -157,6 +157,7 @@ describe('SafenetEnrtyPoint', function () {
         safe,
         timestamp,
         safeTxHash,
+        liquidityProvider,
         spends,
         debits,
         records: [

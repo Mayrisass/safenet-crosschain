@@ -1,5 +1,8 @@
-import type { BigNumberish, BytesLike, AddressLike } from 'ethers'
+import type { BigNumberish, AddressLike } from 'ethers'
 import { ethers } from 'hardhat'
+
+import { Attestation } from '../../typechain-types/src/SafenetEntryPoint'
+import { EthersResolveStruct } from './types'
 
 export const ATTESTATION_EIP712_TYPES = {
   Attestation: [
@@ -7,6 +10,7 @@ export const ATTESTATION_EIP712_TYPES = {
     { name: 'safe', type: 'address' },
     { name: 'timestamp', type: 'uint256' },
     { name: 'safeTxHash', type: 'bytes32' },
+    { name: 'liquidityProvider', type: 'address' },
     { name: 'spends', type: 'Spend[]' },
     { name: 'debits', type: 'Debit[]' },
     { name: 'records', type: 'Record[]' }
@@ -30,30 +34,10 @@ export const ATTESTATION_EIP712_TYPES = {
   ]
 }
 
-export type Spend = {
-  token: AddressLike
-  amount: BigNumberish
-}
-
-export type Debit = {
-  chainId: BigNumberish
-  safe: AddressLike
-  token: AddressLike
-  amount: BigNumberish
-  feeBeneficiary: AddressLike
-  feeAmount: BigNumberish
-}
-
 export enum RecordKind {
   DATA = 0,
   PRE = 1,
   POST = 2
-}
-
-export type Record = {
-  kind: RecordKind
-  recorder: AddressLike
-  data: BytesLike
 }
 
 export type Options = {
@@ -61,22 +45,13 @@ export type Options = {
   attestationHandler: AddressLike
 }
 
-export type Attestation = {
-  entryPoint: AddressLike
-  safe: AddressLike
-  timestamp: number
-  safeTxHash: BytesLike
-  spends: Spend[]
-  debits: Debit[]
-  records: Record[]
-}
-
-// Resolves all addresses in the attestation - allowing it to be used with `ethers` APIs that only allow `string`
-// address values.
-export async function resolveAttestation(attestation: Attestation) {
+export async function resolveAttestation(
+  attestation: Attestation.V1Struct
+): Promise<EthersResolveStruct<Attestation.V1Struct>> {
   return {
     ...attestation,
     entryPoint: await ethers.resolveAddress(attestation.entryPoint),
+    liquidityProvider: await ethers.resolveAddress(attestation.liquidityProvider),
     safe: await ethers.resolveAddress(attestation.safe),
     spends: await Promise.all(
       attestation.spends.map(async (spend) => ({
@@ -96,14 +71,18 @@ export async function resolveAttestation(attestation: Attestation) {
   }
 }
 
-export async function resolveSpend(spend: Spend) {
+export async function resolveSpend(
+  spend: Attestation.SpendStruct
+): Promise<EthersResolveStruct<Attestation.SpendStruct>> {
   return {
     ...spend,
     token: await ethers.resolveAddress(spend.token)
   }
 }
 
-export async function resolveDebit(debit: Debit) {
+export async function resolveDebit(
+  debit: Attestation.DebitStruct
+): Promise<EthersResolveStruct<Attestation.DebitStruct>> {
   return {
     ...debit,
     safe: await ethers.resolveAddress(debit.safe),
@@ -112,14 +91,19 @@ export async function resolveDebit(debit: Debit) {
   }
 }
 
-export async function resolveRecord(record: Record) {
+export async function resolveRecord(
+  record: Attestation.RecordStruct
+): Promise<EthersResolveStruct<Attestation.RecordStruct>> {
   return {
     ...record,
     recorder: await ethers.resolveAddress(record.recorder)
   }
 }
 
-export async function hashAttestation({ homeChainId, attestationHandler }: Options, attestation: Attestation) {
+export async function hashAttestation(
+  { homeChainId, attestationHandler }: Options,
+  attestation: Attestation.V1Struct
+): Promise<string> {
   const domain = {
     chainId: homeChainId,
     verifyingContract: await ethers.resolveAddress(attestationHandler)
@@ -128,17 +112,18 @@ export async function hashAttestation({ homeChainId, attestationHandler }: Optio
   return ethers.TypedDataEncoder.hash(domain, ATTESTATION_EIP712_TYPES, attestation)
 }
 
-export async function attestationToArgs(attestation: Attestation) {
-  attestation = await resolveAttestation(attestation)
+export async function attestationToArgs(attestation: Attestation.V1Struct) {
+  const resolvedAttestation = await resolveAttestation(attestation)
   return [
-    attestation.entryPoint,
-    attestation.safe,
-    attestation.timestamp,
-    attestation.safeTxHash,
-    attestation.spends.map((spend) => [spend.token, spend.amount] as const),
-    attestation.debits.map(
+    resolvedAttestation.entryPoint,
+    resolvedAttestation.safe,
+    resolvedAttestation.timestamp,
+    resolvedAttestation.safeTxHash,
+    resolvedAttestation.liquidityProvider,
+    resolvedAttestation.spends.map((spend) => [spend.token, spend.amount] as const),
+    resolvedAttestation.debits.map(
       (debit) => [debit.chainId, debit.safe, debit.token, debit.amount, debit.feeBeneficiary, debit.feeAmount] as const
     ),
-    attestation.records.map((record) => [record.kind, record.recorder, record.data] as const)
+    resolvedAttestation.records.map((record) => [record.kind, record.recorder, record.data] as const)
   ] as const
 }

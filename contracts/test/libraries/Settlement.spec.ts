@@ -28,6 +28,7 @@ describe('Settlement', function () {
         const settlementStruct: Settlement.V1Struct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: ethers.hexlify(ethers.randomBytes(32)),
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: ethers.hexlify(ethers.randomBytes(8)),
           debit: {
             chainId: ethers.hexlify(ethers.randomBytes(32)),
@@ -74,14 +75,16 @@ describe('Settlement', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: ethers.hexlify(ethers.randomBytes(32)),
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeaderStruct: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: await attestation.hashDebit(debit)
+        debitRootHash: await attestation.hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHeaderHash = await settlement.getSettlementHeaderHash(
@@ -142,6 +145,7 @@ describe('Settlement', function () {
         safe: ethers.hexlify(ethers.randomBytes(20)),
         timestamp: 10,
         safeTxHash: ethers.hexlify(ethers.randomBytes(32)),
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         spends: [],
         debits: debits,
         records: []
@@ -159,6 +163,7 @@ describe('Settlement', function () {
           await getSettlementAsStructOutput({
             attestationHash: await hashAttestation({ homeChainId, attestationHandler }, attestationV1),
             attestationTimestamp: attestationV1.timestamp,
+            liquidityProvider: attestationV1.liquidityProvider,
             debitIndex: i,
             debit: debits[i]
           }),

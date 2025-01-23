@@ -67,8 +67,8 @@ describe('SafenetAttestationHandler', function () {
     const Attestation = await ethers.getContractFactory('TestAttestation')
     const attestation = await Attestation.deploy()
 
-    const Settlement = await ethers.getContractFactory('TestSettlement')
-    const settlement = await Settlement.deploy()
+    const SettlementFactory = await ethers.getContractFactory('TestSettlement')
+    const settlement = await SettlementFactory.deploy()
 
     const spends = [
       {
@@ -118,6 +118,7 @@ describe('SafenetAttestationHandler', function () {
       safe: safe,
       timestamp: await time.latest(),
       safeTxHash: ethers.hexlify(ethers.randomBytes(32)),
+      liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
       spends: spends,
       debits: debits,
       records: records
@@ -198,7 +199,7 @@ describe('SafenetAttestationHandler', function () {
 
       expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.equal(0n)
 
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(manager).scheduleAddingSettlementChannel(chainId, settlementChannel)
 
       expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.equal(
@@ -208,7 +209,7 @@ describe('SafenetAttestationHandler', function () {
 
     it('Should emit event after initiatition of trusting a settlement channel', async function () {
       const { chainId, manager, attestationHandler, delay, settlementChannel } = await loadFixture(fixture)
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
 
       await expect(attestationHandler.connect(manager).scheduleAddingSettlementChannel(chainId, settlementChannel))
         .to.emit(attestationHandler, 'SettlementChannelUpdateScheduled')
@@ -279,7 +280,7 @@ describe('SafenetAttestationHandler', function () {
       const { chainId, manager, attestationHandler, delay, settlementChannel, settlementChannelHash } =
         await loadFixture(fixture)
 
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(manager).scheduleAddingSettlementChannel(chainId, settlementChannel)
       expect((await attestationHandler.settlementChannels(chainId)).messageSender).to.equal(ethers.ZeroAddress)
       expect((await attestationHandler.settlementChannels(chainId)).settlementContract).to.equal(ethers.ZeroAddress)
@@ -315,7 +316,7 @@ describe('SafenetAttestationHandler', function () {
         timestamp: 0n
       })
 
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
 
       expect(
@@ -328,7 +329,7 @@ describe('SafenetAttestationHandler', function () {
 
     it('Should emit event after initiatition of updating a protocol guarantee', async function () {
       const { manager, attestationHandler, delay, newProtocolGuarantees } = await loadFixture(fixture)
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
 
       await expect(attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees))
         .to.emit(attestationHandler, 'ProtocolGuaranteeUpdateScheduled')
@@ -368,7 +369,7 @@ describe('SafenetAttestationHandler', function () {
     it('Should be able to overwrite initiating a new protocol guarantee', async function () {
       const { manager, attestationHandler, delay, newProtocolGuarantees } = await loadFixture(fixture)
 
-      let nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      let nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
 
       expect(
@@ -381,7 +382,7 @@ describe('SafenetAttestationHandler', function () {
       const TestProtocolGuarantee = await ethers.getContractFactory('TestProtocolGuarantee')
       const anotherProtocolGuarantees = await TestProtocolGuarantee.deploy()
 
-      nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(anotherProtocolGuarantees)
 
       expect(
@@ -396,7 +397,7 @@ describe('SafenetAttestationHandler', function () {
     it('Should be able to call scheduling with same protocol guarantee without any effect', async function () {
       const { manager, attestationHandler, delay, newProtocolGuarantees } = await loadFixture(fixture)
 
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
 
       expect(
@@ -468,7 +469,7 @@ describe('SafenetAttestationHandler', function () {
 
     it('Should emit event after initiatition of updating a user guarantees handler', async function () {
       const { manager, attestationHandler, delay, newUserGuaranteesHandler } = await loadFixture(fixture)
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
 
       await expect(attestationHandler.connect(manager).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler))
         .to.emit(attestationHandler, 'UserGuaranteesHandlerUpdateScheduled')
@@ -505,7 +506,7 @@ describe('SafenetAttestationHandler', function () {
       const { manager, attestationHandler, delay, userGuaranteesHandler, newUserGuaranteesHandler } =
         await loadFixture(fixture)
 
-      const nextBlockTimestampWithDelay = (await time.latest()) + 1 + delay // +1 for the next block when the transaction is mined
+      const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(manager).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
 
       await attestationHandler.connect(manager).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
@@ -639,6 +640,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement1 = getSettlementStructFromContractOutput(
         await settlement.getSettlementFromAttestation(homeChainDomainSeparator, attestationV1, 0)
       )
+
       const settlementHash1 = await settlement.getSettlementHash(
         attestationV1.debits[0].chainId,
         settlementChannel1.settlementContract,

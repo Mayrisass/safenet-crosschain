@@ -1,15 +1,17 @@
-import { BigNumberish, BytesLike, AddressLike } from 'ethers'
+import { BigNumberish, AddressLike } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { SafenetSettlementEngine, Settlement } from '../../typechain-types/src/SafenetSettlementEngine'
 import { Debit } from './attestation'
+import { EthersResolveStruct, EthersStructOutputToArray } from './types'
 
 const SETTLEMENT_EIP712_TYPE = {
   Settlement: [
     { name: 'attestationHash', type: 'bytes32' },
     { name: 'attestationTimestamp', type: 'uint256' },
     { name: 'debitIndex', type: 'uint256' },
-    { name: 'debit', type: 'Debit' }
+    { name: 'debit', type: 'Debit' },
+    { name: 'liquidityProvider', type: 'address' }
   ],
   Debit: [
     { name: 'chainId', type: 'uint256' },
@@ -21,13 +23,6 @@ const SETTLEMENT_EIP712_TYPE = {
   ]
 }
 
-type Settlement = {
-  attestationHash: BytesLike
-  attestationTimestamp: BigNumberish
-  debitIndex: BigNumberish
-  debit: Debit
-}
-
 const enum SettlementState {
   INITIALIZED = 0,
   CHALLENGED = 1,
@@ -36,9 +31,10 @@ const enum SettlementState {
   EXECUTED = 4
 }
 
-async function resolveSettlement(settlement: Settlement) {
+async function resolveSettlement(settlement: Settlement.V1Struct): Promise<EthersResolveStruct<Settlement.V1Struct>> {
   return {
     ...settlement,
+    liquidityProvider: await ethers.resolveAddress(settlement.liquidityProvider),
     debit: {
       ...settlement.debit,
       safe: await ethers.resolveAddress(settlement.debit.safe),
@@ -51,7 +47,7 @@ async function resolveSettlement(settlement: Settlement) {
 async function hashSettlement(
   chainId: BigNumberish,
   verifyingContract: AddressLike,
-  settlement: Settlement
+  settlement: Settlement.V1Struct
 ): Promise<string> {
   // Explicitly define the domain with only the fields used in the contract
   const domain = {
@@ -67,13 +63,7 @@ function hashDebit(debit: Debit): string {
   return ethers.TypedDataEncoder.hashStruct('Debit', { Debit: SETTLEMENT_EIP712_TYPE.Debit }, debit)
 }
 
-type StructOutputToArray<T> = T extends (infer U)[]
-  ? StructOutputToArray<U>[] // Handle arrays at this level
-  : T extends object // If it's an object, recurse into its properties
-    ? { [K in keyof T]: StructOutputToArray<T[K]> }
-    : T
-
-type SettlementTuple = StructOutputToArray<Settlement.V1StructOutput>
+type SettlementTuple = EthersStructOutputToArray<Settlement.V1StructOutput>
 async function getSettlementAsStructOutput(settlement: Settlement.V1Struct): Promise<SettlementTuple> {
   return [
     ethers.hexlify(settlement.attestationHash),
@@ -86,13 +76,14 @@ async function getSettlementAsStructOutput(settlement: Settlement.V1Struct): Pro
       BigInt(settlement.debit.amount),
       await ethers.resolveAddress(settlement.debit.feeBeneficiary),
       BigInt(settlement.debit.feeAmount)
-    ]
+    ],
+    await ethers.resolveAddress(settlement.liquidityProvider)
   ]
 }
 
 // When calling methods that return a struct, the return type is a tuple.
 // This function converts the struct to a tuple.
-type SettlementEngineTuple = StructOutputToArray<SafenetSettlementEngine.SettlementEngineParamsStructOutput>
+type SettlementEngineTuple = EthersStructOutputToArray<SafenetSettlementEngine.SettlementEngineParamsStructOutput>
 function getSettlementEngineParamsAsStructOutput(
   settlementEngineParams: SafenetSettlementEngine.SettlementEngineParamsStruct
 ): SettlementEngineTuple {
@@ -105,18 +96,19 @@ function getSettlementEngineParamsAsStructOutput(
   ]
 }
 
-type SettlementStateTuple = StructOutputToArray<SafenetSettlementEngine.SettlementStateStructOutput>
+type SettlementStateTuple = EthersStructOutputToArray<SafenetSettlementEngine.SettlementStateStructOutput>
 async function getSettlementStateAsStructOutput(
   settlementState: SafenetSettlementEngine.SettlementStateStruct
 ): Promise<SettlementStateTuple> {
   return [
     BigInt(settlementState.finalizedAt),
+    await ethers.resolveAddress(settlementState.initiator),
     await ethers.resolveAddress(settlementState.challenger),
     BigInt(settlementState.status)
   ]
 }
 
-function getSettlementStructFromContractOutput(settlementArray: Settlement.V1StructOutput): Settlement {
+function getSettlementStructFromContractOutput(settlementArray: Settlement.V1StructOutput): Settlement.V1Struct {
   return {
     attestationHash: settlementArray[0],
     attestationTimestamp: settlementArray[1],
@@ -128,11 +120,11 @@ function getSettlementStructFromContractOutput(settlementArray: Settlement.V1Str
       amount: settlementArray[3][3],
       feeBeneficiary: settlementArray[3][4],
       feeAmount: settlementArray[3][5]
-    }
+    },
+    liquidityProvider: settlementArray[4]
   }
 }
 
-export type { Settlement }
 export {
   SETTLEMENT_EIP712_TYPE,
   SettlementState,

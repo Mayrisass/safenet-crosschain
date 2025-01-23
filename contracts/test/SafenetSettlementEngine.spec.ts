@@ -1,4 +1,4 @@
-import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
+import { loadFixture, time, impersonateAccount, setBalance } from '@nomicfoundation/hardhat-network-helpers'
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
@@ -20,10 +20,10 @@ import {
   SettlementState
 } from './utils/settlement'
 
-describe('SafenetAttestationHandler', function () {
+describe('SafenetSettlementEngine', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
-    const [_deployer, manager, ccipRouter, attestationHandler, settlementReceiver, other] = await ethers.getSigners()
+    const [_deployer, manager, ccipRouter, attestationHandler, initiator, other] = await ethers.getSigners()
     const TestSettlementFactory = await ethers.getContractFactory('TestSettlement')
     const testSettlement = (await TestSettlementFactory.deploy()) as unknown as TestSettlement
     const TestERC20Factory = await ethers.getContractFactory('TestERC20')
@@ -50,8 +50,7 @@ describe('SafenetAttestationHandler', function () {
       settlementEngineParams,
       ccipRouter,
       attestationHandler,
-      homeChainSelector,
-      settlementReceiver
+      homeChainSelector
     })
 
     const safe = await createSafe({ owner: manager, safeModule: await settlementEngine.getAddress() })
@@ -64,9 +63,9 @@ describe('SafenetAttestationHandler', function () {
       homeChainSelector,
       manager,
       other,
+      initiator,
       settlementEngine,
       settlementEngineParams,
-      settlementReceiver,
       testSettlement,
       testERC20,
       testRevertingERC20,
@@ -82,11 +81,6 @@ describe('SafenetAttestationHandler', function () {
       expect(await settlementEngine.settlementEngineParams()).to.deep.equal(
         getSettlementEngineParamsAsStructOutput(settlementEngineParams)
       )
-    })
-
-    it('Should set the settlement receiver', async function () {
-      const { settlementEngine, settlementReceiver } = await loadFixture(fixture)
-      expect(await settlementEngine.SETTLEMENT_RECEIVER()).to.equal(settlementReceiver)
     })
 
     it('Should set the attestation handler', async function () {
@@ -107,7 +101,8 @@ describe('SafenetAttestationHandler', function () {
 
   describe('init', function () {
     it('Should initialize the settlement', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement } = await loadFixture(fixture)
+      const { chainId, settlementEngine, settlementEngineParams, testSettlement, initiator } =
+        await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -117,6 +112,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -124,7 +120,7 @@ describe('SafenetAttestationHandler', function () {
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
 
       await time.setNextBlockTimestamp(timestamp + 1)
-      await settlementEngine.init(settlement, {
+      await settlementEngine.connect(initiator).init(settlement, {
         value: settlementEngineParams.collateral
       })
 
@@ -132,6 +128,7 @@ describe('SafenetAttestationHandler', function () {
         await getSettlementStateAsStructOutput({
           finalizedAt: BigInt(timestamp) + 1n + BigInt(settlementEngineParams.challengePeriod),
           status: 0,
+          initiator,
           challenger: ethers.ZeroAddress
         })
       )
@@ -148,6 +145,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -175,6 +173,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp + 2,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -198,6 +197,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -221,6 +221,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -244,6 +245,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -263,7 +265,8 @@ describe('SafenetAttestationHandler', function () {
 
   describe('challenge', function () {
     it('should challenge the settlement, correctly update the settlement status and store the challenger address', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement, other } = await loadFixture(fixture)
+      const { chainId, settlementEngine, settlementEngineParams, testSettlement, other, initiator } =
+        await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -273,6 +276,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -280,7 +284,7 @@ describe('SafenetAttestationHandler', function () {
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
 
       await time.setNextBlockTimestamp(timestamp + 1)
-      await settlementEngine.init(settlement, {
+      await settlementEngine.connect(initiator).init(settlement, {
         value: settlementEngineParams.collateral
       })
 
@@ -292,7 +296,8 @@ describe('SafenetAttestationHandler', function () {
         await getSettlementStateAsStructOutput({
           finalizedAt: BigInt(timestamp) + 2n + BigInt(settlementEngineParams.challengePeriod),
           status: 1,
-          challenger: other.address
+          challenger: other.address,
+          initiator
         })
       )
     })
@@ -317,6 +322,7 @@ describe('SafenetAttestationHandler', function () {
       const settlementStruct: Settlement.V1Struct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
         debit
       }
@@ -324,6 +330,7 @@ describe('SafenetAttestationHandler', function () {
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
+        liquidityProvider: settlementStruct.liquidityProvider,
         debitIndex: settlementStruct.debitIndex,
         debitRootHash: hashDebit(debit)
       }
@@ -358,6 +365,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -404,6 +412,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -443,6 +452,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -475,6 +485,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -510,6 +521,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -539,6 +551,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -562,7 +575,8 @@ describe('SafenetAttestationHandler', function () {
 
   describe('finishChallenge', function () {
     it('should finish the challenge', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement, other } = await loadFixture(fixture)
+      const { chainId, settlementEngine, settlementEngineParams, testSettlement, other, initiator } =
+        await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -572,6 +586,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -579,7 +594,7 @@ describe('SafenetAttestationHandler', function () {
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
 
       await time.setNextBlockTimestamp(timestamp + 1)
-      await settlementEngine.init(settlement, {
+      await settlementEngine.connect(initiator).init(settlement, {
         value: settlementEngineParams.collateral
       })
 
@@ -590,13 +605,13 @@ describe('SafenetAttestationHandler', function () {
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt)
       await settlementEngine.finishChallenge(settlementHash)
-
       expect(await settlementEngine.getSettlementState(settlementHash)).to.deep.equal(
         await getSettlementStateAsStructOutput({
           // timestamp + init (1) + challenge (1) + challenge period
           finalizedAt: BigInt(timestamp) + 2n + BigInt(settlementEngineParams.challengePeriod),
           status: 2,
-          challenger: other
+          challenger: other,
+          initiator
         })
       )
     })
@@ -612,6 +627,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -646,6 +662,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -674,6 +691,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -706,6 +724,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -732,7 +751,7 @@ describe('SafenetAttestationHandler', function () {
   describe('proof process', function () {
     describe('proveHomeChainSettlement', function () {
       it('should prove a home chain settlement', async function () {
-        const { chainId, settlementEngine, settlementEngineParams, testSettlement, attestationHandler } =
+        const { chainId, settlementEngine, settlementEngineParams, testSettlement, attestationHandler, initiator } =
           await loadFixture(fixture)
         const block = await ethers.provider.getBlock('latest')
         if (!block) {
@@ -743,6 +762,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -750,7 +770,7 @@ describe('SafenetAttestationHandler', function () {
         const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
 
         await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
+        await settlementEngine.connect(initiator).init(settlement, {
           value: settlementEngineParams.collateral
         })
 
@@ -760,7 +780,8 @@ describe('SafenetAttestationHandler', function () {
           await getSettlementStateAsStructOutput({
             finalizedAt: BigInt(timestamp) + 2n,
             status: SettlementState.PROVEN,
-            challenger: ethers.ZeroAddress
+            challenger: ethers.ZeroAddress,
+            initiator
           })
         )
       })
@@ -777,6 +798,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -805,6 +827,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -839,6 +862,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -866,7 +890,8 @@ describe('SafenetAttestationHandler', function () {
           testSettlement,
           homeChainSelector,
           attestationHandler,
-          ccipRouter
+          ccipRouter,
+          initiator
         } = await loadFixture(fixture)
         const block = await ethers.provider.getBlock('latest')
         if (!block) {
@@ -877,6 +902,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -884,7 +910,7 @@ describe('SafenetAttestationHandler', function () {
         const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
 
         await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
+        await settlementEngine.connect(initiator).init(settlement, {
           value: settlementEngineParams.collateral
         })
 
@@ -902,7 +928,8 @@ describe('SafenetAttestationHandler', function () {
           await getSettlementStateAsStructOutput({
             finalizedAt: BigInt(timestamp) + 2n,
             status: SettlementState.PROVEN,
-            challenger: ethers.ZeroAddress
+            challenger: ethers.ZeroAddress,
+            initiator
           })
         )
       })
@@ -926,6 +953,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -984,12 +1012,14 @@ describe('SafenetAttestationHandler', function () {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp,
           debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-          debit
+          debit,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
         }
 
         const settlementHeader: Settlement.V1HeaderStruct = {
           attestationHash: settlementStruct.attestationHash,
           attestationTimestamp: settlementStruct.attestationTimestamp,
+          liquidityProvider: settlementStruct.liquidityProvider,
           debitIndex: settlementStruct.debitIndex,
           debitRootHash: hashDebit(debit)
         }
@@ -1002,7 +1032,6 @@ describe('SafenetAttestationHandler', function () {
         })
 
         const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
-
         await time.setNextBlockTimestamp(finalizedAt + 1n)
         await settlementEngine.execute(settlementStruct)
 
@@ -1040,6 +1069,7 @@ describe('SafenetAttestationHandler', function () {
           const settlement: Settlement.V1HeaderStruct = {
             attestationHash: ethers.hexlify(ethers.randomBytes(32)),
             attestationTimestamp: timestamp - 1,
+            liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
             debitIndex: 0,
             debitRootHash: ethers.hexlify(ethers.randomBytes(32))
           }
@@ -1088,6 +1118,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -1140,6 +1171,7 @@ describe('SafenetAttestationHandler', function () {
         const settlement: Settlement.V1HeaderStruct = {
           attestationHash: ethers.hexlify(ethers.randomBytes(32)),
           attestationTimestamp: timestamp - 1,
+          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
           debitIndex: 0,
           debitRootHash: ethers.hexlify(ethers.randomBytes(32))
         }
@@ -1179,6 +1211,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -1223,6 +1256,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -1260,6 +1294,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -1297,6 +1332,7 @@ describe('SafenetAttestationHandler', function () {
       const settlement: Settlement.V1HeaderStruct = {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
         debitIndex: 0,
         debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
@@ -1329,7 +1365,8 @@ describe('SafenetAttestationHandler', function () {
 
   describe('execute', function () {
     it('should execute a settlement', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement, safe } = await loadFixture(fixture)
+      const { chainId, settlementEngine, settlementEngineParams, testSettlement, safe, initiator } =
+        await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -1349,12 +1386,14 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
+        liquidityProvider: settlementStruct.liquidityProvider,
         debitIndex: settlementStruct.debitIndex,
         debitRootHash: hashDebit(debit)
       }
@@ -1362,7 +1401,7 @@ describe('SafenetAttestationHandler', function () {
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
 
       await time.setNextBlockTimestamp(timestamp + 1)
-      await settlementEngine.init(settlementHeader, {
+      await settlementEngine.connect(initiator).init(settlementHeader, {
         value: settlementEngineParams.collateral
       })
 
@@ -1374,13 +1413,15 @@ describe('SafenetAttestationHandler', function () {
         await getSettlementStateAsStructOutput({
           status: SettlementState.EXECUTED,
           finalizedAt,
-          challenger: ethers.ZeroAddress
+          challenger: ethers.ZeroAddress,
+          initiator
         })
       )
     })
 
-    it('should return the collateral to the receiver', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement, safe } = await loadFixture(fixture)
+    it('should return the collateral to the settlement initiator', async function () {
+      const { chainId, settlementEngine, settlementEngineParams, testSettlement, safe, initiator } =
+        await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -1400,12 +1441,14 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
+        liquidityProvider: settlementStruct.liquidityProvider,
         debitIndex: settlementStruct.debitIndex,
         debitRootHash: hashDebit(debit)
       }
@@ -1413,19 +1456,24 @@ describe('SafenetAttestationHandler', function () {
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
 
       await time.setNextBlockTimestamp(timestamp + 1)
-      await settlementEngine.init(settlementHeader, {
+      await settlementEngine.connect(initiator).init(settlementHeader, {
         value: settlementEngineParams.collateral
       })
 
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt + 1n)
-      const balanceBefore = await ethers.provider.getBalance(await settlementEngine.SETTLEMENT_RECEIVER())
-      await settlementEngine.execute(settlementStruct)
-      const balanceAfter = await ethers.provider.getBalance(await settlementEngine.SETTLEMENT_RECEIVER())
+
+      const balanceBefore = await ethers.provider.getBalance(initiator)
+      const transactionReceipt = await settlementEngine.execute(settlementStruct).then((tx) => tx.wait())
+      if (!transactionReceipt) {
+        throw new Error('Failed to get transaction receipt')
+      }
+
+      const balanceAfter = await ethers.provider.getBalance(initiator)
       expect(balanceAfter).to.be.equal(balanceBefore + BigInt(settlementEngineParams.collateral))
     })
 
-    it('should transfer double the collateral to the receiver if the settlement was challenged and then proven', async function () {
+    it('should transfer double the collateral to the settlement initiator if the settlement was challenged and then proven', async function () {
       const {
         chainId,
         settlementEngine,
@@ -1434,7 +1482,8 @@ describe('SafenetAttestationHandler', function () {
         safe,
         homeChainSelector,
         attestationHandler,
-        ccipRouter
+        ccipRouter,
+        initiator
       } = await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
@@ -1455,20 +1504,22 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
 
       await time.setNextBlockTimestamp(timestamp + 1)
-      await settlementEngine.init(settlementHeader, {
+      await settlementEngine.connect(initiator).init(settlementHeader, {
         value: settlementEngineParams.collateral
       })
       await settlementEngine.challenge(settlementHash, {
@@ -1485,9 +1536,14 @@ describe('SafenetAttestationHandler', function () {
 
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt + 1n)
-      const balanceBefore = await ethers.provider.getBalance(await settlementEngine.SETTLEMENT_RECEIVER())
-      await settlementEngine.execute(settlementStruct)
-      const balanceAfter = await ethers.provider.getBalance(await settlementEngine.SETTLEMENT_RECEIVER())
+
+      const balanceBefore = await ethers.provider.getBalance(initiator)
+      const transactionReceipt = await settlementEngine.execute(settlementStruct).then((tx) => tx.wait())
+      if (!transactionReceipt) {
+        throw new Error('Failed to get transaction receipt')
+      }
+
+      const balanceAfter = await ethers.provider.getBalance(initiator)
       expect(balanceAfter).to.be.equal(balanceBefore + BigInt(settlementEngineParams.collateral) * 2n)
     })
 
@@ -1504,9 +1560,13 @@ describe('SafenetAttestationHandler', function () {
       const TestNativeTokenReverter = await ethers.getContractFactory('TestNativeTokenReceiverReverter')
       const testNativeTokenReverter =
         (await TestNativeTokenReverter.deploy()) as unknown as TestNativeTokenReceiverReverter
+      const testNativeTokenReverterAddress = await testNativeTokenReverter.getAddress()
+      await impersonateAccount(testNativeTokenReverterAddress)
+      await setBalance(testNativeTokenReverterAddress, ethers.parseEther('100'))
+      const testNativeTokenReverterImpersonator = await ethers.getSigner(testNativeTokenReverterAddress)
+
       const { settlementEngine } = await deploySettlementEngine({
         settlementEngineParams,
-        settlementReceiver: await testNativeTokenReverter.getAddress(),
         attestationHandler: attestationHandler.address,
         ccipRouter: ccipRouter.address,
         homeChainSelector
@@ -1531,20 +1591,22 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
 
       await time.setNextBlockTimestamp(timestamp + 1)
-      await settlementEngine.init(settlementHeader, {
+      await settlementEngine.connect(testNativeTokenReverterImpersonator).init(settlementHeader, {
         value: settlementEngineParams.collateral
       })
 
@@ -1556,7 +1618,7 @@ describe('SafenetAttestationHandler', function () {
       )
     })
 
-    it('should transfer the settlement amount to the receiver', async function () {
+    it('should transfer the settlement amount to the liquidity provider', async function () {
       const { chainId, settlementEngine, settlementEngineParams, testSettlement, testERC20, safe } =
         await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
@@ -1578,14 +1640,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -1595,12 +1659,12 @@ describe('SafenetAttestationHandler', function () {
         value: settlementEngineParams.collateral
       })
 
-      const balanceBefore = await testERC20.balanceOf(await settlementEngine.SETTLEMENT_RECEIVER())
+      const balanceBefore = await testERC20.balanceOf(settlementStruct.liquidityProvider)
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt + 1n)
       await settlementEngine.execute(settlementStruct)
 
-      const balanceAfter = await testERC20.balanceOf(await settlementEngine.SETTLEMENT_RECEIVER())
+      const balanceAfter = await testERC20.balanceOf(settlementStruct.liquidityProvider)
       expect(balanceAfter).to.be.equal(balanceBefore + debit.amount)
     })
 
@@ -1625,14 +1689,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       await time.setNextBlockTimestamp(timestamp + 1)
@@ -1667,14 +1733,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -1716,14 +1784,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -1764,14 +1834,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -1815,14 +1887,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -1863,14 +1937,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -1911,14 +1987,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -1958,14 +2036,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -2011,14 +2091,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -2060,14 +2142,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
@@ -2106,14 +2190,16 @@ describe('SafenetAttestationHandler', function () {
         attestationHash: ethers.hexlify(ethers.randomBytes(32)),
         attestationTimestamp: timestamp,
         debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-        debit
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
       }
 
       const settlementHeader: Settlement.V1HeaderStruct = {
         attestationHash: settlementStruct.attestationHash,
         attestationTimestamp: settlementStruct.attestationTimestamp,
         debitIndex: settlementStruct.debitIndex,
-        debitRootHash: hashDebit(debit)
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
       }
 
       const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)

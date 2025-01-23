@@ -93,6 +93,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
             safe: safeTx.safe,
             timestamp: block.timestamp,
             safeTxHash: safeTxHash,
+            liquidityProvider: liquidityProvider,
             spends: spends,
             debits: debits,
             records: records

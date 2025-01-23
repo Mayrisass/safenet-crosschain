@@ -9,9 +9,10 @@ import {
   deployUserGuaranteesHandler,
   deployProtocolGuarantees
 } from '../deploy'
+import { Attestation } from '../typechain-types/src/test/TestAttestation'
 import { RecordKind } from './utils/attestation'
 
-describe('SafenetAttestationHandler', function () {
+describe('SafenetProtocolGuarantees', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
     const [_deployer, manager, other, safe] = await ethers.getSigners()
@@ -90,6 +91,7 @@ describe('SafenetAttestationHandler', function () {
       safe: safe.address,
       timestamp: await time.latest(),
       safeTxHash: ethers.hexlify(ethers.randomBytes(32)),
+      liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
       spends: spends,
       debits: debits,
       records: records
@@ -103,12 +105,13 @@ describe('SafenetAttestationHandler', function () {
       attestationTimestamp: attestationV1.timestamp
     }
 
-    const attestationHeaderV1 = {
+    const attestationHeaderV1: Attestation.AttestationHeaderStruct & { domainSeparator: string } = {
       domainSeparator: await attestation.getDomainSeparator(chainId, attestationHandler),
       entryPoint: attestationV1.entryPoint,
       safe: attestationV1.safe,
       timestamp: attestationV1.timestamp,
       safeTxHash: attestationV1.safeTxHash,
+      liquidityProvider: attestationV1.liquidityProvider,
       spendsRoot: await attestation.hashSpends(attestationV1.spends),
       debitsRoot: await attestation.hashDebits(attestationV1.debits),
       recordsRoot: await attestation.hashRecords(attestationV1.records)
@@ -216,7 +219,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -249,7 +252,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -282,7 +285,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -307,7 +310,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -339,7 +342,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -375,7 +378,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -412,7 +415,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -450,7 +453,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -500,7 +503,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -534,7 +537,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -571,7 +574,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -629,7 +632,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],
@@ -655,7 +658,7 @@ describe('SafenetAttestationHandler', function () {
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
         [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
+          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
           'tuple(address token, uint256 amount)[]',
           'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
         ],

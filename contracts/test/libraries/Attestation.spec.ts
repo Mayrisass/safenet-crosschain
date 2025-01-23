@@ -4,7 +4,7 @@ import { ethers } from 'hardhat'
 
 import { RecordKind, hashAttestation } from '../utils/attestation'
 
-describe('Guard', function () {
+describe('Attestation Library', function () {
   async function fixture() {
     const Attestation = await ethers.getContractFactory('TestAttestation')
     const attestation = await Attestation.deploy()
@@ -59,6 +59,7 @@ describe('Guard', function () {
       entryPoint: ethers.hexlify(ethers.randomBytes(20)),
       safe: ethers.hexlify(ethers.randomBytes(20)),
       timestamp: 10,
+      liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
       safeTxHash: ethers.hexlify(ethers.randomBytes(32)),
       spends: spends,
       debits: debits,
@@ -70,6 +71,7 @@ describe('Guard', function () {
       entryPoint: attestationV1.entryPoint,
       safe: attestationV1.safe,
       timestamp: attestationV1.timestamp,
+      liquidityProvider: attestationV1.liquidityProvider,
       safeTxHash: attestationV1.safeTxHash,
       spendsRoot: await attestation.hashSpends(attestationV1.spends),
       debitsRoot: await attestation.hashDebits(attestationV1.debits),

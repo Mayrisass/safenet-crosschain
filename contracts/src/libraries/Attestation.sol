@@ -45,6 +45,7 @@ library Attestation {
      *                  "address safe,",
      *                  "uint256 timestamp,",
      *                  "bytes32 safeTxHash,",
+     *                  "address liquidityProvider,",
      *                  "Spend[] spends,",
      *                  "Debit[] debits,",
      *                  "Record[] records",
@@ -58,9 +59,9 @@ library Attestation {
      *                  "uint256 feeAmount",
      *              ")",
      *              "Record(uint8 kind,address recorder,bytes data)Spend(address token,uint256 amount)")) =
-     *          0xe4c129afc1af56a21a10b03e320d729b53eefd97d7accc76218b26967365d2f5
+     *          0x12d6c8d2fe1994a08591acd04d5144b3c4052c991a8b896663b851e99e95ad7c
      */
-    bytes32 constant ATTESTATION_TYPEHASH = 0xe4c129afc1af56a21a10b03e320d729b53eefd97d7accc76218b26967365d2f5;
+    bytes32 constant ATTESTATION_TYPEHASH = 0x12d6c8d2fe1994a08591acd04d5144b3c4052c991a8b896663b851e99e95ad7c;
 
     /**
      * @notice The attestation details (V1)
@@ -70,6 +71,8 @@ library Attestation {
      * @custom:member safe The address of the Safe executing the Safenet action in Spend Chain.
      * @custom:member timestamp Timestamp of when the Safenet action executed.
      * @custom:member safeTxHash The hash of the Safe transaction.
+     * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
+     *                                  used to receive the funds from the safe on the debit chain.
      * @custom:member spends The spending details for Safenet action in spend chain.
      * @custom:member debits The debit details for Safenet action in debit chain(s).
      * @custom:member records The record details for Safenet action in spend chain.
@@ -79,6 +82,7 @@ library Attestation {
         address safe;
         uint256 timestamp;
         bytes32 safeTxHash;
+        address liquidityProvider;
         Spend[] spends;
         Debit[] debits;
         Record[] records;
@@ -91,6 +95,8 @@ library Attestation {
      * @custom:member safe The address of the safe that executed the Safenet Action.
      * @custom:member timestamp The timestamp of the attestation.
      * @custom:member safeTxHash The hash of the safe transaction.
+     * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
+     *                                  used to receive the funds from the safe on the debit chain.
      * @custom:member spendsRoot The root of the spends tree.
      * @custom:member debitsRoot The root of the debits tree.
      * @custom:member recordsRoot The root of the records tree.
@@ -101,6 +107,7 @@ library Attestation {
         address safe;
         uint256 timestamp;
         bytes32 safeTxHash;
+        address liquidityProvider;
         bytes32 spendsRoot;
         bytes32 debitsRoot;
         bytes32 recordsRoot;
@@ -260,6 +267,7 @@ library Attestation {
                 attestation.safe,
                 attestation.timestamp,
                 attestation.safeTxHash,
+                attestation.liquidityProvider,
                 hashSpends(attestation.spends),
                 hashDebits(attestation.debits),
                 hashRecords(attestation.records)
@@ -281,6 +289,7 @@ library Attestation {
                 attestation.safe,
                 attestation.timestamp,
                 attestation.safeTxHash,
+                attestation.liquidityProvider,
                 attestation.spendsRoot,
                 attestation.debitsRoot,
                 attestation.recordsRoot

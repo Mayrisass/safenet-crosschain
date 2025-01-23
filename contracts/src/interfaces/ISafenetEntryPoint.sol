@@ -70,7 +70,8 @@ interface ISafenetEntryPoint {
      * @param debits The debits that need to be settled after execution.
      * @param records Additional information to record; this allows on-chain data to be included in the attestation for
      *                settlement and attestation verification on the home chain.
-     * @param liquidityProvider The address fronting the funds for the Safenet action.
+     * @param liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
+     *                          used to receive the funds from the safe on the debit chain.
      */
     function executeSafenetAction(
         SafeTx memory safeTx,

@@ -6,8 +6,8 @@ import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
   manager?: AddressLike
-  protocolGuarantees?: AddressLike
-  userGuaranteesHandler?: AddressLike
+  protocolGuarantees: AddressLike
+  userGuaranteesHandler: AddressLike
   delay?: BigNumberish
 }
 

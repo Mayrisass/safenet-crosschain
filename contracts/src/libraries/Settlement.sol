@@ -16,11 +16,11 @@ library Settlement {
 
     /**
      * @dev keccak256(
-     *    "Settlement(bytes32 attestationHash,uint256 attestationTimestamp,uint256 debitIndex,Debit debit)"
-     *    "Debit(uint256 chainId,address safe,address token,uint256 amount,address feeBeneficiary,uint256 feeAmount)"
-     * ) = 0x6dcf06c2c3e8e0aa7e373048d957fa1b0ed70f6002136e8b7833981863778caa
+     * "Settlement(bytes32 attestationHash,uint256 attestationTimestamp,uint256 debitIndex,Debit debit,address liquidityProvider)"
+     * "Debit(uint256 chainId,address safe,address token,uint256 amount,address feeBeneficiary,uint256 feeAmount)"
+     * ) = 0x9fd00f11eae5346c92e48f5fc80fbd99d8656d07a84d481f1a9f28cca795aafb
      */
-    bytes32 constant SETTLEMENT_TYPEHASH = 0x6dcf06c2c3e8e0aa7e373048d957fa1b0ed70f6002136e8b7833981863778caa;
+    bytes32 constant SETTLEMENT_TYPEHASH = 0x9fd00f11eae5346c92e48f5fc80fbd99d8656d07a84d481f1a9f28cca795aafb;
 
     /**
      * @notice The state of the settlement.
@@ -45,12 +45,15 @@ library Settlement {
      * @custom:member attestationTimestamp Timestamp of when the Safenet action executed.
      * @custom:member debitIndex The index of the debit in the attestation's debits array.
      * @custom:member debit The debit details for the Settlement.
+     * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
+     *                                  used to receive the funds from the safe on the debit chain.
      */
     struct V1 {
         bytes32 attestationHash;
         uint256 attestationTimestamp;
         uint256 debitIndex;
         Attestation.Debit debit;
+        address liquidityProvider;
     }
 
     /**
@@ -60,12 +63,15 @@ library Settlement {
      * @custom:member attestationTimestamp Timestamp of when the Safenet action executed.
      * @custom:member debitIndex The index of the debit in the attestation's debits array.
      * @custom:member debitRootHash The root hash of the debit.
+     * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
+     *                                  used to receive the funds from the safe on the debit chain.
      */
     struct V1Header {
         bytes32 attestationHash;
         uint256 attestationTimestamp;
         uint256 debitIndex;
         bytes32 debitRootHash;
+        address liquidityProvider;
     }
 
     /**
@@ -93,7 +99,8 @@ library Settlement {
                 settlement.attestationHash,
                 settlement.attestationTimestamp,
                 settlement.debitIndex,
-                Attestation.hashDebit(settlement.debit)
+                Attestation.hashDebit(settlement.debit),
+                settlement.liquidityProvider
             )
         );
         return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
@@ -117,7 +124,8 @@ library Settlement {
                 settlement.attestationHash,
                 settlement.attestationTimestamp,
                 settlement.debitIndex,
-                settlement.debitRootHash
+                settlement.debitRootHash,
+                settlement.liquidityProvider
             )
         );
         return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
@@ -140,7 +148,8 @@ library Settlement {
                 Attestation.getAttestationHash(homeChainDomainSeparator, attestation),
                 attestation.timestamp,
                 debitIndex,
-                attestation.debits[debitIndex]
+                attestation.debits[debitIndex],
+                attestation.liquidityProvider
             );
     }
 
@@ -161,7 +170,8 @@ library Settlement {
                 Attestation.getAttestationHash(homeChainDomainSeparator, attestation),
                 attestation.timestamp,
                 debitIndex,
-                Attestation.hashDebit(attestation.debits[debitIndex])
+                Attestation.hashDebit(attestation.debits[debitIndex]),
+                attestation.liquidityProvider
             );
     }
 }

@@ -25,11 +25,15 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
      *                            After this period, the settlement can be executed or the challenge can be finished.
      *                            Timestamp is extended if the settlement is challenged by the proof period (engine's parameter).
      *                            By default, the settlement is finalized when the challenge period (engine's parameter) expires.
-     * @custom:member challenger The address of the challenger.
+     * @custom:member initiator The address of the settlement initiator. The initiator is the address that will receive the
+     *                          collateral back if the settlement is successful.
+     * @custom:member challenger The address of the settlement challenger. The challenger is the address that will receive the
+     *                           collateral back if the challenge is successful.
      * @custom:member status The status of the settlement.
      */
     struct SettlementState {
         uint256 finalizedAt;
+        address initiator;
         address challenger;
         Settlement.State status;
     }
@@ -88,20 +92,17 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
     /**
      * @notice Constructor for the Safenet Settlement Engine.
      * @param _settlementEngineParams The parameters for the settlement engine.
-     * @param _settlementReceiver The address of the settlement receiver.
      * @param _attestationHandler The address of the attestation handler.
      * @param _router The address of the router.
      * @param _homeChainSelector The home chain selector for CCIP.
      */
     constructor(
         SettlementEngineParams memory _settlementEngineParams,
-        address _settlementReceiver,
         address _attestationHandler,
         address _router,
         uint64 _homeChainSelector
     ) CCIPReceiver(_router) {
         settlementEngineParams = _settlementEngineParams;
-        SETTLEMENT_RECEIVER = _settlementReceiver;
         ATTESTATION_HANDLER = _attestationHandler;
         HOME_CHAIN_SELECTOR = _homeChainSelector;
     }
@@ -136,6 +137,7 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
         require(_settlements[settlementHash].finalizedAt == 0, SettlementAlreadyInitialized());
         _settlements[settlementHash] = SettlementState({
             finalizedAt: block.timestamp + settlementEngineParams.challengePeriod,
+            initiator: msg.sender,
             status: Settlement.State.INITIALIZED,
             challenger: address(0)
         });
@@ -152,6 +154,7 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
 
         _settlements[settlementHash] = SettlementState({
             finalizedAt: block.timestamp + settlementEngineParams.proofPeriod,
+            initiator: _settlements[settlementHash].initiator,
             challenger: msg.sender,
             status: Settlement.State.CHALLENGED
         });
@@ -191,14 +194,14 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
         // Transfer the amount to the receiver. If the settlement was challenged,
         // the challenger's collateral is returned to the receiver.
         bool wasChallenged = _settlements[settlementHash].challenger != address(0);
-        returnCollateral(SETTLEMENT_RECEIVER, wasChallenged);
+        returnCollateral(_settlements[settlementHash].initiator, wasChallenged);
 
         // Transfer the settlement amount to the receiver
         require(
             transferTokenFromSafe(
                 settlement.debit.safe,
                 settlement.debit.token,
-                SETTLEMENT_RECEIVER,
+                settlement.liquidityProvider,
                 settlement.debit.amount
             ),
             SettlementAmountTransferFailed()
