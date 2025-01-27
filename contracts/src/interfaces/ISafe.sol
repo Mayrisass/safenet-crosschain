@@ -95,6 +95,28 @@ interface ISafe {
     function setGuard(address guard) external;
 
     /**
+     * @notice Enables the module `module` for the Safe.
+     * @dev This can only be done via a Safe transaction.
+     * @param module Module to be whitelisted.
+     */
+    function enableModule(address module) external;
+
+    /**
+     * @notice Checks if a module is enabled for the Safe.
+     * @param module Module to check.
+     * @return True if the module is enabled, false otherwise.
+     */
+    function isModuleEnabled(address module) external view returns (bool);
+
+    /**
+     * @notice Returns the value of the storage slot at the given index.
+     * @param slot Storage slot to read.
+     * @param index Index of the storage slot to read.
+     * @return The value of the storage slot.
+     */
+    function getStorageAt(bytes32 slot, uint256 index) external view returns (bytes32);
+
+    /**
      * @notice Returns transaction hash to be signed by owners.
      * @param to Destination address.
      * @param value Ether value.

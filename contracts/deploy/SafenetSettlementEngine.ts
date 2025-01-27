@@ -5,17 +5,25 @@ import { SafenetSettlementEngine } from '../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  settlementEngineParams: SafenetSettlementEngine.SettlementEngineParamsStruct
+  settlementEngineParams?: SafenetSettlementEngine.SettlementEngineParamsStruct
   attestationHandler: AddressLike
   ccipRouter: AddressLike
-  homeChainSelector: number
+  homeChainSelector?: bigint
+}
+
+const DEFAULT_PARAMS: SafenetSettlementEngine.SettlementEngineParamsStruct = {
+  proofPeriod: 86400, // 1 day
+  initPeriod: 86400, // 1 day
+  challengePeriod: 86400, // 1 day
+  executionPeriod: 86400, // 1 day
+  collateral: ethers.parseEther('0.1')
 }
 
 export async function deploy({
-  settlementEngineParams,
+  settlementEngineParams = DEFAULT_PARAMS,
   attestationHandler,
   ccipRouter,
-  homeChainSelector
+  homeChainSelector = 5009297550715157269n // mainnet: https://docs.chain.link/ccip/directory/mainnet/chain/mainnet
 }: DeployOptions) {
   attestationHandler = await ethers.resolveAddress(attestationHandler)
   ccipRouter = await ethers.resolveAddress(ccipRouter)

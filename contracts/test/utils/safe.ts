@@ -1,8 +1,8 @@
-import type { AddressLike, BigNumberish, BytesLike, Contract, Signer, TypedDataDomain, TypedDataField } from 'ethers'
+import type { AddressLike, BigNumberish, BytesLike, Signer, TypedDataDomain, TypedDataField } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { deploySafe } from '../../deploy'
-import { SafenetGuard } from '../../typechain-types'
+import { ISafe, SafenetGuard, SafenetSetup } from '../../typechain-types'
 
 export enum Operation {
   Call = 0,
@@ -40,7 +40,9 @@ export const EMPTY_SAFE_TX: SafeTxParameters = {
   refundReceiver: ethers.ZeroAddress
 }
 
-export async function execTransactionParameters(tx: SignedSafeTx): Promise<unknown[]> {
+export const GUARD_STORAGE_SLOT = '0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8'
+
+export async function execTransactionParameters(tx: SignedSafeTx): Promise<Parameters<ISafe['execTransaction']>> {
   return [
     await ethers.resolveAddress(tx.to),
     tx.value,
@@ -106,15 +108,27 @@ export type SafeCreationOptions = {
   guard?: SafenetGuard
   saltNonce?: BigNumberish
   safeModule?: AddressLike
+  safenetSetup?: SafenetSetup
 }
 
-export async function createSafe({ owner, guard, saltNonce, safeModule }: SafeCreationOptions): Promise<Contract> {
+export async function createSafe({
+  owner,
+  guard,
+  saltNonce,
+  safeModule,
+  safenetSetup
+}: SafeCreationOptions): Promise<ISafe> {
   const { safe: singleton, safeProxyFactory } = await deploySafe()
+
+  // Setup Safenet as part of the Safe creation
+  const setupTo = safenetSetup?.target ?? ethers.ZeroAddress
+  const setupData = safenetSetup?.interface.encodeFunctionData('optIn') ?? '0x'
+
   const initializer = singleton.interface.encodeFunctionData('setup', [
     [await owner.getAddress()],
     1,
-    ethers.ZeroAddress,
-    '0x',
+    setupTo,
+    setupData,
     ethers.ZeroAddress,
     ethers.ZeroAddress,
     0,
@@ -123,9 +137,9 @@ export async function createSafe({ owner, guard, saltNonce, safeModule }: SafeCr
   saltNonce = saltNonce ?? ethers.toBigInt(ethers.randomBytes(32))
   const safeAddress = await safeProxyFactory.createProxyWithNonce.staticCall(singleton, initializer, saltNonce)
   await safeProxyFactory.createProxyWithNonce(singleton, initializer, saltNonce)
-  const safe = singleton.attach(safeAddress).connect(owner) as Contract
+  const safe = singleton.attach(safeAddress).connect(owner) as ISafe
 
-  if (guard !== undefined) {
+  if (guard !== undefined && !safenetSetup) {
     await safe.execTransaction(
       ...(await execTransactionParameters({
         ...EMPTY_SAFE_TX,
@@ -135,7 +149,7 @@ export async function createSafe({ owner, guard, saltNonce, safeModule }: SafeCr
       }))
     )
   }
-  if (safeModule !== undefined) {
+  if (safeModule !== undefined && !safenetSetup) {
     await safe.execTransaction(
       ...(await execTransactionParameters({
         ...EMPTY_SAFE_TX,

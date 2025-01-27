@@ -1,6 +1,7 @@
 import type { AddressLike, BigNumberish } from 'ethers'
 import { ethers } from 'hardhat'
 
+import { SafenetGuard } from '../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
@@ -17,7 +18,7 @@ export async function deploy({ manager, delay }: DeployOptions) {
   delay = delay ?? SEVEN_DAYS
 
   const SafenetGuard = await ethers.getContractFactory('SafenetGuard')
-  const guard = await deterministicDeployment(SafenetGuard, [manager, delay])
+  const guard = (await deterministicDeployment(SafenetGuard, [manager, delay])) as unknown as SafenetGuard
 
   return {
     options: { manager, delay },

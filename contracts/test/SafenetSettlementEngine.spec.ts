@@ -10,7 +10,7 @@ import {
   TestERC20WithGibberishReturnData,
   TestRevertingERC20
 } from '../typechain-types'
-import { Client, SafenetSettlementEngine, Settlement } from '../typechain-types/src/SafenetSettlementEngine'
+import { Client, Settlement } from '../typechain-types/src/SafenetSettlementEngine'
 import { TestSettlement } from '../typechain-types/src/test/TestSettlement'
 import { createSafe } from './utils/safe'
 import {
@@ -38,16 +38,10 @@ describe('SafenetSettlementEngine', function () {
       (await TestERC20WithGibberishReturnDataFactory.deploy()) as unknown as TestERC20WithGibberishReturnData
     const homeChainSelector = 73
 
-    const settlementEngineParams: SafenetSettlementEngine.SettlementEngineParamsStruct = {
-      proofPeriod: 100,
-      initPeriod: 100,
-      challengePeriod: 100,
-      executionPeriod: 100,
-      collateral: ethers.parseEther('0.1')
-    }
-
-    const { settlementEngine } = await deploySettlementEngine({
-      settlementEngineParams,
+    const {
+      settlementEngine,
+      options: { settlementEngineParams }
+    } = await deploySettlementEngine({
       ccipRouter,
       attestationHandler,
       homeChainSelector
