@@ -33,10 +33,13 @@ describe('SafenetUserGuaranteesHandler', function () {
   })
 
   describe('registerGuarantee', function () {
-    it('Should register a guarantee immediately', async function () {
+    it('Should schedule a guarantee for registration', async function () {
       const { manager, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       expect(await userGuaranteesHandler.isGuaranteeRegistered(guarantee)).to.be.false
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+
+      expect(await userGuaranteesHandler.isGuaranteeRegistered(guarantee)).to.be.false
+      await time.increase(await userGuaranteesHandler.delay())
       expect(await userGuaranteesHandler.isGuaranteeRegistered(guarantee)).to.be.true
     })
 
@@ -67,6 +70,8 @@ describe('SafenetUserGuaranteesHandler', function () {
     it('Should schedule a guarantee for unregistration', async function () {
       const { manager, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
+
       await userGuaranteesHandler.connect(manager).unregisterGuarantee(guarantee)
       expect(await userGuaranteesHandler.isGuaranteeRegistered(guarantee)).to.be.true
       await time.increase(await userGuaranteesHandler.delay())
@@ -88,12 +93,22 @@ describe('SafenetUserGuaranteesHandler', function () {
         .to.be.revertedWithCustomError(userGuaranteesHandler, 'OwnableUnauthorizedAccount')
         .withArgs(other.address)
     })
+
+    it('Should emit an event', async function () {
+      const { manager, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
+
+      const timestamp = await time.latest()
+      await expect(userGuaranteesHandler.connect(manager).registerGuarantee(guarantee))
+        .to.emit(userGuaranteesHandler, 'GuaranteeRegistered')
+        .withArgs(guarantee.target, BigInt(timestamp) + (await userGuaranteesHandler.delay()) + 1n)
+    })
   })
 
   describe('installGuarantee', function () {
     it('Should install a guarantee', async function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
       expect(await userGuaranteesHandler.isGuaranteeInstalled(account, guarantee)).to.be.true
     })
@@ -101,6 +116,7 @@ describe('SafenetUserGuaranteesHandler', function () {
     it('Should emit an event', async function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await expect(userGuaranteesHandler.connect(account).installGuarantee(guarantee))
         .to.emit(userGuaranteesHandler, 'GuaranteeInstalled')
         .withArgs(account.address, guarantee.target)
@@ -117,6 +133,7 @@ describe('SafenetUserGuaranteesHandler', function () {
     it('Should revert if the guarantee is already installed', async function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
       await expect(userGuaranteesHandler.connect(account).installGuarantee(guarantee)).to.be.revertedWithCustomError(
         userGuaranteesHandler,
@@ -129,6 +146,7 @@ describe('SafenetUserGuaranteesHandler', function () {
     it('Should uninstall a guarantee', async function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
       expect(await userGuaranteesHandler.isGuaranteeInstalled(account, guarantee)).to.be.true
       await userGuaranteesHandler.connect(account).uninstallGuarantee(guarantee)
@@ -138,6 +156,7 @@ describe('SafenetUserGuaranteesHandler', function () {
     it('Should remove unregistered guarantees', async function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
       await userGuaranteesHandler.connect(manager).unregisterGuarantee(guarantee)
       await time.increase(await userGuaranteesHandler.delay())
@@ -149,6 +168,7 @@ describe('SafenetUserGuaranteesHandler', function () {
     it('Should emit an event', async function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
       await expect(userGuaranteesHandler.connect(account).uninstallGuarantee(guarantee))
         .to.emit(userGuaranteesHandler, 'GuaranteeUninstalled')
@@ -169,6 +189,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -185,6 +206,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -208,7 +230,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
-
+      await time.increase(await userGuaranteesHandler.delay())
       const attestation: Attestation.HandleStruct = {
         attestationHash: ethers.randomBytes(32),
         safe: account.address,
@@ -224,6 +246,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -242,6 +265,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -261,6 +285,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -277,6 +302,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -294,6 +320,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -310,6 +337,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {
@@ -325,6 +353,7 @@ describe('SafenetUserGuaranteesHandler', function () {
       const { manager, account, userGuaranteesHandler, guarantee } = await loadFixture(fixture)
 
       await userGuaranteesHandler.connect(manager).registerGuarantee(guarantee)
+      await time.increase(await userGuaranteesHandler.delay())
       await userGuaranteesHandler.connect(account).installGuarantee(guarantee)
 
       const attestation: Attestation.HandleStruct = {

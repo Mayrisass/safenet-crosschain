@@ -12,8 +12,9 @@ interface ISafenetUserGuaranteesHandler {
     /**
      * @notice Event emitted when a Safenet guarantee is registered.
      * @param guarantee The address of the guarantee that was registered.
+     * @param registeredAfter The timestamp after which the guarantee is registered.
      */
-    event GuaranteeRegistered(address guarantee);
+    event GuaranteeRegistered(address guarantee, uint256 registeredAfter);
 
     /**
      * @notice Event emitted when a Safenet guarantee is unregistered.
