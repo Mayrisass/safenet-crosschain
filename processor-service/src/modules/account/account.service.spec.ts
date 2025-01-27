@@ -2,9 +2,29 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { CHAINS, SafeTransactionService, EthereumService, Event } from '@safe-global/safenet-nestjs-shared'
+import { encodeMultiSendData } from '@safe-global/protocol-kit'
+import {
+  getCompatibilityFallbackHandlerDeployments,
+  getMultiSendDeployments,
+  getProxyFactoryDeployments,
+  getSafeL2SingletonDeployments,
+  getSafeToL2SetupDeployments
+} from '@safe-global/safe-deployments'
+import {
+  AccountDeploymentError,
+  CHAINS,
+  generateAccount,
+  randomHex,
+  SAFE_VERSION,
+  SafeService,
+  SafeTransactionService,
+  Event,
+  EthereumService,
+  waitForJobToComplete
+} from '@safe-global/safenet-nestjs-shared'
+import { OperationType } from '@safe-global/types-kit'
 import { Repository } from 'typeorm'
-import { Address, Block, Hex, padHex, zeroAddress } from 'viem'
+import { Address, Block, encodeFunctionData, Hex, padHex, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
@@ -13,9 +33,16 @@ import {
   GuaranteeAlreadyActiveException,
   GuaranteeNotFoundException
 } from '../persistence/persistence.error'
+import { RelayerService } from '../relayer/relayer.service'
 import { StorageProofMismatchError } from './account.error'
 import { AccountModule } from './account.module'
-import { AccountService, DEFAULT_GUARANTEE_DISABLED_AFTER, GuaranteeEngineAbi } from './account.service'
+import {
+  AccountService,
+  DEFAULT_GUARANTEE_DISABLED_AFTER,
+  GuaranteeEngineAbi,
+  SafenetSetupAbi
+} from './account.service'
+import { makeGuaranteeInstalledEvent } from './account.test.utils'
 
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
@@ -43,26 +70,6 @@ const makeChangedGuardEvent = (safeAddress: Address, guardAddress: Address) =>
     transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
     transactionIndex: 50
   }) as Event
-
-export const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAddress: Address, blockTime: bigint) =>
-  ({
-    chainId: CHAIN_ID_SEPOLIA,
-    eventName: 'GuaranteeInstalled',
-    address: zeroAddress, //guaranteeEngineeAddress,
-    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
-    blockNumber: 5338747n,
-    block: createMock<Block>({ timestamp: blockTime }),
-    data: '0x',
-    logIndex: 65,
-    removed: false,
-    topics: [padHex(senderAddress as Hex, { size: 32 }), padHex(guaranteeAddress as Hex, { size: 32 })],
-    transactionHash: '0x21b6e8a4a8a9e48063a07808dbe358ab3af36df77556f075bede5ace107448b5',
-    transactionIndex: 50,
-    args: {
-      account: senderAddress,
-      guarantee: guaranteeAddress
-    }
-  }) as Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>
 
 const makeGuaranteeUninstalledEvent = (senderAddress: Address, guaranteeAddress: Address, blockTime: bigint) =>
   ({
@@ -109,6 +116,8 @@ describe('AccountService', () => {
   let safeRepository: Repository<SafenetSafeEntity>
   let safeTransactionService: SafeTransactionService
   let ethereumService: EthereumService
+  let relayerService: RelayerService
+  let safeService: SafeService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -125,6 +134,8 @@ describe('AccountService', () => {
     safeRepository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     ethereumService = app.get<EthereumService>(EthereumService)
+    safeService = app.get<SafeService>(SafeService)
+    relayerService = app.get<RelayerService>(RelayerService)
   })
 
   afterEach(async () => {
@@ -144,7 +155,7 @@ describe('AccountService', () => {
       owners: [OWNER_1],
       nonce: 0,
       threshold: 1,
-      version: '1.4.1-L2',
+      version: '1.4.1+L2',
       guard,
       fallbackHandler: zeroAddress,
       modules: [],
@@ -389,6 +400,105 @@ describe('AccountService', () => {
             inactiveAfter: new Date(Number(unregisteredFrom) * 1000)
           }
         ]
+      })
+    })
+  })
+  describe('deploy Safe', () => {
+    it('should throw if creating the deployment transaction is not possible', async () => {
+      const saltNonce = Date.now().toString()
+      const owner = generateAccount().address
+
+      // Without mocking the safeService the deployment will fail
+      expect(() =>
+        accountService.addSafeToDeploymentQueue({
+          account: {
+            owners: [owner],
+            threshold: 1
+          },
+          saltNonce
+        })
+      ).rejects.toThrow(AccountDeploymentError)
+    })
+
+    it('should deploy a new Safe and return its address', async () => {
+      const saltNonce = Date.now().toString()
+      const owner = generateAccount().address
+
+      // TODO: As long as we have no actual deployed contract and RPC to test with, we can't test the actual transaction data and need to mock
+      const mockPredictedSafeAddress = generateAccount().address
+
+      jest.spyOn(safeService, 'predictSafeAddress').mockResolvedValue(mockPredictedSafeAddress)
+
+      const mockDeploymentTxData = randomHex({ size: 64 })
+      const proxyFactoryAddress = getProxyFactoryDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address
+      jest.spyOn(safeService, 'createDeploySafeTransaction').mockResolvedValue({
+        to: proxyFactoryAddress,
+        data: mockDeploymentTxData,
+        value: '0'
+      })
+
+      jest.spyOn(relayerService, 'relayEthTx').mockResolvedValue(randomHex({ size: 64 }))
+
+      const { safeAddress, jobs } = await accountService.addSafeToDeploymentQueue({
+        account: {
+          owners: [owner],
+          threshold: 1
+        },
+        saltNonce
+      })
+
+      expect(safeAddress).toEqual(mockPredictedSafeAddress)
+
+      await Promise.all(jobs.map((job) => waitForJobToComplete(job)))
+
+      // Should have been called for each configured test chain once
+      expect(relayerService.relayEthTx).toHaveBeenCalledTimes(4)
+
+      // Test for one chain that the configuration and call data is correct
+      const expectedMultiSendData = encodeMultiSendData([
+        {
+          to: getSafeToL2SetupDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address,
+          value: '0',
+          operation: OperationType.DelegateCall,
+          data: encodeFunctionData({
+            abi: getSafeToL2SetupDeployments({ version: SAFE_VERSION })!.abi,
+            functionName: 'setupToL2',
+            args: [getSafeL2SingletonDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address]
+          })
+        },
+        {
+          to: '0x0000000000000000000000000000000000000069', // from env.test.yaml
+          value: '0',
+          operation: OperationType.DelegateCall,
+          data: encodeFunctionData({
+            abi: SafenetSetupAbi,
+            functionName: 'optin',
+            args: []
+          })
+        }
+      ])
+
+      expect(safeService.createDeploySafeTransaction).toHaveBeenCalledWith({
+        chainId: CHAINS.SEPOLIA,
+        safeAccountConfig: {
+          owners: [owner],
+          threshold: 1,
+          to: getMultiSendDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address,
+          data: encodeFunctionData({
+            abi: getMultiSendDeployments({ version: SAFE_VERSION })!.abi,
+            functionName: 'multiSend',
+            args: [expectedMultiSendData]
+          }),
+          fallbackHandler: getCompatibilityFallbackHandlerDeployments({ version: SAFE_VERSION })!.deployments.canonical!
+            .address
+        },
+        saltNonce
+      })
+      expect(relayerService.relayEthTx).toHaveBeenCalledWith({
+        chainId: CHAINS.SEPOLIA,
+        to: proxyFactoryAddress,
+        data: mockDeploymentTxData,
+        value: 0n
       })
     })
   })

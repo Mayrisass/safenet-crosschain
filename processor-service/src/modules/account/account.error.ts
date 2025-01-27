@@ -10,3 +10,11 @@ export class StorageProofMismatchError extends DomainException {
     })
   }
 }
+
+export class ContractsNotDeployedExeption extends DomainException {
+  constructor() {
+    super('Contracts not deployed', {
+      suggestedHttpStatus: HttpStatus.INTERNAL_SERVER_ERROR
+    })
+  }
+}

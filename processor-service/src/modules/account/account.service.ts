@@ -1,26 +1,46 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { encodeMultiSendData, SafeAccountConfig } from '@safe-global/protocol-kit'
+import {
+  getCompatibilityFallbackHandlerDeployments,
+  getMultiSendDeployments,
+  getSafeL2SingletonDeployments,
+  getSafeToL2SetupDeployments
+} from '@safe-global/safe-deployments'
 import {
   calculateStorageProof,
-  SafeTransactionService,
   EthereumService,
+  EthereumEventListenerService,
   Event,
-  EthereumEventListenerService
+  SAFE_VERSION,
+  SafeService,
+  SafeTransactionService,
+  QueueManager
 } from '@safe-global/safenet-nestjs-shared'
-import { Address, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
+import { OperationType } from '@safe-global/types-kit'
+import { Job, Queue } from 'bullmq'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
+import { Address, encodeFunctionData, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
 
-import { SmartContractConfig } from '../../libs/config/config.schema'
 import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { GuaranteeAlreadyActiveException, GuaranteeNotFoundException } from '../persistence/persistence.error'
-import { StorageProofMismatchError } from './account.error'
-import { SafenetAccountDTO } from './dto/safenet-account.dto'
+import { RelayerService } from '../relayer/relayer.service'
+import { ContractsNotDeployedExeption, StorageProofMismatchError } from './account.error'
+import {
+  DeploySafenetAccountRequestDTO,
+  DeploySafenetAccountResponseDTO,
+  ExecDeploySafenetAccountDTO,
+  SafenetAccountDTO
+} from './dto/safenet-account.dto'
 
 export const GuaranteeEngineAbi = parseAbi([
   'event GuaranteeInstalled(address indexed account, address guarantee)',
   'event GuaranteeUninstalled(address indexed account, address guarantee)',
   'event GuaranteeUnregistered(address guarantee, uint256 unregisteredFrom)'
 ])
+
+export const SafenetSetupAbi = parseAbi(['function optin()'])
 
 export const DEFAULT_GUARANTEE_DISABLED_AFTER = new Date('2200-01-01')
 
@@ -30,9 +50,12 @@ export class AccountService implements OnModuleInit {
 
   private readonly chainIds: Array<number>
   private readonly guards: Record<number, SmartContractConfig>
+  private readonly safenetSetup: Address
   private readonly homeChainId: number
   private readonly guaranteeEngineAddress: Address
   private readonly guaranteeEngineStartBlock: bigint
+
+  private deploymentQueue!: Queue<ExecDeploySafenetAccountDTO, string>
 
   constructor(
     @Inject(ConfigService)
@@ -44,16 +67,28 @@ export class AccountService implements OnModuleInit {
     @Inject(AccountPersistence)
     private readonly accountPersistence: AccountPersistence,
     @Inject(SafeTransactionService)
-    private readonly safeTransactionService: SafeTransactionService
+    private readonly safeTransactionService: SafeTransactionService,
+    @Inject(RelayerService)
+    private readonly relayService: RelayerService,
+    @Inject(SafeService)
+    private readonly safeService: SafeService,
+    @Inject(QueueManager)
+    private readonly queueManager: QueueManager
   ) {
     this.chainIds = configService.getOrThrow<Array<number>>('chains')
     this.guards = configService.getOrThrow<Record<number, SmartContractConfig>>('guards')
+    this.safenetSetup = configService.getOrThrow<Address>('safenet_setup')
     this.homeChainId = configService.getOrThrow<number>('home_chain')
     this.guaranteeEngineAddress = this.configService.getOrThrow<Address>('guarantee_engine.address')
     this.guaranteeEngineStartBlock = this.configService.getOrThrow<bigint>('guarantee_engine.start_block')
   }
 
   async onModuleInit() {
+    // Register queue to execute Safenet transactions
+    this.deploymentQueue = await this.queueManager.registerQueue<ExecDeploySafenetAccountDTO, string>({
+      queueName: 'safenet_account_deployment_queue',
+      executor: this.deploySafe.bind(this)
+    })
     // Start listening to events `ChangedGuard` on all supported chains
     for (const chainId of this.chainIds) {
       await this.ethereumEventListenerService.registerEventListener({
@@ -326,5 +361,112 @@ export class AccountService implements OnModuleInit {
         .filter(({ active }) => active)
         .map(({ chainId, address, guard }) => ({ chainId, address, guard }))
     }
+  }
+
+  /**
+   * Deploys a Safe with Safenet setup on all supported chains.
+   *
+   * The Safenet setup consists of a MultiSend delegateCall which delegate calls the SafeToL2Setup and SafenetSetup contracts.
+   * @param request Safe account configuration (owners and threshold)
+   * @returns Safe address of the deployed Safes
+   */
+  async addSafeToDeploymentQueue(request: DeploySafenetAccountRequestDTO): Promise<
+    DeploySafenetAccountResponseDTO & {
+      jobs: Job[]
+    }
+  > {
+    const multiSendAddress = getMultiSendDeployments({ version: SAFE_VERSION })?.deployments.canonical?.address
+    const multiSendAbi = getMultiSendDeployments({ version: SAFE_VERSION })?.abi
+    const safeToL2SetupAddress = getSafeToL2SetupDeployments({ version: SAFE_VERSION })?.deployments.canonical?.address
+    const safeToL2SetupAbi = getSafeToL2SetupDeployments({ version: SAFE_VERSION })?.abi
+    const l2SingletonAddress = getSafeL2SingletonDeployments({ version: SAFE_VERSION })?.deployments.canonical?.address
+    const fallbackHandler = getCompatibilityFallbackHandlerDeployments({ version: SAFE_VERSION })?.deployments.canonical
+      ?.address
+
+    if (
+      !multiSendAddress ||
+      !safeToL2SetupAddress ||
+      !safeToL2SetupAbi ||
+      !l2SingletonAddress ||
+      !multiSendAbi ||
+      !fallbackHandler
+    ) {
+      throw new ContractsNotDeployedExeption()
+    }
+
+    const data = encodeMultiSendData([
+      {
+        to: safeToL2SetupAddress,
+        data: encodeFunctionData({
+          abi: safeToL2SetupAbi,
+          functionName: 'setupToL2',
+          args: [l2SingletonAddress]
+        }),
+        value: '0',
+        operation: OperationType.DelegateCall
+      },
+      {
+        to: this.safenetSetup,
+        data: encodeFunctionData({
+          abi: SafenetSetupAbi,
+          functionName: 'optin',
+          args: []
+        }),
+        value: '0',
+        operation: OperationType.DelegateCall
+      }
+    ])
+
+    const safeAccountConfig: SafeAccountConfig = {
+      ...request.account,
+      to: multiSendAddress,
+      data: encodeFunctionData({
+        abi: multiSendAbi,
+        functionName: 'multiSend',
+        args: [data]
+      }),
+      fallbackHandler
+    }
+
+    const safeAddress = await this.safeService.predictSafeAddress({
+      chainId: this.homeChainId,
+      safeAccountConfig,
+      saltNonce: request.saltNonce
+    })
+
+    // Enqueue a job for each chain that deploys the Safe
+    const jobs: Job[] = []
+    for (const chainId of this.chainIds) {
+      jobs.push(
+        await this.deploymentQueue.add('safenet_account_deployment_execution', {
+          chainId,
+          safeAccountConfig,
+          saltNonce: request.saltNonce
+        })
+      )
+    }
+
+    return { safeAddress, safeAccountConfig, saltNonce: request.saltNonce, jobs }
+  }
+
+  /**
+   * Deploys the given Safe on the given chain.
+   *
+   * @param deployArgs chainId, accountConfig and saltNonce of the Safe deployment
+   * @returns hash of the deployment transaction
+   */
+  async deploySafe({ chainId, safeAccountConfig, saltNonce }: ExecDeploySafenetAccountDTO): Promise<string> {
+    const deployTx = await this.safeService.createDeploySafeTransaction({
+      chainId,
+      safeAccountConfig,
+      saltNonce
+    })
+
+    return this.relayService.relayEthTx({
+      chainId,
+      to: deployTx.to,
+      value: BigInt(deployTx.value),
+      data: deployTx.data as `0x${string}`
+    })
   }
 }

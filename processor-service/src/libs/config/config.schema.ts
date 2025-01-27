@@ -74,6 +74,7 @@ export const ConfigSchema = z
         delay: z.coerce.number()
       })
     ),
+    safenet_setup: zc.address(),
     guards: z.record(z.coerce.number(), SmartContractConfigSchema),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
     txs_services: z.record(z.coerce.number(), z.string().url()),

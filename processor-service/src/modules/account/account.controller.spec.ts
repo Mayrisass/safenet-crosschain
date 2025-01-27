@@ -8,7 +8,7 @@ import { TestModules } from '../../libs/test/test.module'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
 import { AccountService, DEFAULT_GUARANTEE_DISABLED_AFTER } from './account.service'
-import { makeGuaranteeInstalledEvent } from './account.service.spec'
+import { makeGuaranteeInstalledEvent } from './account.test.utils'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'

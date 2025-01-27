@@ -11,3 +11,12 @@ export class SafeNotDeployedError extends DomainException {
     })
   }
 }
+
+export class AccountDeploymentError extends DomainException {
+  constructor(chainId: number) {
+    super('Could not create account deployment transaction', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chainId }
+    })
+  }
+}

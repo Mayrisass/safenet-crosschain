@@ -1,16 +1,18 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import ProtocolKit from '@safe-global/protocol-kit'
+import ProtocolKit, { SafeAccountConfig } from '@safe-global/protocol-kit'
 import {
   MetaTransactionData,
   safe_1_4_1_ContractArtifacts,
   SafeMultisigConfirmationResponse,
   SafeTransaction,
-  SignatureTypes
+  SignatureTypes,
+  Transaction
 } from '@safe-global/types-kit'
 import { Address, concatHex, encodeFunctionData, Hash, Hex, padHex, sliceHex, toHex } from 'viem'
 
-import { SafeNotDeployedError } from './safe.error'
+import { SAFE_VERSION } from '../constants'
+import { AccountDeploymentError, SafeNotDeployedError } from './safe.error'
 
 @Injectable()
 export class SafeService {
@@ -33,6 +35,59 @@ export class SafeService {
     } catch (_error) {
       throw new SafeNotDeployedError(chainId, safeAddress)
     }
+  }
+
+  private async initPredictedSafeProtocolKit({
+    chainId,
+    safeAccountConfig,
+    saltNonce
+  }: {
+    chainId: number
+    safeAccountConfig: SafeAccountConfig
+    saltNonce: string
+  }): Promise<ProtocolKit> {
+    const rpcEndpoint = this.configService.getOrThrow<string>(`rpc_endpoints.${chainId}`)
+    try {
+      return await ProtocolKit.init({
+        provider: rpcEndpoint,
+        predictedSafe: {
+          safeAccountConfig,
+          safeDeploymentConfig: {
+            deploymentType: 'canonical',
+            safeVersion: SAFE_VERSION,
+            saltNonce
+          }
+        }
+      })
+    } catch (_error) {
+      throw new AccountDeploymentError(chainId)
+    }
+  }
+
+  async predictSafeAddress({
+    chainId,
+    safeAccountConfig,
+    saltNonce
+  }: {
+    chainId: number
+    safeAccountConfig: SafeAccountConfig
+    saltNonce: string
+  }): Promise<Address> {
+    return (await this.initPredictedSafeProtocolKit({ chainId, safeAccountConfig, saltNonce })).getAddress()
+  }
+
+  async createDeploySafeTransaction({
+    chainId,
+    safeAccountConfig,
+    saltNonce
+  }: {
+    chainId: number
+    safeAccountConfig: SafeAccountConfig
+    saltNonce: string
+  }): Promise<Transaction> {
+    return (
+      await this.initPredictedSafeProtocolKit({ chainId, safeAccountConfig, saltNonce })
+    ).createSafeDeploymentTransaction()
   }
 
   async createSafeTransaction({

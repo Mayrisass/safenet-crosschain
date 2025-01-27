@@ -26,3 +26,54 @@ export const SafenetAccountDTOSchema = z
   .required()
 
 export type SafenetAccountDTO = z.infer<typeof SafenetAccountDTOSchema>
+
+/**
+ * Describe a request to deploy a Safenet account.
+ *
+ * Currently we only offer limited options here as most parameters are set by the processor API.
+ *
+ * @param owners List of owners
+ * @param threshold threshold of the Safe
+ * @param saltNonce Salt nonce to use in deployment
+ */
+export const DeploySafenetAccountRequestSchema = z.object({
+  account: z.object({
+    owners: z.array(zc.address()),
+    threshold: z.number().positive()
+  }),
+  saltNonce: z.string()
+})
+export type DeploySafenetAccountRequestDTO = z.infer<typeof DeploySafenetAccountRequestSchema>
+
+export type ExecDeploySafenetAccountDTO = z.infer<typeof ExecDeploySafenetAccountSchema>
+export const ExecDeploySafenetAccountSchema = z.object({
+  chainId: z.number(),
+  safeAccountConfig: z.object({
+    owners: z.array(z.string()),
+    threshold: z.number(),
+    to: z.string().optional(),
+    data: z.string().optional(),
+    fallbackHandler: z.string().optional(),
+    paymentToken: z.string().optional(),
+    payment: z.number().optional(),
+    paymentReceiver: z.string().optional()
+  }),
+  saltNonce: z.string()
+})
+
+export const DeploySafenetAccountResponseSchema = z.object({
+  safeAddress: zc.address(),
+  safeAccountConfig: z.object({
+    owners: z.array(z.string()),
+    threshold: z.number(),
+    to: z.string().optional(),
+    data: z.string().optional(),
+    fallbackHandler: z.string().optional(),
+    paymentToken: z.string().optional(),
+    payment: z.number().optional(),
+    paymentReceiver: z.string().optional()
+  }),
+  saltNonce: z.string()
+})
+
+export type DeploySafenetAccountResponseDTO = z.infer<typeof DeploySafenetAccountResponseSchema>
