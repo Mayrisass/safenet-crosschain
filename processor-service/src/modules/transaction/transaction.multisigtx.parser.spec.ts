@@ -1,12 +1,12 @@
 import { createMock } from '@golevelup/ts-jest'
 import { Test, TestingModule } from '@nestjs/testing'
 import { CHAINS, EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
-import { Address, zeroAddress } from 'viem'
+import { Address } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { BalanceService } from '../balance/balance.service'
 import { FundsSourceNotFoundError } from './transaction.error'
-import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
+import { FEE_BENEFICIARY, TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 
 const CHAIN_ID_BASE_SEPOLIA = CHAINS.BASE_SEPOLIA
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
@@ -93,7 +93,7 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       expect(fee).toEqual({
-        feeBeneficiary: zeroAddress,
+        feeBeneficiary: FEE_BENEFICIARY,
         feeAmount: BigInt(0)
       })
     })
@@ -235,14 +235,14 @@ describe('SafenetMultisigTxParser', () => {
             chainId: CHAIN_ID_SEPOLIA,
             token: USDC_SYMBOL,
             amount: 7000n,
-            feeBeneficiary: zeroAddress,
+            feeBeneficiary: FEE_BENEFICIARY,
             feeAmount: BigInt(0)
           },
           {
             chainId: CHAIN_ID_CHIADO,
             token: USDC_SYMBOL,
             amount: 3000n,
-            feeBeneficiary: zeroAddress,
+            feeBeneficiary: FEE_BENEFICIARY,
             feeAmount: BigInt(0)
           }
         ]
@@ -367,7 +367,7 @@ describe('SafenetMultisigTxParser', () => {
             chainId: CHAIN_ID_SEPOLIA,
             token: USDC_SYMBOL,
             amount: BigInt(AMOUNT),
-            feeBeneficiary: zeroAddress,
+            feeBeneficiary: FEE_BENEFICIARY,
             feeAmount: BigInt(0)
           }
         ]
@@ -506,7 +506,7 @@ describe('SafenetMultisigTxParser', () => {
             chainId: CHAIN_ID_BASE_SEPOLIA,
             token: DAI_SYMBOL,
             amount: BigInt(AMOUNT_DAI),
-            feeBeneficiary: zeroAddress,
+            feeBeneficiary: FEE_BENEFICIARY,
             feeAmount: BigInt(0)
           }
         ]

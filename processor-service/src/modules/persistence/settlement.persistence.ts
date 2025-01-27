@@ -31,17 +31,29 @@ export class SettlementPersistence {
   }
 
   /**
+   * Adds the `settlementHash` to a settlement.
+   *
+   * @param id debitId of the settlement
+   * @param settlementHash the (pre-computed) hash of the settlement
+   * @returns number of affected rows
+   */
+  async addSettlementHash(id: string, settlementHash: Hash): Promise<number> {
+    const result = await this.repository.update({ id }, { settlementHash })
+    return result.affected ?? 0
+  }
+
+  /**
    * Get a settlement by its settlement hash
    * @param settlementHash The hash of the settlement
    * @returns The settlement
    * @throws SettlementNotFoundException
    */
   async getBySettlementHash(settlementHash: Hash): Promise<SafenetTransactionDebitEntity> {
-    const tx = await this.repository.findOne({ where: { settlementHash }, relations: { transaction: true } })
-    if (!tx) {
+    const debit = await this.repository.findOne({ where: { settlementHash }, relations: { transaction: true } })
+    if (!debit) {
       throw new SettlementNotFoundException({ settlementHash })
     }
-    return tx
+    return debit
   }
 
   /**
@@ -63,11 +75,8 @@ export class SettlementPersistence {
    * @param params.settlementHash The transaction hash of the settlement
    * @returns The number of debits marked as INITIATED
    */
-  async markAsInitiated(
-    id: string,
-    { initTxHash, initAt, settlementHash }: { initTxHash: Hash; initAt: Date; settlementHash: Hash }
-  ): Promise<number> {
-    const result = await this.repository.update({ id }, { status: 'INITIATED', initTxHash, initAt, settlementHash })
+  async markAsInitiated(id: string, { initTxHash, initAt }: { initTxHash: Hash; initAt: Date }): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'INITIATED', initTxHash, initAt })
     return result.affected ?? 0
   }
 

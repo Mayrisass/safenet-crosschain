@@ -1,7 +1,7 @@
 const AttestationV1Struct = [
   'struct Record { uint8 kind; address recorder; bytes data; }',
   'struct Spend { address token; uint256 amount; }',
-  'struct Debit { address safe; uint256 chainId; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
+  'struct Debit { uint256 chainId; address safe; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
   'struct AttestationV1 { address entryPoint; uint256 timestamp; bytes32 safeTxHash; Spend[] spends; Debit[] debits; Record[] records }'
 ] as const
 
@@ -10,4 +10,8 @@ const SettlementStruct = [
   'struct Debit { uint256 chainId; address safe; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }'
 ] as const
 
-export { AttestationV1Struct, SettlementStruct }
+const SettlementHeaderStruct = [
+  'struct SettlementHeader { bytes32 attestationHash; uint256 attestationTimestamp; uint256 debitIndex; bytes32 debitRootHash; }'
+]
+
+export { AttestationV1Struct, SettlementStruct, SettlementHeaderStruct }

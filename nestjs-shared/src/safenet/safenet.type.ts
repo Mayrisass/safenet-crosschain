@@ -1,4 +1,4 @@
-import { zeroAddress } from 'viem'
+import { Hash, zeroAddress } from 'viem'
 import { z } from 'zod'
 
 import { zc } from '../validation/zod.custom'
@@ -63,9 +63,19 @@ export const DebitSchema = z.object({
   amount: zc.bigint(),
   feeBeneficiary: zc.address(),
   feeAmount: zc.bigint(),
-  index: z.number()
+  index: z.number(),
+  safe: zc.address()
 })
 export type Debit = z.infer<typeof DebitSchema>
+
+export type Settlement = {
+  attestationHash: Hash
+  attestationTimestamp: bigint
+  debitIndex: bigint
+  debit: Debit & {
+    safe: string
+  }
+}
 
 /**
  * Describe information to record as part of the safenet transaction

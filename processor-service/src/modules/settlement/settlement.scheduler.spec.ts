@@ -9,6 +9,7 @@ import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
+import { FEE_BENEFICIARY } from '../transaction/transaction.multisigtx.parser'
 import { SettlementModule } from './settlement.module'
 import { SettlementScheduler } from './settlement.scheduler'
 import { SettlementService } from './settlement.service'
@@ -23,8 +24,9 @@ const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 const COLLATERAL = 1000000000000000000n
 const SETTLEMENT_INIT_TX_HASH1 = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
 const SETTLEMENT_INIT_TX_HASH2 = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63452'
-const SETTLEMENT_HASH1 = '0xeb65ecf67a9958370b90828d7b66425935876775bbd49af96080bfd856fbf800'
-const SETTLEMENT_HASH2 = '0xeb65ecf67a9958370b90828d7b66425935876775bbd49af96080bfd856fbf801'
+const SETTLEMENT_HASH1 = '0x0000000000000000000000000000000000000000000000000000000000000001'
+const SETTLEMENT_HASH2 = '0x0000000000000000000000000000000000000000000000000000000000000002'
+
 const SETTLEMENT_EXEC_TX_HASH1 = '0x8d322a48e0fadfb901eaaabf2f815382b7fb0542b622ac33a03361e0d161855a'
 const SETTLEMENT_EXEC_TX_HASH2 = '0x8d322a48e0fadfb901eaaabf2f815382b7fb0542b622ac33a03361e0d161855b'
 
@@ -60,32 +62,28 @@ const DTO: ExecTransactionDTO = {
       chainId: CHAINS.CHIADO,
       amount: 4950n,
       token,
-      feeBeneficiary: zeroAddress,
+      feeBeneficiary: FEE_BENEFICIARY,
       feeAmount: 0n,
-      index: 0
+      index: 0,
+      safe: SAFE_ADDR
     },
     {
       chainId: CHAINS.OP_SEPOLIA,
       amount: 5050n,
       token,
-      feeBeneficiary: zeroAddress,
+      feeBeneficiary: FEE_BENEFICIARY,
       feeAmount: 0n,
-      index: 1
+      index: 1,
+      safe: SAFE_ADDR
     }
   ],
   records: []
 }
 
-const makeSettlementInitEvent = (
-  chainId: number,
-  attestationHash: Hash,
-  debitIndex: number,
-  settlementHash: Hash,
-  txHash: Hash
-) =>
+const makeSettlementInitEvent = (chainId: number, settlementHash: Hash, txHash: Hash) =>
   ({
     chainId,
-    eventName: 'SettlementInit',
+    eventName: 'SettlementInitiated',
     address: zeroAddress, // SettlementEngine address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
@@ -93,26 +91,13 @@ const makeSettlementInitEvent = (
     data: '0x',
     logIndex: 65,
     removed: false,
-    topics: [padHex(attestationHash as Hex, { size: 32 }), randomHex()],
+    topics: [randomHex(), padHex(settlementHash as Hex, { size: 32 })],
     transactionHash: txHash,
     transactionIndex: 50,
     args: {
-      settlementHash,
-      settlement: {
-        attestationHash,
-        attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime()),
-        debitIndex: BigInt(debitIndex),
-        debit: {
-          chainId: BigInt(chainId),
-          safe: SAFE_ADDR,
-          token: token,
-          amount: 1000n,
-          feeBeneficiary: zeroAddress,
-          feeAmount: 0n
-        }
-      }
+      settlementHash
     }
-  }) as Event<typeof SettlementEngineAbi, 'SettlementInit'>
+  }) as Event<typeof SettlementEngineAbi, 'SettlementInitiated'>
 
 const makeSettlementExecutedEvent = (chainId: number, settlementHash: Hash, txHash: Hash) =>
   ({
@@ -186,6 +171,10 @@ describe('SettlementScheduler', () => {
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
       await settlementPersistence.markAsReady(tx.id)
 
+      // Set some settlement Hash to find the settlement
+      await settlementPersistence.addSettlementHash(tx.debits![0].id, SETTLEMENT_HASH1)
+      await settlementPersistence.addSettlementHash(tx.debits![1].id, SETTLEMENT_HASH2)
+
       // Mock getNativeBalance to return enough ETH to cover the collateral
       jest.spyOn(ethereumService, 'getNativeBalance').mockResolvedValue(COLLATERAL)
 
@@ -204,21 +193,9 @@ describe('SettlementScheduler', () => {
       expect(job2.data.debitId).toEqual(tx.debits![1].id)
 
       // Simulate Events
-      const event1 = makeSettlementInitEvent(
-        CHAINS.CHIADO,
-        ATTESTATION_HASH,
-        0,
-        SETTLEMENT_HASH1,
-        SETTLEMENT_INIT_TX_HASH1
-      )
+      const event1 = makeSettlementInitEvent(CHAINS.CHIADO, SETTLEMENT_HASH1, SETTLEMENT_INIT_TX_HASH1)
       await settlementService.onSettlementInit(event1)
-      const event2 = makeSettlementInitEvent(
-        CHAINS.OP_SEPOLIA,
-        ATTESTATION_HASH,
-        1,
-        SETTLEMENT_HASH2,
-        SETTLEMENT_INIT_TX_HASH2
-      )
+      const event2 = makeSettlementInitEvent(CHAINS.OP_SEPOLIA, SETTLEMENT_HASH2, SETTLEMENT_INIT_TX_HASH2)
       await settlementService.onSettlementInit(event2)
 
       // Check that the settlement was initiated

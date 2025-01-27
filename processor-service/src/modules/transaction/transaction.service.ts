@@ -7,7 +7,8 @@ import {
   SafeService,
   SafeTransactionService,
   Event,
-  QueueManager
+  QueueManager,
+  hashSettlement
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
@@ -36,7 +37,7 @@ import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 export const EntryPointAbi = parseAbi([
   'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
   'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)',
-  'struct SafeTx { address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
+  'struct SafeTx { address safe; address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
   ...AttestationV1Struct
 ])
 
@@ -47,6 +48,7 @@ export class TransactionService implements OnModuleInit {
   private readonly chainIds: Array<number>
   private readonly processorSafes: Record<number, Address>
   private readonly entrypoints: Record<number, SmartContractConfig>
+  private readonly settlementEngines: Record<number, SmartContractConfig>
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
   private readonly guaranteesCheckServices = new Map<string, GuaranteeCheck>()
@@ -85,6 +87,7 @@ export class TransactionService implements OnModuleInit {
     this.entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
     this.processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
+    this.settlementEngines = configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
 
     // Configure Guarantees Check Services
     this.guaranteesCheckServices.set(noContractRecipientGuaranteeCheck.id, noContractRecipientGuaranteeCheck)
@@ -149,6 +152,35 @@ export class TransactionService implements OnModuleInit {
 
     // Mark the debits as READY for settlement
     await this.settlementPersistence.markAsReady(safenetTx.id)
+
+    // Pre-compute the settlementHashes and store them
+    if (safenetTx.debits?.length) {
+      await Promise.all(
+        safenetTx.debits?.map((debit) =>
+          this.settlementPersistence.addSettlementHash(
+            debit.id,
+            hashSettlement({
+              chainId: debit.chainId,
+              settlementEngineAddress: this.settlementEngines[debit.chainId].address,
+              settlement: {
+                attestationHash,
+                attestationTimestamp: event.args.attestation.timestamp,
+                debitIndex: BigInt(debit.index),
+                debit: {
+                  amount: debit.amount,
+                  chainId: debit.chainId,
+                  feeAmount: debit.feeAmount,
+                  feeBeneficiary: debit.feeBeneficiary,
+                  index: debit.index,
+                  safe: safenetTx.safe,
+                  token: this.tokens[debit.token][debit.chainId]
+                }
+              }
+            })
+          )
+        )
+      )
+    }
   }
 
   /**

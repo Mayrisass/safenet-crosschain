@@ -94,7 +94,8 @@ describe('BalanceController', () => {
             createdAt: expect.any(Date),
             updatedAt: expect.any(Date),
             transaction: expect.anything(),
-            index: 0
+            index: 0,
+            safe: SAFE_ADDR
           }
         ])
         .mockResolvedValueOnce([])

@@ -1,11 +1,13 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { Debit, Spend, EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
-import { Address, Hex, zeroAddress } from 'viem'
+import { Address, Hex } from 'viem'
 
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
 import { BalanceService } from '../balance/balance.service'
 import { FundsSourceNotFoundError } from './transaction.error'
+
+export const FEE_BENEFICIARY = '0xB281b463877454e56838CA36E1F755D28E2F369E'
 
 @Injectable()
 export class TransactionMultisigTxParser {
@@ -92,7 +94,7 @@ export class TransactionMultisigTxParser {
    */
   async calculateFee(_safe: Address, _spend: Spend): Promise<{ feeBeneficiary: Address; feeAmount: bigint }> {
     return {
-      feeBeneficiary: zeroAddress,
+      feeBeneficiary: FEE_BENEFICIARY, // TODO: fetch from SafenetProtocolGuarantee
       feeAmount: BigInt(0)
     }
   }
@@ -138,6 +140,7 @@ export class TransactionMultisigTxParser {
           chainId: Number(chainId),
           amount: outstandingFunds,
           index,
+          safe,
           ...defaultField
         })
         outstandingFunds = 0n
@@ -147,6 +150,7 @@ export class TransactionMultisigTxParser {
           chainId: Number(chainId),
           amount: balance,
           index,
+          safe,
           ...defaultField
         })
         outstandingFunds -= balance

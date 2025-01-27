@@ -17,6 +17,10 @@ export const generateAccount = <T extends Hex | Address = Address>(
   }
 }
 
+/**
+ * Generates a random hex string prefixed with '0x'
+ * @param size in bytes
+ */
 export const randomHex = ({ size = 32 }: { size?: number } = {}): Hex => {
   return `0x${randomBytes(size).toString('hex')}` as Hex
 }

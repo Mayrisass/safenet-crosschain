@@ -5,7 +5,9 @@ import {
   EthereumService,
   Event,
   EthereumEventListenerService,
-  QueueManager
+  QueueManager,
+  SettlementHeaderStruct,
+  hashDebit
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
@@ -17,7 +19,6 @@ import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { ExecuteSettlementRequestDTO, InitSettlementRequestDTO } from './dto/initsettlement.dto'
 import {
-  DebitNotFoundError,
   DebitNotExecutableError,
   InvalidDebitError,
   ProcessorInsufficientNativeTokenBalanceError,
@@ -25,11 +26,12 @@ import {
 } from './settlement.error'
 
 export const SettlementEngineAbi = parseAbi([
-  'function init(Settlement memory settlement) external payable',
+  'function init(SettlementHeader memory settlement) external payable',
   'function execute(Settlement memory settlement) external',
-  'event SettlementInit(bytes32 indexed settlementHash, Settlement settlement)',
+  'event SettlementInitiated(bytes32 indexed settlementHash)',
   'event SettlementExecuted(bytes32 indexed settlementHash)',
-  ...SettlementStruct
+  ...SettlementStruct,
+  ...SettlementHeaderStruct
 ])
 
 @Injectable()
@@ -99,10 +101,7 @@ export class SettlementService implements OnModuleInit {
         onEventCallback: this.onSettlementInit.bind(this),
         eventDefinition: {
           address: this.settlementEngine[chainId].address,
-          event: parseAbiItem([
-            ...SettlementStruct,
-            'event SettlementInit(bytes32 indexed settlementHash, Settlement settlement)'
-          ])
+          event: parseAbiItem([...SettlementStruct, 'event SettlementInitiated(bytes32 indexed settlementHash)'])
         },
         options: {
           startBlock: this.settlementEngine[chainId].start_block
@@ -196,6 +195,16 @@ export class SettlementService implements OnModuleInit {
     if (balance < collateral) {
       throw new ProcessorInsufficientNativeTokenBalanceError(chainId, debit.transaction.id, collateral)
     }
+    const debitStruct = {
+      amount: debit.amount,
+      chainId,
+      feeAmount: debit.feeAmount,
+      feeBeneficiary: debit.feeBeneficiary,
+      index: debit.index,
+      safe: debit.transaction.safe,
+      token: this.tokens[token][chainId]
+    } as const
+    const debitRootHash = hashDebit(debitStruct)
 
     // Send settlement init tx
     const hash = await this.relayerService.relaySafeTx({
@@ -211,16 +220,9 @@ export class SettlementService implements OnModuleInit {
             args: [
               {
                 attestationHash: debit.transaction.attestationHash,
-                attestationTimestamp: BigInt(debit.transaction.fulfilledAt.getTime()),
+                attestationTimestamp: BigInt(debit.transaction.fulfilledAt.getTime() / 1000),
                 debitIndex: BigInt(debit.index),
-                debit: {
-                  chainId: BigInt(chainId),
-                  safe: debit.transaction.safe,
-                  token: this.tokens[token][debit.chainId],
-                  amount: debit.amount,
-                  feeBeneficiary: debit.feeBeneficiary,
-                  feeAmount: debit.feeAmount
-                }
+                debitRootHash
               }
             ]
           })
@@ -240,21 +242,16 @@ export class SettlementService implements OnModuleInit {
    * @throws DebitNotFoundError
    * @throws InvalidDebitError
    */
-  async onSettlementInit(event: Event<typeof SettlementEngineAbi, 'SettlementInit'>) {
+  async onSettlementInit(event: Event<typeof SettlementEngineAbi, 'SettlementInitiated'>) {
     this.logger.log({ msg: 'onSettlementInit', event })
 
     const chainId = event.chainId
-    const attestationHash = event.args.settlement.attestationHash
     const settlementHash = event.args.settlementHash
-    const debitIndex = Number(event.args.settlement.debitIndex)
+    const debit = await this.settlementPersistence.getBySettlementHash(settlementHash)
+    const debitIndex = debit.index
     const blockTime = new Date(Number(event.block.timestamp) * 1000)
 
-    const tx = await this.transactionPersistence.getByAttestationHash(attestationHash)
-    const debit = tx.debits?.find((debit) => debit.index === debitIndex)
-
-    if (!debit) {
-      throw new DebitNotFoundError(chainId, tx.id, debitIndex)
-    }
+    const tx = debit.transaction
 
     if (debit.status !== 'READY' || debit.chainId !== chainId) {
       throw new InvalidDebitError(chainId, tx.id, debitIndex)
@@ -263,8 +260,7 @@ export class SettlementService implements OnModuleInit {
     // Mark debit as INITIATED
     await this.settlementPersistence.markAsInitiated(debit.id, {
       initTxHash: event.transactionHash,
-      initAt: blockTime,
-      settlementHash
+      initAt: blockTime
     })
   }
 
@@ -286,7 +282,7 @@ export class SettlementService implements OnModuleInit {
 
     // Load the debit record
     const debit = await this.settlementPersistence.getById(debitId)
-    const { chainId, token } = debit
+    const { chainId } = debit
 
     // Check if the tx was succesfuly executed
     if (
@@ -322,15 +318,15 @@ export class SettlementService implements OnModuleInit {
             args: [
               {
                 attestationHash: debit.transaction.attestationHash,
-                attestationTimestamp: BigInt(debit.transaction.fulfilledAt.getTime()),
+                attestationTimestamp: BigInt(debit.transaction.fulfilledAt.getTime() / 1000),
                 debitIndex: BigInt(debit.index),
                 debit: {
-                  chainId: BigInt(chainId),
+                  chainId: BigInt(debit.chainId),
                   safe: debit.transaction.safe,
-                  token: this.tokens[token][debit.chainId],
-                  amount: debit.amount,
+                  token: this.tokens[debit.token][debit.chainId],
+                  amount: BigInt(debit.amount),
                   feeBeneficiary: debit.feeBeneficiary,
-                  feeAmount: debit.feeAmount
+                  feeAmount: BigInt(debit.feeAmount)
                 }
               }
             ]

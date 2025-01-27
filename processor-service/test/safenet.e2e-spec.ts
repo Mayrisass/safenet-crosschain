@@ -126,10 +126,10 @@ const makeSafenetAttestationEvent = (chainId: number, safeTxHash: Hash) =>
     }
   }) as Event<typeof EntryPointAbi, 'SafenetAttestation'>
 
-const makeSettlementInitEvent = (chainId: number) =>
+const makeSettlementInitEvent = (chainId: number, settlementHash: string) =>
   ({
     chainId,
-    eventName: 'SettlementInit',
+    eventName: 'SettlementInitiated',
     address: zeroAddress, // SettlementEngine address,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
@@ -137,26 +137,13 @@ const makeSettlementInitEvent = (chainId: number) =>
     data: '0x',
     logIndex: 65,
     removed: false,
-    topics: [padHex(ATTESTATION_HASH as Hex, { size: 32 }), randomHex()],
+    topics: [padHex(settlementHash as Hex, { size: 32 }), randomHex()],
     transactionHash: SETTLEMENT_INIT_TX_HASH,
     transactionIndex: 50,
     args: {
-      settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
-      settlement: {
-        attestationHash: ATTESTATION_HASH,
-        attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP),
-        debitIndex: BigInt(0),
-        debit: {
-          chainId: BigInt(CHAINS.CHIADO),
-          safe: SAFE_ADDR,
-          token: USDC_ADDRESS_SEPOLIA,
-          amount: 1000n,
-          feeBeneficiary: zeroAddress,
-          feeAmount: 0n
-        }
-      }
+      settlementHash
     }
-  }) as Event<typeof SettlementEngineAbi, 'SettlementInit'>
+  }) as Event<typeof SettlementEngineAbi, 'SettlementInitiated'>
 
 describe('SafenetController (e2e)', () => {
   let app: INestApplication
@@ -371,7 +358,7 @@ describe('SafenetController (e2e)', () => {
     expect(tx.status).toBe('EXECUTED')
     expect(tx.attestationHash).toBe(ATTESTATION_HASH)
     expect(tx.fulfilledAt).toEqual(new Date(ATTESTATION_TIMESTAMP * 1000))
-    expect(tx.debits?.every((d) => d.status === 'READY')).toBe(true)
+    expect(tx.debits?.every((d) => d.status === 'READY' && d.settlementHash?.length === 66)).toBe(true)
 
     // Mock necessary services
     jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_INIT_TX_HASH)
@@ -386,7 +373,7 @@ describe('SafenetController (e2e)', () => {
     await waitForJobToComplete(jobSettlementInit)
 
     // Simulate the SettlementInit event
-    await settlementService.onSettlementInit(makeSettlementInitEvent(SRC_CHAIN_ID))
+    await settlementService.onSettlementInit(makeSettlementInitEvent(SRC_CHAIN_ID, tx.debits![0].settlementHash!))
 
     // Check that the debit is INITIATED
     tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)

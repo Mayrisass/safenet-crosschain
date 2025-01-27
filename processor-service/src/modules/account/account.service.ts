@@ -50,6 +50,7 @@ export class AccountService implements OnModuleInit {
 
   private readonly chainIds: Array<number>
   private readonly guards: Record<number, SmartContractConfig>
+  private readonly settlementEngines: Record<number, SmartContractConfig>
   private readonly safenetSetup: Address
   private readonly homeChainId: number
   private readonly guaranteeEngineAddress: Address
@@ -77,6 +78,7 @@ export class AccountService implements OnModuleInit {
   ) {
     this.chainIds = configService.getOrThrow<Array<number>>('chains')
     this.guards = configService.getOrThrow<Record<number, SmartContractConfig>>('guards')
+    this.settlementEngines = configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
     this.safenetSetup = configService.getOrThrow<Address>('safenet_setup')
     this.homeChainId = configService.getOrThrow<number>('home_chain')
     this.guaranteeEngineAddress = this.configService.getOrThrow<Address>('guarantee_engine.address')
@@ -314,7 +316,7 @@ export class AccountService implements OnModuleInit {
         ...safe,
         // Safenet-enabled Safes are always guarded by the SafeGuard and SettlementModule only
         guard: this.guards[chainId].address,
-        modules: [], // TODO: Add SettlementsModule only when ready
+        modules: [this.settlementEngines[chainId].address],
         fallbackHandler: safe.fallbackHandler // TODO: Any fallback handler is allowed for now
       })
     ])

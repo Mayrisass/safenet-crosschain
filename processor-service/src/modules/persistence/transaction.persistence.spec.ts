@@ -49,7 +49,8 @@ const DTO: ExecTransactionDTO = {
       token,
       feeBeneficiary: zeroAddress,
       feeAmount: 0n,
-      index: 0
+      index: 0,
+      safe: SAFE_ADDR
     },
     {
       chainId: CHAINS.OP_SEPOLIA,
@@ -57,7 +58,8 @@ const DTO: ExecTransactionDTO = {
       token,
       feeBeneficiary: zeroAddress,
       feeAmount: 0n,
-      index: 1
+      index: 1,
+      safe: SAFE_ADDR
     }
   ],
   records: [

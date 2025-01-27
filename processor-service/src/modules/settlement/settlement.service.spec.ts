@@ -1,19 +1,19 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
-import { CHAINS, randomHex, EthereumService, Event } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, randomHex, EthereumService, Event, hashSettlement } from '@safe-global/safenet-nestjs-shared'
 import { Job } from 'bullmq'
-import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
+import { Address, Block, Hash, Hex, padHex } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
-import { SettlementNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
+import { SettlementNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import {
   DebitNotExecutableError,
-  DebitNotFoundError,
   InvalidDebitError,
   ProcessorInsufficientNativeTokenBalanceError,
   TransactionNotFulfilledError
@@ -30,9 +30,10 @@ const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 const COLLATERAL = 1000000000000000000n
 const SETTLEMENT_INIT_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
 const SETTLEMENT_INIT_BLOCK_TIME = new Date('2025-01-02T00:00:00Z')
-const SETTLEMENT_HASH = '0xeb65ecf67a9958370b90828d7b66425935876775bbd49af96080bfd856fbf800'
 const SETTLEMENT_EXEC_TX_HASH = '0x8d322a48e0fadfb901eaaabf2f815382b7fb0542b622ac33a03361e0d161855a'
 const SETTLEMENT_EXEC_BLOCK_TIME = new Date('2025-01-04T00:00:00Z')
+
+const SETTLEMENT_ENGINE_ADDRESS = '0x850c9cec493a46aaefbe36a8c2db6729d8c99a30'
 
 const DTO: ExecTransactionDTO = {
   safe: SAFE_ADDR,
@@ -66,59 +67,48 @@ const DTO: ExecTransactionDTO = {
       chainId: CHAINS.CHIADO,
       amount: 4950n,
       token,
-      feeBeneficiary: zeroAddress,
+      feeBeneficiary: PROCESSOR_ADDR,
       feeAmount: 0n,
-      index: 0
+      index: 0,
+      safe: SAFE_ADDR
     },
     {
       chainId: CHAINS.OP_SEPOLIA,
       amount: 5050n,
       token,
-      feeBeneficiary: zeroAddress,
+      feeBeneficiary: PROCESSOR_ADDR,
       feeAmount: 0n,
-      index: 1
+      index: 1,
+      safe: SAFE_ADDR
     }
   ],
   records: []
 }
 
-const makeSettlementInitEvent = (chainId: number, attestationHash: Hash, debitIndex: number, settlementHash: Hash) =>
+const makeSettlementInitEvent = (chainId: number, settlementHash: Hash) =>
   ({
     chainId,
-    eventName: 'SettlementInit',
-    address: zeroAddress, // SettlementEngine address,
+    eventName: 'SettlementInitiated',
+    address: SETTLEMENT_ENGINE_ADDRESS,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
     block: createMock<Block>({ timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME.getTime() / 1000) }),
     data: '0x',
     logIndex: 65,
     removed: false,
-    topics: [randomHex(), padHex(attestationHash as Hex, { size: 32 })],
+    topics: [randomHex(), padHex(settlementHash as Hex, { size: 32 })],
     transactionHash: SETTLEMENT_INIT_TX_HASH,
     transactionIndex: 50,
     args: {
-      settlementHash,
-      settlement: {
-        attestationHash,
-        attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime()),
-        debitIndex: BigInt(debitIndex),
-        debit: {
-          chainId: BigInt(CHAINS.CHIADO),
-          safe: SAFE_ADDR,
-          token: token,
-          amount: 1000n,
-          feeBeneficiary: zeroAddress,
-          feeAmount: 0n
-        }
-      }
+      settlementHash
     }
-  }) as Event<typeof SettlementEngineAbi, 'SettlementInit'>
+  }) as Event<typeof SettlementEngineAbi, 'SettlementInitiated'>
 
 const makeSettlementExecutedEvent = (chainId: number, settlementHash: Hash) =>
   ({
     chainId,
     eventName: 'SettlementExecuted',
-    address: zeroAddress, // SettlementEngine address,
+    address: SETTLEMENT_ENGINE_ADDRESS,
     blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
     blockNumber: 5338747n,
     block: createMock<Block>({ timestamp: BigInt(SETTLEMENT_EXEC_BLOCK_TIME.getTime() / 1000) }),
@@ -140,6 +130,8 @@ describe('SettlementService', () => {
   let ethereumService: EthereumService
   let relayerService: RelayerService
   let app: INestApplication
+  let configService: ConfigService
+  let tokens: Record<string, Record<number, Address>>
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -155,6 +147,8 @@ describe('SettlementService', () => {
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     ethereumService = app.get<EthereumService>(EthereumService)
     relayerService = app.get<RelayerService>(RelayerService)
+    configService = app.get<ConfigService>(ConfigService)
+    tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   })
 
   afterEach(async () => {
@@ -235,6 +229,8 @@ describe('SettlementService', () => {
       // Create a transaction with a debit
       const tx = await transactionPersistence.store(DTO)
 
+      const debit = tx.debits![0]
+
       // Mark the transaction as executed
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
       await settlementPersistence.markAsReady(tx.id)
@@ -246,7 +242,7 @@ describe('SettlementService', () => {
       jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_INIT_TX_HASH)
 
       // Initiate the settlement
-      const hash = await settlementService.initSettlement({ debitId: tx.debits![0].id })
+      const hash = await settlementService.initSettlement({ debitId: debit.id })
       expect(hash).toEqual(SETTLEMENT_INIT_TX_HASH)
     })
   })
@@ -254,26 +250,10 @@ describe('SettlementService', () => {
   describe('handleSettlementInit', () => {
     it('should throw a TransactionNotFoundException error if the transaction is not found', async () => {
       // Generate event
-      const event = makeSettlementInitEvent(CHAINS.CHIADO, ATTESTATION_HASH, 0, SETTLEMENT_HASH)
+      const event = makeSettlementInitEvent(CHAINS.CHIADO, randomHex({ size: 32 }))
 
       // Try to handle the event
-      await expect(settlementService.onSettlementInit(event)).rejects.toThrow(TransactionNotFoundException)
-    })
-
-    it('should throw a DebitNotFoundError error if the debit is not found', async () => {
-      // Store the transaction
-      const tx = await transactionPersistence.store(DTO)
-
-      // Mark the transaction as executed
-      await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
-      await settlementPersistence.markAsReady(tx.id)
-
-      // Generate event
-      const debitIndex = 4 // non-existent debit index
-      const event = makeSettlementInitEvent(CHAINS.CHIADO, ATTESTATION_HASH, debitIndex, SETTLEMENT_HASH)
-
-      // Try to handle the event
-      await expect(settlementService.onSettlementInit(event)).rejects.toThrow(DebitNotFoundError)
+      await expect(settlementService.onSettlementInit(event)).rejects.toThrow(SettlementNotFoundException)
     })
 
     it('should throw an InvalidDebitError error if the debit is not READY', async () => {
@@ -284,15 +264,37 @@ describe('SettlementService', () => {
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
       await settlementPersistence.markAsReady(tx.id)
 
+      // Pre-compute hash and store it
+      const debit = tx.debits![0]
+      const settlementHash = hashSettlement({
+        chainId: debit.chainId,
+        settlement: {
+          attestationHash: ATTESTATION_HASH,
+          attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime() / 1000),
+          debitIndex: 0n,
+          debit: {
+            amount: debit.amount,
+            chainId: debit.chainId,
+            feeAmount: debit.feeAmount,
+            feeBeneficiary: debit.feeBeneficiary,
+            index: debit.index,
+            safe: tx.safe,
+            token: tokens[debit.token][debit.chainId]
+          }
+        },
+        settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
+      })
+
+      await settlementPersistence.addSettlementHash(debit.id, settlementHash)
+
       // Mark the debit as ALREADY initiated
-      await settlementPersistence.markAsInitiated(tx.debits![0].id, {
+      await settlementPersistence.markAsInitiated(debit.id, {
         initTxHash: SETTLEMENT_INIT_TX_HASH,
-        initAt: SETTLEMENT_INIT_BLOCK_TIME,
-        settlementHash: SETTLEMENT_HASH
+        initAt: SETTLEMENT_INIT_BLOCK_TIME
       })
 
       // Generate event
-      const event = makeSettlementInitEvent(CHAINS.CHIADO, ATTESTATION_HASH, 0, SETTLEMENT_HASH)
+      const event = makeSettlementInitEvent(CHAINS.CHIADO, settlementHash)
 
       // Try to handle the event
       await expect(settlementService.onSettlementInit(event)).rejects.toThrow(InvalidDebitError)
@@ -306,8 +308,31 @@ describe('SettlementService', () => {
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
       await settlementPersistence.markAsReady(tx.id)
 
+      // Pre-compute hash and store it
+      const debit = tx.debits![0]
+      const settlementHash = hashSettlement({
+        chainId: debit.chainId,
+        settlement: {
+          attestationHash: ATTESTATION_HASH,
+          attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime() / 1000),
+          debitIndex: 0n,
+          debit: {
+            amount: debit.amount,
+            chainId: debit.chainId,
+            feeAmount: debit.feeAmount,
+            feeBeneficiary: debit.feeBeneficiary,
+            index: debit.index,
+            safe: tx.safe,
+            token: tokens[debit.token][debit.chainId]
+          }
+        },
+        settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
+      })
+
+      await settlementPersistence.addSettlementHash(debit.id, settlementHash)
+
       // Generate event
-      const event = makeSettlementInitEvent(CHAINS.BASE_SEPOLIA, ATTESTATION_HASH, 0, SETTLEMENT_HASH)
+      const event = makeSettlementInitEvent(CHAINS.BASE_SEPOLIA, settlementHash)
 
       // Try to handle the event
       await expect(settlementService.onSettlementInit(event)).rejects.toThrow(InvalidDebitError)
@@ -321,19 +346,41 @@ describe('SettlementService', () => {
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
       await settlementPersistence.markAsReady(tx.id)
 
+      // Pre-compute hash and store it
+      let debit = tx.debits![0]
+      const settlementHash = hashSettlement({
+        chainId: debit.chainId,
+        settlement: {
+          attestationHash: ATTESTATION_HASH,
+          attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime() / 1000),
+          debitIndex: 0n,
+          debit: {
+            amount: debit.amount,
+            chainId: debit.chainId,
+            feeAmount: debit.feeAmount,
+            feeBeneficiary: debit.feeBeneficiary,
+            index: debit.index,
+            safe: tx.safe,
+            token: tokens[debit.token][debit.chainId]
+          }
+        },
+        settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
+      })
+
+      await settlementPersistence.addSettlementHash(debit.id, settlementHash)
+
       // Generate event
-      const debitIndex = 0
-      const event = makeSettlementInitEvent(CHAINS.CHIADO, ATTESTATION_HASH, debitIndex, SETTLEMENT_HASH)
+      const event = makeSettlementInitEvent(CHAINS.CHIADO, settlementHash)
 
       // Handle the event
       await settlementService.onSettlementInit(event)
 
       // Check that the debit is INITIATED
-      const debit = await settlementPersistence.getById(tx.debits![debitIndex].id)
+      debit = await settlementPersistence.getById(debit.id)
       expect(debit.status).toEqual('INITIATED')
       expect(debit.initTxHash).toEqual(SETTLEMENT_INIT_TX_HASH)
       expect(debit.initAt).toEqual(SETTLEMENT_INIT_BLOCK_TIME)
-      expect(debit.settlementHash).toEqual(SETTLEMENT_HASH)
+      expect(debit.settlementHash).toEqual(settlementHash)
     })
   })
 
@@ -368,8 +415,7 @@ describe('SettlementService', () => {
       // Mark the debit as INITIATED
       await settlementPersistence.markAsInitiated(debitId, {
         initTxHash: SETTLEMENT_INIT_TX_HASH,
-        initAt: new Date(Date.now()), // initAt is now so settlement delay is not met
-        settlementHash: SETTLEMENT_HASH
+        initAt: new Date(Date.now()) // initAt is now so settlement delay is not met
       })
 
       // Check that the debit is not executable
@@ -385,11 +431,33 @@ describe('SettlementService', () => {
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
       await settlementPersistence.markAsReady(tx.id)
 
+      // Pre-compute hash and store it
+      const debit = tx.debits![0]
+      const settlementHash = hashSettlement({
+        chainId: debit.chainId,
+        settlement: {
+          attestationHash: ATTESTATION_HASH,
+          attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime() / 1000),
+          debitIndex: 0n,
+          debit: {
+            amount: debit.amount,
+            chainId: debit.chainId,
+            feeAmount: debit.feeAmount,
+            feeBeneficiary: debit.feeBeneficiary,
+            index: debit.index,
+            safe: tx.safe,
+            token: tokens[debit.token][debit.chainId]
+          }
+        },
+        settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
+      })
+
+      await settlementPersistence.addSettlementHash(debit.id, settlementHash)
+
       // Mark the debit as INITIATED
       await settlementPersistence.markAsInitiated(debitId, {
         initTxHash: SETTLEMENT_INIT_TX_HASH,
-        initAt: new Date(Date.now() - 3600 * 1000), // initAt is 1 hour ago so settlement delay is met
-        settlementHash: SETTLEMENT_HASH
+        initAt: new Date(Date.now() - 3600 * 1000) // initAt is 1 hour ago so settlement delay is met
       })
 
       // Execute the debit successfully
@@ -401,7 +469,7 @@ describe('SettlementService', () => {
 
   describe('handleSettlementExecuted', () => {
     it('should throw a SettlementNotFoundException error if the settlement is not found', async () => {
-      const event = makeSettlementExecutedEvent(CHAINS.CHIADO, SETTLEMENT_HASH)
+      const event = makeSettlementExecutedEvent(CHAINS.CHIADO, randomHex({ size: 32 }))
       await expect(settlementService.onSettlementExecuted(event)).rejects.toThrow(SettlementNotFoundException)
     })
 
@@ -414,21 +482,43 @@ describe('SettlementService', () => {
       await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
       await settlementPersistence.markAsReady(tx.id)
 
+      // Pre-compute hash and store it
+      let debit = tx.debits![0]
+      const settlementHash = hashSettlement({
+        chainId: debit.chainId,
+        settlement: {
+          attestationHash: ATTESTATION_HASH,
+          attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime() / 1000),
+          debitIndex: 0n,
+          debit: {
+            amount: debit.amount,
+            chainId: debit.chainId,
+            feeAmount: debit.feeAmount,
+            feeBeneficiary: debit.feeBeneficiary,
+            index: debit.index,
+            safe: tx.safe,
+            token: tokens[debit.token][debit.chainId]
+          }
+        },
+        settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
+      })
+
+      await settlementPersistence.addSettlementHash(debit.id, settlementHash)
+
       // Mark the debit as INITIATED
       await settlementPersistence.markAsInitiated(debitId, {
         initTxHash: SETTLEMENT_INIT_TX_HASH,
-        initAt: new Date(Date.now() - 3600 * 1000), // initAt is 1 hour ago so settlement delay is met
-        settlementHash: SETTLEMENT_HASH
+        initAt: new Date(Date.now() - 3600 * 1000) // initAt is 1 hour ago so settlement delay is met
       })
 
       // Generate event
-      const event = makeSettlementExecutedEvent(CHAINS.CHIADO, SETTLEMENT_HASH)
+      const event = makeSettlementExecutedEvent(CHAINS.CHIADO, settlementHash)
 
       // Handle the event
       await settlementService.onSettlementExecuted(event)
 
       // Check that the debit is EXECUTED
-      const debit = await settlementPersistence.getById(debitId)
+      debit = await settlementPersistence.getById(debitId)
       expect(debit.status).toEqual('EXECUTED')
       expect(debit.executionTxHash).toEqual(SETTLEMENT_EXEC_TX_HASH)
       expect(debit.executedAt).toEqual(SETTLEMENT_EXEC_BLOCK_TIME)

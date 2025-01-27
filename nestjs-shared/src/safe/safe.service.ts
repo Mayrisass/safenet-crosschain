@@ -135,6 +135,7 @@ export class SafeService {
     relayerKey: Hex
     safeTransaction: SafeTransaction
   }): Promise<Hash> {
+    this.logger.debug('Executing Safe Transaction', chainId, safeAddress, safeTransaction)
     const protocolKit = await this.init(chainId, safeAddress, relayerKey)
     const transactionResponse = await protocolKit.executeTransaction(safeTransaction)
 

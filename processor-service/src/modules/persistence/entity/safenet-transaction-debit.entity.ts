@@ -50,4 +50,6 @@ export class SafenetTransactionDebitEntity {
   executionTxHash?: Hash
   @Column({ nullable: true })
   executedAt?: Date
+  @Column()
+  safe!: Address
 }

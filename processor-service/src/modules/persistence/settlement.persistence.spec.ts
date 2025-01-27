@@ -49,7 +49,8 @@ const DTO: ExecTransactionDTO = {
       token,
       feeBeneficiary: zeroAddress,
       feeAmount: 0n,
-      index: 0
+      index: 0,
+      safe: SAFE_ADDR
     },
     {
       chainId: CHAINS.OP_SEPOLIA,
@@ -57,7 +58,8 @@ const DTO: ExecTransactionDTO = {
       token,
       feeBeneficiary: zeroAddress,
       feeAmount: 0n,
-      index: 1
+      index: 1,
+      safe: SAFE_ADDR
     }
   ],
   records: []
@@ -110,11 +112,7 @@ describe('SettlementPersistence', () => {
       const settlementHash = '0x0000000000000000000000000000000000000000000000000000000000000001'
       const tx = await transactionPersistence.store(DTO)
 
-      await settlementPersistence.markAsInitiated(tx.debits![0].id, {
-        initTxHash: '0x123',
-        initAt: new Date(2024, 1, 1),
-        settlementHash
-      })
+      await settlementPersistence.addSettlementHash(tx.debits![0].id, settlementHash)
 
       const debit = await settlementPersistence.getBySettlementHash(settlementHash)
       expect(debit).toBeDefined()
@@ -136,18 +134,24 @@ describe('SettlementPersistence', () => {
       const tx = await transactionPersistence.store(DTO)
       const delay = 10 // sec
 
+      await settlementPersistence.addSettlementHash(
+        tx.debits![0].id,
+        '0x0000000000000000000000000000000000000000000000000000000000000000'
+      )
       // Initiate the debit 0 (delay passed)
       await settlementPersistence.markAsInitiated(tx.debits![0].id, {
         initTxHash: '0x123',
-        initAt: new Date(Date.now() - delay * 1000),
-        settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000'
+        initAt: new Date(Date.now() - delay * 1000)
       })
 
       // Initiate the debit 1 (delay not passed)
+      await settlementPersistence.addSettlementHash(
+        tx.debits![1].id,
+        '0x0000000000000000000000000000000000000000000000000000000000000001'
+      )
       await settlementPersistence.markAsInitiated(tx.debits![1].id, {
         initTxHash: '0x123',
-        initAt: new Date(Date.now()),
-        settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000'
+        initAt: new Date(Date.now())
       })
 
       const debits1 = await settlementPersistence.getAllInitiatedWithDelayPassed(CHAINS.CHIADO, delay)
@@ -183,10 +187,13 @@ describe('SettlementPersistence', () => {
       const tx = await transactionPersistence.store(DTO)
       const debit = tx.debits![0]
 
+      settlementPersistence.addSettlementHash(
+        debit.id,
+        '0x0000000000000000000000000000000000000000000000000000000000000000'
+      )
       const affected = await settlementPersistence.markAsInitiated(debit.id, {
         initTxHash: '0x123',
-        initAt: new Date(2024, 1, 1),
-        settlementHash: '0x0000000000000000000000000000000000000000000000000000000000000000'
+        initAt: new Date(2024, 1, 1)
       })
       expect(affected).toBe(1)
 

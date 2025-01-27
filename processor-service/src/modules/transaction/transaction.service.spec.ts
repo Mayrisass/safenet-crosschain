@@ -1,9 +1,11 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import {
   CHAINS,
   Debit,
+  hashSettlement,
   randomHex,
   SafeService,
   SafeTransactionService,
@@ -13,6 +15,7 @@ import {
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Job } from 'bullmq'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
@@ -114,7 +117,8 @@ const SPENDS_AND_DEBITS: { spends: Spend[]; debits: Debit[] } = {
       amount: 10000n,
       feeBeneficiary: zeroAddress,
       feeAmount: 0n,
-      index: 0
+      index: 0,
+      safe: SAFE_ADDR
     }
   ]
 }
@@ -165,6 +169,10 @@ describe('TransactionService', () => {
   let relayerService: RelayerService
   let accountService: AccountService
   let balanceService: BalanceService
+  let configService: ConfigService
+  let tokens: Record<string, Record<number, Address>>
+  let settlementEngines: Record<number, SmartContractConfig>
+
   let app: INestApplication
 
   beforeEach(async () => {
@@ -184,6 +192,9 @@ describe('TransactionService', () => {
     relayerService = app.get<RelayerService>(RelayerService)
     accountService = app.get<AccountService>(AccountService)
     balanceService = app.get<BalanceService>(BalanceService)
+    configService = app.get<ConfigService>(ConfigService)
+    tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
+    settlementEngines = configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
   })
 
   afterEach(async () => {
@@ -454,7 +465,29 @@ describe('TransactionService', () => {
         attestationHash: ATTESTATION_HASH,
         fulfilledAt: new Date(ATTESTATION_TIMESTAMP * 1000)
       })
-      expect(tx.debits?.every((d) => d.status === 'READY')).toBe(true)
+      expect(
+        tx.debits?.every((debit) => {
+          const expectedHash = hashSettlement({
+            chainId: debit.chainId,
+            settlement: {
+              attestationHash: ATTESTATION_HASH,
+              attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP),
+              debitIndex: 0n,
+              debit: {
+                amount: debit.amount,
+                chainId: debit.chainId,
+                feeAmount: debit.feeAmount,
+                feeBeneficiary: debit.feeBeneficiary,
+                index: debit.index,
+                safe: tx.safe,
+                token: tokens[debit.token][debit.chainId]
+              }
+            },
+            settlementEngineAddress: settlementEngines[debit.chainId].address
+          })
+          return debit.status === 'READY' && debit.settlementHash === expectedHash
+        })
+      ).toBe(true)
     })
   })
 })

@@ -1,5 +1,6 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { encodeMultiSendData } from '@safe-global/protocol-kit'
@@ -23,6 +24,7 @@ import {
   waitForJobToComplete
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Repository } from 'typeorm'
 import { Address, Block, encodeFunctionData, Hex, padHex, zeroAddress } from 'viem'
 
@@ -116,6 +118,8 @@ describe('AccountService', () => {
   let safeRepository: Repository<SafenetSafeEntity>
   let safeTransactionService: SafeTransactionService
   let ethereumService: EthereumService
+  let configService: ConfigService
+  let settlementEngines: Record<number, SmartContractConfig>
   let relayerService: RelayerService
   let safeService: SafeService
   let app: INestApplication
@@ -134,6 +138,8 @@ describe('AccountService', () => {
     safeRepository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     ethereumService = app.get<EthereumService>(EthereumService)
+    configService = app.get<ConfigService>(ConfigService)
+    settlementEngines = configService.getOrThrow('settlement_engine')
     safeService = app.get<SafeService>(SafeService)
     relayerService = app.get<RelayerService>(RelayerService)
   })
@@ -147,7 +153,8 @@ describe('AccountService', () => {
     chainId: number,
     safeAddress: Address,
     guard: Address,
-    expectedStorageProof: Hex = '0x56b596f01a3eb154c03fd301de5a452cd9a53df5c3547630a5934f4d5d6deedc'
+    settlementEngine: Address,
+    expectedStorageProof: Hex = '0x05f88176299e17ebd5b5e21dc7ecd4a7a309fb2ba905f425bc0ff0765f77e99b'
   ) => {
     jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce({
       chainId,
@@ -158,7 +165,7 @@ describe('AccountService', () => {
       version: '1.4.1+L2',
       guard,
       fallbackHandler: zeroAddress,
-      modules: [],
+      modules: [settlementEngine],
       singleton: '0x29fcb43b46531bca003ddc8fcb67ffe91900c762'
     })
     jest.spyOn(ethereumService, 'getStorageProof').mockResolvedValueOnce(expectedStorageProof)
@@ -167,7 +174,7 @@ describe('AccountService', () => {
   describe('register/unregister a Safenet-enabled Safe', () => {
     it('should register sucessfully a Safenet-enabled Safe without guarantees', async () => {
       // Register Safe
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
@@ -187,11 +194,11 @@ describe('AccountService', () => {
       const event = makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)
 
       // Register Safe
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(event)
 
       // Try to register the same Safe again
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(event)
 
       expect(await accountService.getAccountByHandle(SAFE_ADDR)).toEqual({
@@ -209,7 +216,7 @@ describe('AccountService', () => {
 
     it('should unregister a Safenet-enabled Safe', async () => {
       // Register Safe
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Unregister Safe
@@ -236,7 +243,13 @@ describe('AccountService', () => {
 
     it('should fail if the storage proof does not match', async () => {
       // Register Safe and set an invalid storage proof
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, '0x1122334455667788990011223344556677889900')
+      mockStorageProof(
+        CHAIN_ID_SEPOLIA,
+        SAFE_ADDR,
+        GUARD_ADDR,
+        settlementEngines[CHAIN_ID_SEPOLIA].address,
+        '0x1122334455667788990011223344556677889900'
+      )
       await expect(accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))).rejects.toThrow(
         StorageProofMismatchError
       )
@@ -256,7 +269,7 @@ describe('AccountService', () => {
 
     it('should fail if the Guarantee is already active at the block time', async () => {
       // Create account
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Install guarantee
@@ -270,7 +283,7 @@ describe('AccountService', () => {
 
     it('should install a Guarantee on a Safenet-enabled Safe', async () => {
       // Create account
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Install guarantee
@@ -304,7 +317,7 @@ describe('AccountService', () => {
 
     it('should fail to uninstall a Guarantee if the guarantee is not installed', async () => {
       // Create account
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Try to uninstall guarantee without installing it first
@@ -315,7 +328,7 @@ describe('AccountService', () => {
 
     it('should uninstall a Guarantee on a Safenet-enabled Safe and check the guarantee active state at different times', async () => {
       // Create account
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))
 
       // Install guarantee
@@ -346,8 +359,8 @@ describe('AccountService', () => {
 
     it('should deactivate all guarantee records for all accounts after a guarantee is unregistered', async () => {
       // Create 2 accounts
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR)
-      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR2, GUARD_ADDR)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR2, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
       await Promise.all([
         accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR)),
         accountService.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR2, GUARD_ADDR))

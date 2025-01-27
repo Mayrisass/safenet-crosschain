@@ -29,6 +29,7 @@ const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 const PROCESSOR_SAFE_ADDR = '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
+const FEE_BENEFICIARY = '0xB281b463877454e56838CA36E1F755D28E2F369E'
 
 const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
   safe: SAFE_ADDR,
@@ -234,7 +235,7 @@ describe('TransactionScheduler', () => {
             chainId: SRC_CHAIN_ID,
             amount: 10000n,
             token: 'USDC',
-            feeBeneficiary: zeroAddress,
+            feeBeneficiary: FEE_BENEFICIARY,
             feeAmount: 0n,
             status: 'PENDING',
             initTxHash: null,
