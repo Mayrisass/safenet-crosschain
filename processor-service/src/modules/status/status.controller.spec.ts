@@ -2,12 +2,11 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
+import { EthereumService } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
-import { TestConfigModule } from '../../libs/test/test-config.module'
-import { TestDbModule } from '../../libs/test/test-db.module'
+import { SmartContractConfig } from '../../libs/config/config.schema'
+import { TestModules } from '../../libs/test/test.module'
 import { StatusModule } from './status.module'
 
 describe('Status Controller', () => {
@@ -17,7 +16,7 @@ describe('Status Controller', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestConfigModule, TestDbModule, StatusModule]
+      imports: [TestModules, StatusModule]
     })
       .useMocker(createMock)
       .compile()

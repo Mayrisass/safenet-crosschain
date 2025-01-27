@@ -1,17 +1,14 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, generateAccount, EthereumERC20Service, EthereumService } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import supertest from 'supertest'
 import { Hex } from 'viem'
 import { Address } from 'viem'
 import { signMessage } from 'viem/accounts'
 
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
-import { TestConfigModule } from '../../libs/test/test-config.module'
-import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { SimulationResultStatus } from './dto/simulation.dto'
@@ -82,7 +79,7 @@ describe('TransactionController', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestConfigModule, TestDbModule, TransactionModule]
+      imports: [TestModules, TransactionModule]
     })
       .useMocker(createMock)
       .compile()

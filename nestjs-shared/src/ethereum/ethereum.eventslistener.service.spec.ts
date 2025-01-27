@@ -2,16 +2,15 @@ import { createMock, DeepMocked } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { CHAINS, DomainException } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
 import { Block, erc20Abi, parseAbiItem } from 'viem'
 
-import { TestDbModule } from '../test/test-db.module'
+import { CHAINS } from '../constants/chains.constants'
+import { DomainException } from '../exception/domain.exception'
 import { EventsListenerEntity } from './ethereum.eventslistener.entity'
 import { EthereumEventListenerService } from './ethereum.eventslistener.service'
+import { EthereumModule } from './ethereum.module'
 import { EthereumService, Event } from './ethereum.service'
-
-const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 
 const JOB_NAME = 'erc20-transfer'
 const EVENT_DEFINITION = {
@@ -21,11 +20,15 @@ const EVENT_DEFINITION = {
 const START_BLOCK = 100n
 const CURRENT_BLOCK = 200n
 const CURRENT_BLOCK_TIME = 1710000000n
-const BLOCK_CONFIRMATIONS = 10n
+const EVENT_LISTENER_OPTIONS = {
+  cron: '0 0 0 1 1 *',
+  maxBlocksToProcess: 1000n,
+  blockConfirmations: 10n
+}
 
 const makeTransferEvent = (blockNumber: bigint, blockTime: bigint) =>
   ({
-    chainId: CHAIN_ID_SEPOLIA,
+    chainId: CHAINS.SEPOLIA,
     eventName: 'Transfer',
     args: {
       from: '0x0000000000000000000000000000000000000001',
@@ -55,8 +58,29 @@ describe('EthereumEventListenerService', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, TypeOrmModule.forFeature([EventsListenerEntity])],
-      providers: [EthereumEventListenerService]
+      imports: [
+        TypeOrmModule.forRoot({
+          type: 'postgres',
+          host: 'localhost',
+          port: 5433,
+          username: 'postgres',
+          password: 'postgres',
+          database: 'safenet-test-' + process.env.JEST_WORKER_ID,
+          entities: [EventsListenerEntity],
+          synchronize: true,
+          dropSchema: true // We want to start with a clean database
+        }),
+        EthereumModule.forRootAsync({
+          useFactory: () => ({
+            rpcEndpoints: {
+              [CHAINS.SEPOLIA]: 'https://rpc_sepolia.m00ck.com'
+            },
+            eventsListenerOptions: {
+              [CHAINS.SEPOLIA]: EVENT_LISTENER_OPTIONS
+            }
+          })
+        })
+      ]
     })
       .useMocker(createMock)
       .compile()
@@ -78,18 +102,15 @@ describe('EthereumEventListenerService', () => {
 
       await service.registerEventListener({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: jest.fn(),
         eventDefinition: EVENT_DEFINITION,
         options: {
-          startBlock: START_BLOCK,
-          cron: '0 0 0 1 1 *',
-          maxBlocksToProcess: 1000n,
-          blockConfirmations: BLOCK_CONFIRMATIONS
+          startBlock: START_BLOCK
         }
       })
 
-      expect(registrySetSpy).toHaveBeenCalledWith(`${JOB_NAME}-${CHAIN_ID_SEPOLIA}`, expect.any(CronJob))
+      expect(registrySetSpy).toHaveBeenCalledWith(`${JOB_NAME}-${CHAINS.SEPOLIA}`, expect.any(CronJob))
     })
   })
 
@@ -102,16 +123,13 @@ describe('EthereumEventListenerService', () => {
 
       const eventCallback = jest.fn().mockResolvedValueOnce(true)
       const options = {
-        startBlock: START_BLOCK,
-        cron: '0 0 0 1 1 *',
-        maxBlocksToProcess: 1000n,
-        blockConfirmations: BLOCK_CONFIRMATIONS
+        startBlock: START_BLOCK
       }
 
       // Register event listener
       await service.registerEventListener({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
         options
@@ -121,10 +139,13 @@ describe('EthereumEventListenerService', () => {
       await expect(
         service.runJob({
           jobName: JOB_NAME,
-          chainId: CHAIN_ID_SEPOLIA,
+          chainId: CHAINS.SEPOLIA,
           onEventCallback: eventCallback,
           eventDefinition: EVENT_DEFINITION,
-          options
+          options: {
+            ...EVENT_LISTENER_OPTIONS,
+            startBlock: START_BLOCK
+          }
         })
       ).rejects.toThrow('Unexpected error')
     })
@@ -137,16 +158,13 @@ describe('EthereumEventListenerService', () => {
 
       const eventCallback = jest.fn().mockRejectedValue(new DomainException('Business exception'))
       const options = {
-        startBlock: START_BLOCK,
-        cron: '0 0 0 1 1 *',
-        maxBlocksToProcess: 1000n,
-        blockConfirmations: BLOCK_CONFIRMATIONS
+        startBlock: START_BLOCK
       }
 
       // Register event listener
       await service.registerEventListener({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
         options
@@ -155,10 +173,13 @@ describe('EthereumEventListenerService', () => {
       // Run job
       await service.runJob({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
-        options
+        options: {
+          ...EVENT_LISTENER_OPTIONS,
+          startBlock: START_BLOCK
+        }
       })
 
       expect(eventCallback).toHaveBeenCalledTimes(1)
@@ -167,8 +188,8 @@ describe('EthereumEventListenerService', () => {
       expect(await service.getEventsListeners()).toEqual([
         {
           jobName: JOB_NAME,
-          chainId: CHAIN_ID_SEPOLIA,
-          lastProcessedBlock: CURRENT_BLOCK - BLOCK_CONFIRMATIONS,
+          chainId: CHAINS.SEPOLIA,
+          lastProcessedBlock: CURRENT_BLOCK - EVENT_LISTENER_OPTIONS.blockConfirmations,
           createdAt: expect.any(Date),
           updatedAt: expect.any(Date)
         }
@@ -183,16 +204,13 @@ describe('EthereumEventListenerService', () => {
 
       const eventCallback = jest.fn().mockResolvedValueOnce(true)
       const options = {
-        startBlock: START_BLOCK,
-        cron: '0 0 0 1 1 *',
-        maxBlocksToProcess: 1000n,
-        blockConfirmations: BLOCK_CONFIRMATIONS
+        startBlock: START_BLOCK
       }
 
       // Register event listener
       await service.registerEventListener({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
         options
@@ -201,10 +219,13 @@ describe('EthereumEventListenerService', () => {
       // Run job
       await service.runJob({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
-        options
+        options: {
+          ...EVENT_LISTENER_OPTIONS,
+          startBlock: START_BLOCK
+        }
       })
 
       expect(eventCallback).toHaveBeenCalledTimes(1)
@@ -213,8 +234,8 @@ describe('EthereumEventListenerService', () => {
       expect(await service.getEventsListeners()).toEqual([
         {
           jobName: JOB_NAME,
-          chainId: CHAIN_ID_SEPOLIA,
-          lastProcessedBlock: CURRENT_BLOCK - BLOCK_CONFIRMATIONS,
+          chainId: CHAINS.SEPOLIA,
+          lastProcessedBlock: CURRENT_BLOCK - EVENT_LISTENER_OPTIONS.blockConfirmations,
           createdAt: expect.any(Date),
           updatedAt: expect.any(Date)
         }
@@ -230,16 +251,13 @@ describe('EthereumEventListenerService', () => {
 
       const eventCallback = jest.fn().mockResolvedValueOnce(true)
       const options = {
-        startBlock: 0n,
-        cron: '0 0 0 1 1 *',
-        maxBlocksToProcess: 1000n,
-        blockConfirmations: BLOCK_CONFIRMATIONS
+        startBlock: 0n
       }
 
       // Register event listener
       await service.registerEventListener({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
         options
@@ -248,16 +266,19 @@ describe('EthereumEventListenerService', () => {
       // Process first 1000 blocks
       await service.runJob({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
-        options
+        options: {
+          ...EVENT_LISTENER_OPTIONS,
+          startBlock: 0n
+        }
       })
 
       expect(await service.getEventsListeners()).toEqual([
         {
           jobName: JOB_NAME,
-          chainId: CHAIN_ID_SEPOLIA,
+          chainId: CHAINS.SEPOLIA,
           lastProcessedBlock: 1000n,
           createdAt: expect.any(Date),
           updatedAt: expect.any(Date)
@@ -267,17 +288,20 @@ describe('EthereumEventListenerService', () => {
       // change startBlock to 10000 and run again
       await service.runJob({
         jobName: JOB_NAME,
-        chainId: CHAIN_ID_SEPOLIA,
+        chainId: CHAINS.SEPOLIA,
         onEventCallback: eventCallback,
         eventDefinition: EVENT_DEFINITION,
-        options: { ...options, startBlock: NEW_START_BLOCK }
+        options: {
+          ...EVENT_LISTENER_OPTIONS,
+          startBlock: NEW_START_BLOCK
+        }
       })
 
       expect(await service.getEventsListeners()).toEqual([
         {
           jobName: JOB_NAME,
-          chainId: CHAIN_ID_SEPOLIA,
-          lastProcessedBlock: NEW_START_BLOCK + 1000n - BLOCK_CONFIRMATIONS,
+          chainId: CHAINS.SEPOLIA,
+          lastProcessedBlock: NEW_START_BLOCK + 1000n - EVENT_LISTENER_OPTIONS.blockConfirmations,
           createdAt: expect.any(Date),
           updatedAt: expect.any(Date)
         }

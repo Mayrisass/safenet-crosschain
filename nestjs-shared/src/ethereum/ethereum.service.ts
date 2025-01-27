@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import {
   Abi,
   AbiEvent,
@@ -16,7 +15,8 @@ import {
   PublicClient
 } from 'viem'
 
-import { Maybe } from '../types'
+import { Maybe } from '../types/common'
+import { EthereumModuleOptions } from './ethereum.module'
 
 export type EventDefinition<
   TAbiEvent extends Maybe<AbiEvent> = undefined,
@@ -57,16 +57,13 @@ export class EthereumService {
   private readonly publicClients: Record<number, PublicClient> = {}
 
   constructor(
-    @Inject(ConfigService)
-    readonly configService: ConfigService
+    @Inject('ETHEREUM_MODULE_OPTIONS')
+    readonly options: EthereumModuleOptions
   ) {
-    configService.getOrThrow<number[]>(`chains`).forEach((chainId) => {
-      const endpoint = configService.get<string>(`rpc_endpoints.${chainId}`)
-      if (endpoint) {
-        this.publicClients[chainId] = createPublicClient({
-          transport: http(endpoint)
-        })
-      }
+    Object.entries(options.rpcEndpoints).forEach(([chainId, endpoint]) => {
+      this.publicClients[chainId] = createPublicClient({
+        transport: http(endpoint)
+      })
     })
   }
 

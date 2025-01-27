@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common'
-import { QueueModule, SafeModule } from '@safe-global/safenet-nestjs-shared'
+import { QueueModule, SafeModule, EthereumModule } from '@safe-global/safenet-nestjs-shared'
 
-import { EthereumModule } from '../../libs/ethereum/ethereum.module'
 import { PersistenceModule } from '../persistence/persistence.module'
 import { RelayerModule } from '../relayer/relayer.module'
 import { SettlementController } from './settlement.controller'

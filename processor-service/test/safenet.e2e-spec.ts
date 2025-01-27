@@ -7,6 +7,9 @@ import {
   randomHex,
   SafeService,
   SafeTransactionService,
+  EthereumERC20Service,
+  EthereumService,
+  Event,
   waitForJobToComplete
 } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
@@ -16,10 +19,7 @@ import { Hash } from 'viem'
 
 import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
-import { EthereumERC20Service } from '../src/libs/ethereum/ethereum.erc20.service'
-import { EthereumService, Event } from '../src/libs/ethereum/ethereum.service'
-import { TestConfigModule } from '../src/libs/test/test-config.module'
-import { TestDbModule } from '../src/libs/test/test-db.module'
+import { TestConfigModule, TestDbModule } from '../src/libs/test/test.module'
 import { AccountService } from '../src/modules/account/account.service'
 import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
 import { RelayerService } from '../src/modules/relayer/relayer.service'

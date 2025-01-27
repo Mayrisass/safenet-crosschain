@@ -7,7 +7,7 @@ import supertest from 'supertest'
 import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 
 import { GlobalExceptionFilter } from '../../libs/filter/globalexception.filter'
-import { TestConfigModule } from '../../libs/test/test-config.module'
+import { TestModules } from '../../libs/test/test.module'
 import { BalanceService } from '../balance/balance.service'
 import { JSONRPCModule } from './json-rpc.module'
 import { JSONRPCService } from './json-rpc.service'
@@ -75,7 +75,7 @@ describe('JSONRPCController', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestConfigModule, JSONRPCModule]
+      imports: [TestModules, JSONRPCModule]
     })
       .useMocker(createMock)
       .compile()

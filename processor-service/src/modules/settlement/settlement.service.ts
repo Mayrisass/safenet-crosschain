@@ -1,13 +1,16 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { SettlementStruct, QueueManager } from '@safe-global/safenet-nestjs-shared'
+import {
+  SettlementStruct,
+  EthereumService,
+  Event,
+  EthereumEventListenerService,
+  QueueManager
+} from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
 
 import { SmartContractConfig } from '../../libs/config/config.schema'
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { Event } from '../../libs/ethereum/ethereum.service'
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { SafenetTransactionDebitEntity } from '../persistence/entity/safenet-transaction-debit.entity'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'

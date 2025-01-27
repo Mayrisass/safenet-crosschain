@@ -1,12 +1,11 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 import { zeroAddress } from 'viem'
 
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { TestConfigModule } from '../../libs/test/test-config.module'
+import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { BalanceModule } from './balance.module'
@@ -23,7 +22,7 @@ describe('BalanceController', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestConfigModule, BalanceModule]
+      imports: [TestModules, BalanceModule]
     })
       .useMocker(createMock)
       .compile()

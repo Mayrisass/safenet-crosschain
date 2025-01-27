@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
 import { Address } from 'viem'
 
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { AccountService } from '../account/account.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'

@@ -7,8 +7,7 @@ import supertest from 'supertest'
 
 import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
-import { TestConfigModule } from '../src/libs/test/test-config.module'
-import { TestDbModule } from '../src/libs/test/test-db.module'
+import { TestConfigModule, TestDbModule } from '../src/libs/test/test.module'
 
 const CHAIN_ID = CHAINS.SEPOLIA
 const RPC_ENDPOINT = 'https://rpc_sepolia.m00ck.com' // match .env.test.yaml

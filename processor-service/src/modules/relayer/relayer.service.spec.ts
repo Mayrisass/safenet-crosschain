@@ -13,7 +13,7 @@ import {
 import { OperationType, SafeTransaction } from '@safe-global/types-kit'
 import { Hex, zeroAddress } from 'viem'
 
-import { TestConfigModule } from '../../libs/test/test-config.module'
+import { TestModules } from '../../libs/test/test.module'
 import { RelayerModule } from './relayer.module'
 import { RelayerService } from './relayer.service'
 
@@ -26,7 +26,7 @@ describe('RelayerService', () => {
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [TestConfigModule, RelayerModule]
+      imports: [TestModules, RelayerModule]
     })
       .useMocker(createMock)
       .compile()

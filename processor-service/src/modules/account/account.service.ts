@@ -1,11 +1,15 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { calculateStorageProof, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
+import {
+  calculateStorageProof,
+  SafeTransactionService,
+  EthereumService,
+  Event,
+  EthereumEventListenerService
+} from '@safe-global/safenet-nestjs-shared'
 import { Address, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
 
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
+import { SmartContractConfig } from '../../libs/config/config.schema'
 import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { GuaranteeAlreadyActiveException, GuaranteeNotFoundException } from '../persistence/persistence.error'

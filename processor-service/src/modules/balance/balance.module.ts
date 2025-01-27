@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common'
+import { EthereumModule } from '@safe-global/safenet-nestjs-shared'
 
-import { EthereumModule } from '../../libs/ethereum/ethereum.module'
 import { AccountModule } from '../account/account.module'
 import { PersistenceModule } from '../persistence/persistence.module'
 import { BalanceController } from './balance.controller'

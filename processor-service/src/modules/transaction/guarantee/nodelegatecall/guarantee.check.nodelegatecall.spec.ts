@@ -4,7 +4,7 @@ import { CHAINS, SafeTransactionService } from '@safe-global/safenet-nestjs-shar
 import nock from 'nock'
 import { zeroAddress } from 'viem'
 
-import { TestConfigModule } from '../../../../libs/test/test-config.module'
+import { TestModules } from '../../../../libs/test/test.module'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
 import { NoDelegateCallGuaranteeCheck } from './guarantee.check.nodelegatecall'
@@ -55,7 +55,7 @@ describe('NoDelegateCallGuaranteeCheck', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      imports: [TestConfigModule],
+      imports: [TestModules],
       providers: [NoDelegateCallGuaranteeCheck, SafeTransactionService]
     }).compile()
 

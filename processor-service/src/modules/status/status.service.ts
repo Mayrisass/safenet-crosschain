@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common'
 import { Inject } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
+import { EthereumEventListenerService, EthereumService } from '@safe-global/safenet-nestjs-shared'
 import { DataSource } from 'typeorm'
 import { Address } from 'viem'
 
-import { EthereumEventListenerService } from '../../libs/ethereum/ethereum.eventslistener.service'
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
+import { SmartContractConfig } from '../../libs/config/config.schema'
 import { ConfigDTO } from './dto/about.dto'
 import { ConnectionStatus } from './dto/health.dto'
 

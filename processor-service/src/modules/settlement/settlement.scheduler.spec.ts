@@ -1,12 +1,10 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, randomHex, waitForJobToComplete } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, randomHex, EthereumService, Event, waitForJobToComplete } from '@safe-global/safenet-nestjs-shared'
 import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
-import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
-import { TestDbModule } from '../../libs/test/test-db.module'
-import { TestQueueModule } from '../../libs/test/test-queue-manager.module'
+import { TestModules } from '../../libs/test/test.module'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
@@ -148,7 +146,7 @@ describe('SettlementScheduler', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, TestQueueModule, SettlementModule]
+      imports: [TestModules, SettlementModule]
     })
       .useMocker(createMock)
       .compile()

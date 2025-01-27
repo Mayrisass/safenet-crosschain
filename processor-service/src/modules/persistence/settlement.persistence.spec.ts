@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { Address, zeroAddress } from 'viem'
 
-import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestModules } from '../../libs/test/test.module'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import { SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
@@ -70,7 +70,7 @@ describe('SettlementPersistence', () => {
 
   beforeEach(async () => {
     app = await Test.createTestingModule({
-      imports: [TestDbModule, TypeOrmModule.forFeature([SafenetTransactionDebitEntity, SafenetTransactionEntity])],
+      imports: [TestModules, TypeOrmModule.forFeature([SafenetTransactionDebitEntity, SafenetTransactionEntity])],
       controllers: [],
       providers: [TransactionPersistence, SettlementPersistence]
     }).compile()

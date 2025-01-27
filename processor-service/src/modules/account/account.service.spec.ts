@@ -2,12 +2,11 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { CHAINS, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, SafeTransactionService, EthereumService, Event } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 import { Address, Block, Hex, padHex, zeroAddress } from 'viem'
 
-import { EthereumService, Event } from '../../libs/ethereum/ethereum.service'
-import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestModules } from '../../libs/test/test.module'
 import { SafenetSafeEntity } from '../persistence/entity/safenet-safe.entity'
 import {
   AccountNotFoundException,
@@ -114,7 +113,7 @@ describe('AccountService', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, AccountModule]
+      imports: [TestModules, AccountModule]
     })
       .useMocker(createMock)
       .compile()

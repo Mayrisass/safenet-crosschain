@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing'
 import { TestingModule } from '@nestjs/testing'
 import supertest from 'supertest'
 
-import { TestConfigModule } from '../test/test-config.module'
+import { TestModules } from '../test/test.module'
 import { BasicAuthGuard } from './guard.basicauth'
 
 @Controller('test')
@@ -22,7 +22,7 @@ describe('BasicAuthGuard', () => {
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [TestConfigModule],
+      imports: [TestModules],
       controllers: [TestController],
       providers: []
     }).compile()

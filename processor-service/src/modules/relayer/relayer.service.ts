@@ -1,11 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { SafeService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { SafeService, SafeTransactionService, EthereumService } from '@safe-global/safenet-nestjs-shared'
 import { MetaTransactionData } from '@safe-global/types-kit'
 import { Address, createWalletClient, Hash, Hex, http } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
 
 @Injectable()
 export class RelayerService {

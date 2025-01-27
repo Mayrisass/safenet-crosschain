@@ -1,9 +1,14 @@
 import { createMock } from '@golevelup/ts-jest'
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAINS, Safe, SafeNotDeployedError, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  Safe,
+  SafeNotDeployedError,
+  SafeTransactionService,
+  EthereumService
+} from '@safe-global/safenet-nestjs-shared'
 import { zeroAddress } from 'viem'
 
-import { EthereumService } from '../../../../libs/ethereum/ethereum.service'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
 import { NoContractRecipientGuaranteeCheck } from './guarantee.check.nocontractrecipient'

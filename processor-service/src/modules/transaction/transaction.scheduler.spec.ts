@@ -6,15 +6,14 @@ import {
   SafeService,
   SafeTransactionService,
   generateAccount,
+  EthereumERC20Service,
   waitForJobToComplete
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import crypto from 'crypto'
 import { Address, Hex, zeroAddress } from 'viem'
 
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { TestDbModule } from '../../libs/test/test-db.module'
-import { TestQueueModule } from '../../libs/test/test-queue-manager.module'
+import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -95,7 +94,7 @@ describe('TransactionScheduler', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, TestQueueModule, TransactionModule],
+      imports: [TestModules, TransactionModule],
       controllers: []
     })
       .overrideProvider(SafeService)

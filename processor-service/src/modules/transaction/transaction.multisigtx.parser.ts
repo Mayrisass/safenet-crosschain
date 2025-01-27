@@ -1,10 +1,9 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { Debit, Spend } from '@safe-global/safenet-nestjs-shared'
+import { Debit, Spend, EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hex, zeroAddress } from 'viem'
 
 import { CONTRACT_ADDRESS_BOOK } from '../../libs/config/config.static'
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
 import { BalanceService } from '../balance/balance.service'
 import { FundsSourceNotFoundError } from './transaction.error'
 

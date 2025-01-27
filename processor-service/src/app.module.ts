@@ -1,13 +1,18 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
-import { load as loadConfig, SafeModule, QueueModule } from '@safe-global/safenet-nestjs-shared'
+import {
+  QueueModule,
+  EthereumModule,
+  load as loadConfig,
+  SafeModule,
+  EventListenerOptions
+} from '@safe-global/safenet-nestjs-shared'
 import { LoggerModule } from 'nestjs-pino'
 import pino from 'pino'
 
 import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
-import { EthereumModule } from './libs/ethereum/ethereum.module'
 import { AccountModule } from './modules/account/account.module'
 import { BalanceModule } from './modules/balance/balance.module'
 import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
@@ -43,6 +48,13 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module'
     }),
     DbModule,
     ScheduleModule.forRoot(),
+    EthereumModule.forRootAsync({
+      useFactory: (configService: ConfigService) => ({
+        rpcEndpoints: configService.getOrThrow<Record<number, string>>('rpc_endpoints'),
+        eventsListenerOptions: configService.getOrThrow<Record<number, EventListenerOptions>>('events_listener')
+      }),
+      inject: [ConfigService]
+    }),
     QueueModule.forRootAsync({
       useFactory: (configService: ConfigService) => ({
         redisHost: configService.getOrThrow<string>('redis.host'),
@@ -53,7 +65,6 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module'
 
     // Business modules
     StatusModule,
-    EthereumModule,
     SafeModule,
     RelayerModule,
     AccountModule,

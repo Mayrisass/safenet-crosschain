@@ -1,13 +1,11 @@
 import { createMock } from '@golevelup/ts-jest'
 import { Test, TestingModule } from '@nestjs/testing'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, generateAccount, EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
 import { Hex, Address, zeroAddress } from 'viem'
 import { signMessage } from 'viem/accounts'
 
-import { EthereumERC20Service } from '../../../../libs/ethereum/ethereum.erc20.service'
-import { TestConfigModule } from '../../../../libs/test/test-config.module'
-import { TestDbModule } from '../../../../libs/test/test-db.module'
+import { TestModules } from '../../../../libs/test/test.module'
 import { ExecTransactionDTO } from '../../dto/exectransaction.dto'
 import { SimulationResultStatus } from '../../dto/simulation.dto'
 import { RecipientSignatureGuaranteeCheck } from './guarantee.check.recipientsignature'
@@ -68,7 +66,7 @@ describe('RecipientSignatureGuaranteeCheck', () => {
 
   beforeEach(async () => {
     module = await Test.createTestingModule({
-      imports: [TestConfigModule, TestDbModule, TypeOrmModule.forFeature([RecipientSignatureRequestEntity])],
+      imports: [TestModules, TypeOrmModule.forFeature([RecipientSignatureRequestEntity])],
       providers: [RecipientSignatureGuaranteeCheck]
     })
       .useMocker(createMock)

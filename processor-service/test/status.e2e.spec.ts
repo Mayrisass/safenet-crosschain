@@ -6,8 +6,8 @@ import request from 'supertest'
 import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
 import { EthereumService } from '../src/libs/ethereum/ethereum.service'
-import { TestConfigModule } from '../src/libs/test/test-config.module'
 import { TestDbModule } from '../src/libs/test/test-db.module'
+import { TestConfigModule } from '../src/libs/test/test.module'
 
 describe('SafenetController (e2e)', () => {
   let app: INestApplication

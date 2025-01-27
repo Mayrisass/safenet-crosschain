@@ -7,16 +7,15 @@ import {
   randomHex,
   SafeService,
   SafeTransactionService,
-  Spend
+  Spend,
+  Event,
+  EthereumERC20Service
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Job } from 'bullmq'
 import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { Event } from '../../libs/ethereum/ethereum.service'
-import { TestDbModule } from '../../libs/test/test-db.module'
-import { TestQueueModule } from '../../libs/test/test-queue-manager.module'
+import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { SafeNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
@@ -170,7 +169,7 @@ describe('TransactionService', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, TestQueueModule, TransactionModule],
+      imports: [TestModules, TransactionModule],
       controllers: []
     }).compile()
 

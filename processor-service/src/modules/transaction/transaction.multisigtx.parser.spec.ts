@@ -1,10 +1,9 @@
 import { createMock } from '@golevelup/ts-jest'
 import { Test, TestingModule } from '@nestjs/testing'
-import { CHAINS } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
 import { Address, zeroAddress } from 'viem'
 
-import { EthereumERC20Service } from '../../libs/ethereum/ethereum.erc20.service'
-import { TestConfigModule } from '../../libs/test/test-config.module'
+import { TestModules } from '../../libs/test/test.module'
 import { BalanceService } from '../balance/balance.service'
 import { FundsSourceNotFoundError } from './transaction.error'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
@@ -74,7 +73,7 @@ describe('SafenetMultisigTxParser', () => {
 
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
-      imports: [TestConfigModule],
+      imports: [TestModules],
       controllers: [],
       providers: [TransactionMultisigTxParser]
     })
@@ -117,6 +116,13 @@ describe('SafenetMultisigTxParser', () => {
           }
         ]
       })
+
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
 
       jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
         availableBalance: 0n,
@@ -161,6 +167,13 @@ describe('SafenetMultisigTxParser', () => {
         },
         pendingPayment: 0n
       })
+
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
 
       await expect(
         transactionMultisigTxParser.parse({
@@ -261,6 +274,13 @@ describe('SafenetMultisigTxParser', () => {
         },
         pendingPayment: 10000n
       })
+
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
 
       //TODO is it a correct test???
       await expect(

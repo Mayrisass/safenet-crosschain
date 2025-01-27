@@ -5,7 +5,7 @@ import { CHAINS, generateAccount, randomHex } from '@safe-global/safenet-nestjs-
 import supertest from 'supertest'
 import { Address, Hash } from 'viem'
 
-import { TestConfigModule } from '../../libs/test/test-config.module'
+import { TestModules } from '../../libs/test/test.module'
 import { TransactionService } from '../transaction/transaction.service'
 import {
   ExecutedMultisigTxEventDTO,
@@ -62,7 +62,7 @@ describe('Webhooks Controller', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestConfigModule, WebhooksModule]
+      imports: [TestModules, WebhooksModule]
     })
       .useMocker(createMock)
       .compile()

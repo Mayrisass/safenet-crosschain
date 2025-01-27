@@ -1,17 +1,22 @@
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { DomainException } from '@safe-global/safenet-nestjs-shared'
 import { CronJob } from 'cron'
 import { Repository } from 'typeorm'
 import { Abi, AbiEvent } from 'viem'
 
-import { EventsListenerConfig } from '../config/config.schema'
-import { Maybe } from '../types'
+import { DomainException } from '../exception/domain.exception'
+import { Maybe } from '../types/common'
 import { EventsListenerEntity } from './ethereum.eventslistener.entity'
+import { EthereumModuleOptions } from './ethereum.module'
 import { EthereumService, EventDefinition, Event } from './ethereum.service'
 
-export type EventListenerOptions = EventsListenerConfig & { startBlock?: bigint }
+export type EventListenerOptions = {
+  cron: string
+  maxBlocksToProcess: bigint
+  blockConfirmations: bigint
+  startBlock?: bigint
+}
+
 export type OnEventCallback<
   TAbiEvent extends Maybe<AbiEvent>,
   TAbi extends Maybe<Abi>,
@@ -20,20 +25,17 @@ export type OnEventCallback<
 
 @Injectable()
 export class EthereumEventListenerService implements OnModuleDestroy {
-  private logger: Logger = new Logger(EthereumEventListenerService.name)
-  private readonly eventListenerConfig: Record<number, EventsListenerConfig>
+  private readonly logger: Logger = new Logger(EthereumEventListenerService.name)
   private readonly registry: Map<string, CronJob> = new Map()
 
   constructor(
-    @Inject(ConfigService)
-    configService: ConfigService,
+    @Inject('ETHEREUM_MODULE_OPTIONS')
+    private readonly moduleOptions: EthereumModuleOptions,
     @InjectRepository(EventsListenerEntity)
     private readonly eventsListenerRepository: Repository<EventsListenerEntity>,
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService
-  ) {
-    this.eventListenerConfig = configService.getOrThrow<Record<number, EventsListenerConfig>>('events_listener')
-  }
+  ) {}
 
   async onModuleDestroy() {
     // Stop all jobs
@@ -73,7 +75,7 @@ export class EthereumEventListenerService implements OnModuleDestroy {
     this.logger.log(`Registering event listener for job ${jobName} on chain ${chainId}`)
 
     // Merge options with default config
-    const optionsFinal = { ...this.eventListenerConfig[chainId], ...options }
+    const optionsFinal = { ...this.moduleOptions.eventsListenerOptions[chainId], ...options }
 
     const cronName = `${jobName}-${chainId}`
 

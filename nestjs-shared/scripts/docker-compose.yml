@@ -1,4 +1,24 @@
 services:
+
+  processor-db-test:
+    profiles: ['test']
+    image: postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - SAFENET_JEST_NUM_WORKERS=${SAFENET_JEST_NUM_WORKERS:-4}
+    container_name: processor-db-postgresql-test
+    volumes:
+      - ./postgres-create-test-databases.sh:/docker-entrypoint-initdb.d/create-databases.sh
+    ports:
+      - '5433:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   processor-redis-test:
     profiles: ['test']
     image: redis

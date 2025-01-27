@@ -4,8 +4,7 @@ import { Test } from '@nestjs/testing'
 import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
-import { TestConfigModule } from '../../libs/test/test-config.module'
-import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestModules } from '../../libs/test/test.module'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { AccountModule } from './account.module'
 import { AccountService, DEFAULT_GUARANTEE_DISABLED_AFTER } from './account.service'
@@ -21,7 +20,7 @@ describe('AccountController', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestConfigModule, TestDbModule, AccountModule]
+      imports: [TestModules, AccountModule]
     })
       .useMocker(createMock)
       .compile()

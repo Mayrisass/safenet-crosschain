@@ -4,7 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm'
 import { CHAINS } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 
-import { TestDbModule } from '../../libs/test/test-db.module'
+import { TestModules } from '../../libs/test/test.module'
 import { DEFAULT_GUARANTEE_DISABLED_AFTER } from '../account/account.service'
 import { AccountPersistence } from './account.persistence'
 import { SafenetSafeEntity } from './entity/safenet-safe.entity'
@@ -41,7 +41,7 @@ describe('AccountPersistence', () => {
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
-      imports: [TestDbModule, PersistenceModule]
+      imports: [TestModules, PersistenceModule]
     }).compile()
 
     app = moduleFixture.createNestApplication()

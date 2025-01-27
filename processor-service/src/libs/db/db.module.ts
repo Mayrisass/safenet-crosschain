@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
+import { EventsListenerEntity } from '@safe-global/safenet-nestjs-shared'
 
 @Module({
   imports: [
@@ -14,7 +15,7 @@ import { TypeOrmModule } from '@nestjs/typeorm'
         username: configService.get('db.postgresql.username'),
         password: configService.get('db.postgresql.password'),
         database: configService.get('db.postgresql.database'),
-        entities: [__dirname + '/../../**/*.entity{.ts,.js}'],
+        entities: [__dirname + '/../../**/*.entity{.ts,.js}', EventsListenerEntity],
         synchronize: false, // use migration instead
         migrationsRun: true,
         migrations: [__dirname + '/./migrations/*{.ts,.js}'],

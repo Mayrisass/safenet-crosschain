@@ -1,8 +1,27 @@
 import { Module } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
+import { ConfigModule, ConfigService } from '@nestjs/config'
 import { TypeOrmModule } from '@nestjs/typeorm'
+import {
+  EthereumModule,
+  EventListenerOptions,
+  load as loadConfig,
+  QueueModule
+} from '@safe-global/safenet-nestjs-shared'
+// Keep the import here to fix "JSON.stringify() doesn't know how to serialize a BigInt"
+// The patch is applied as long as test config module is imported
+import '@safe-global/safenet-nestjs-shared/dist/utils/bigint-to-string'
 
-import { TestConfigModule } from './test-config.module'
+import { ConfigSchema } from '../config/config.schema'
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [loadConfig('.env.test.yaml', ConfigSchema)]
+    })
+  ]
+})
+export class TestConfigModule {}
 
 // The primary reason for keeping this a separate module is to clearly separate
 // test database configuration from production database configuration.
@@ -39,3 +58,35 @@ import { TestConfigModule } from './test-config.module'
   ]
 })
 export class TestDbModule {}
+
+@Module({
+  imports: [
+    EthereumModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        rpcEndpoints: configService.getOrThrow<Record<number, string>>('rpc_endpoints'),
+        eventsListenerOptions: configService.getOrThrow<Record<number, EventListenerOptions>>('events_listener')
+      })
+    })
+  ]
+})
+export class TestEthereumModule {}
+
+@Module({
+  imports: [
+    QueueModule.forTestAsync({
+      imports: [TestConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        redisHost: configService.getOrThrow('redis.host'),
+        redisPort: configService.getOrThrow('redis.port')
+      })
+    })
+  ]
+})
+export class TestQueueModule {}
+
+@Module({
+  imports: [TestConfigModule, TestDbModule, TestEthereumModule, TestQueueModule]
+})
+export class TestModules {}
