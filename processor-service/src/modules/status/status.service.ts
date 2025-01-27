@@ -1,5 +1,4 @@
-import { Injectable } from '@nestjs/common'
-import { Inject } from '@nestjs/common'
+import { Inject, Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { EthereumEventListenerService, EthereumService } from '@safe-global/safenet-nestjs-shared'
 import { DataSource } from 'typeorm'
@@ -29,6 +28,7 @@ export class StatusService {
   getConfig(): ConfigDTO {
     const chains = this.configService.getOrThrow<number[]>('chains')
     const guards = this.configService.getOrThrow<Record<number, SmartContractConfig>>('guards')
+    const settlementEngines = this.configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
     const tokens = this.configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
     const processors = this.configService.getOrThrow<Record<number, Address>>('processors.safes')
 
@@ -36,10 +36,15 @@ export class StatusService {
       (acc, [chainId, { address }]) => ({ ...acc, [chainId]: address }),
       {}
     )
+    const settlementEngineAddrs = Object.entries(settlementEngines).reduce(
+      (acc, [chainId, { address }]) => ({ ...acc, [chainId]: address }),
+      {}
+    )
 
     return {
       chains,
       guards: guardAddrs,
+      settlementEngines: settlementEngineAddrs,
       tokens,
       processors
     }

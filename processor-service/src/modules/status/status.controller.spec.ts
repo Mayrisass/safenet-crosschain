@@ -48,6 +48,9 @@ describe('Status Controller', () => {
             (acc, [chainId, { address }]) => ({ ...acc, [chainId]: address }),
             {}
           ),
+          settlementEngines: Object.entries(
+            configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
+          ).reduce((acc, [chainId, { address }]) => ({ ...acc, [chainId]: address }), {}),
           tokens: configService.get('tokens'),
           processors: configService.get('processors.safes'),
           guarantees: configService.get('guarantees')

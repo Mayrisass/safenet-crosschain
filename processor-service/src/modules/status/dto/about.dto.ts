@@ -4,6 +4,7 @@ import { z } from 'zod'
 export const ConfigDTOSchema = z.object({
   chains: z.number().array().describe('List of supported chains'),
   guards: z.record(z.number(), zc.address()).describe('List of guards for each chain'),
+  settlementEngines: z.record(z.number(), zc.address()).describe('List of settlement engines for each chain'),
   tokens: z.record(z.string(), z.record(z.number(), zc.address())).describe('List of tokens supported by the service'),
   processors: z.record(z.number(), zc.address()).describe('List of processors for each chain')
 })
