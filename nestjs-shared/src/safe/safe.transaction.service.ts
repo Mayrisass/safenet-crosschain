@@ -58,7 +58,8 @@ export class SafeTransactionService {
         address: safeAddress,
         owners: safeInfo.owners as Address[],
         threshold: safeInfo.threshold,
-        nonce: safeInfo.nonce,
+        // The api-kit is returning a string wrongfully typed as number here.
+        nonce: Number(safeInfo.nonce),
         version: safeInfo.version,
         guard: safeInfo.guard as Address,
         fallbackHandler: safeInfo.fallbackHandler as Address,

@@ -16,7 +16,7 @@ const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const SAFE_INFO_RESPONSE = {
   address: SAFE_ADDR,
-  nonce: 5,
+  nonce: '5',
   threshold: 1,
   owners: ['0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'],
   masterCopy: '0x3E5c63644E683549055b9Be8653de26E0B4CD36E',
@@ -128,7 +128,7 @@ describe('SafeTransactionService', () => {
         address: SAFE_ADDR,
         owners: SAFE_INFO_RESPONSE.owners,
         threshold: SAFE_INFO_RESPONSE.threshold,
-        nonce: SAFE_INFO_RESPONSE.nonce,
+        nonce: Number(SAFE_INFO_RESPONSE.nonce),
         version: SAFE_INFO_RESPONSE.version,
         guard: SAFE_INFO_RESPONSE.guard,
         modules: SAFE_INFO_RESPONSE.modules,
