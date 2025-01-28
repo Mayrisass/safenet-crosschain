@@ -10,7 +10,7 @@ set -euo pipefail
 SAFENET_JEST_NUM_WORKERS=${SAFENET_JEST_NUM_WORKERS:-4}
 
 for i in $(seq 1 ${SAFENET_JEST_NUM_WORKERS}); do
-  db="safenet-test-$i"
+  db="safenet-validator-test-$i"
 
   echo "==> Creating database '$db' to '$POSTGRES_USER'"
   psql --username "$POSTGRES_USER" <<-SQL

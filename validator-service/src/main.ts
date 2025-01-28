@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
 import { NestExpressApplication } from '@nestjs/platform-express'
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'
+import { GlobalExceptionFilter } from '@safe-global/safenet-nestjs-shared'
 // Keep this import so the patch to BigInt is applied (JS "executes" the file when imported)
 import '@safe-global/safenet-nestjs-shared/dist/utils/bigint-to-string'
 import { Logger as PinoLogger } from 'nestjs-pino'
@@ -10,7 +11,7 @@ import { Logger as PinoLogger } from 'nestjs-pino'
 import { AppModule } from './app.module'
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule)
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true })
 
   const configService = app.get(ConfigService)
   const nodeEnv = configService.getOrThrow<string>('node_env')
@@ -18,6 +19,17 @@ async function bootstrap() {
   // Configure logger
   const logger = nodeEnv === 'development' ? new NestLogger() : app.get<PinoLogger>(PinoLogger)
   app.useLogger(logger)
+
+  // Filters
+  app.useGlobalFilters(new GlobalExceptionFilter())
+
+  // Process-level exception handlers
+  process.on('uncaughtException', (error) => {
+    logger.error({ msg: `Uncaught Exception: ${error.message}`, stack: error.stack })
+  })
+  process.on('unhandledRejection', (reason, _promise) => {
+    logger.error({ msg: `Unhandled Rejection: ${reason}` })
+  })
 
   // CORS
   app.enableCors({

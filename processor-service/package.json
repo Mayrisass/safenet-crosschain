@@ -31,8 +31,6 @@
     "@nestjs/swagger": "^7.4.2",
     "@nestjs/typeorm": "^10.0.2",
     "@open-rpc/client-js": "^1.8.1",
-    "@safe-global/api-kit": "^2.5.4",
-    "@safe-global/protocol-kit": "^5.0.4",
     "@safe-global/safe-deployments": "^1.37.23",
     "@safe-global/safenet-nestjs-shared": "file:../nestjs-shared",
     "hbs": "^4.2.0",

@@ -39,7 +39,15 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
       - run: npm ci --include-workspace-root
-      - run: npm test
+      - run: npm run test:ci
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+      - uses: ArtiomTr/jest-coverage-report-action@v2.3.1
+        with:
+          test-script: npm run test:ci
+          working-directory: nestjs-shared
+          skip-step: all
+          annotations: failed-tests
 
   build:
     runs-on: ubuntu-latest

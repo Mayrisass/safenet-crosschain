@@ -1,12 +1,11 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, JSONRPCSample, mockRPCCall } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, JSONRPCSample, mockRPCCall, GlobalExceptionFilter } from '@safe-global/safenet-nestjs-shared'
 import nock from 'nock'
 import supertest from 'supertest'
 import { Address, encodeFunctionData, erc20Abi, Hex, numberToHex } from 'viem'
 
-import { GlobalExceptionFilter } from '../../libs/filter/globalexception.filter'
 import { TestModules } from '../../libs/test/test.module'
 import { BalanceService } from '../balance/balance.service'
 import { JSONRPCModule } from './json-rpc.module'

@@ -1,6 +1,7 @@
 import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common'
 import { Logger } from '@nestjs/common'
-import { DomainException } from '@safe-global/safenet-nestjs-shared'
+
+import { DomainException } from '../exception'
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {

@@ -11,7 +11,7 @@ COPY . .
 # Install app dependencies
 RUN npm ci && npm cache clean --force
 
-# Change working directory to /app/processor-service
+# Change working directory to /app/validator-service
 WORKDIR /app/validator-service
 
 # Creates a "dist" folder with the production build
@@ -37,11 +37,11 @@ ENV APPLICATION_VERSION=${VERSION} \
 
 # Copy build and node_modules from base image
 COPY --from=base /app/validator-service/dist ./dist
-COPY --from=base /app/node_modules ./node_modules
+COPY --from=base /app/validator-service/node_modules ./node_modules
 COPY --from=base /app/nestjs-shared ./nestjs-shared
 
 # Copy default env file
-COPY --from=base /app/validator-service/.env.sample.yaml ./.env.yaml
+COPY --from=base /app/processor-service/.env.sample.yaml ./.env.yaml
 
 USER node
 

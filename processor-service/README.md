@@ -18,13 +18,14 @@
 
 ```shell
 npm install
+cd processor-service
 cp .env.sample.yaml .env.yaml
 ```
 
 ### Running the app
 
 ```shell
-docker compose -f docker-compose.yml up --build --force-recreate -d processor-db
+docker compose -f docker-compose.yml --profile dev up 
 npm run start:dev
 ```
 

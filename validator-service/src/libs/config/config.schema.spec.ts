@@ -21,6 +21,7 @@ describe('ConfigSchema', () => {
 
   it('should override config values with env variables', async () => {
     process.env.SAFENET_DB_POSTGRESQL_HOST = 'test-db.example.com'
+    process.env.SAFENET_REDIS_HOST = 'test-redis.example.com'
 
     const app: TestingModule = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ load: [loadConfig('.env.test.yaml', ConfigSchema)] })]
@@ -29,6 +30,9 @@ describe('ConfigSchema', () => {
     const configService = app.get(ConfigService)
 
     const dbHost = configService.get('db.postgresql.host')
-    expect(dbHost).toBe(process.env.SAFENET_DB_POSTGRESQL_HOST)
+    expect(dbHost).toBe('test-db.example.com')
+
+    const redisHost = configService.get('redis.host')
+    expect(redisHost).toBe('test-redis.example.com')
   })
 })

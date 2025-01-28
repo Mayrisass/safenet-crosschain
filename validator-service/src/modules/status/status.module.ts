@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common'
+import { EthereumModule } from '@safe-global/safenet-nestjs-shared'
 
-import { EthereumModule } from '../../libs/ethereum/ethereum.module'
 import { StatusController } from './status.controller'
 import { StatusService } from './status.service'
 

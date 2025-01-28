@@ -8,10 +8,17 @@ export const EventsListenerConfigSchema = z.object({
 })
 export type EventsListenerConfig = z.infer<typeof EventsListenerConfigSchema>
 
+export const SmartContractConfigSchema = z.object({
+  address: zc.address(),
+  start_block: zc.bigint().default(0n)
+})
+export type SmartContractConfig = z.infer<typeof SmartContractConfigSchema>
+
 export const ConfigSchema = z
   .object({
     node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
-    port: z.coerce.number().positive().optional().default(3001),
+    port: z.coerce.number().positive().optional().default(3000),
+    log_level: z.enum(['DEBUG', 'INFO', 'WARN', 'ERROR', 'CRITICAL']).optional().default('INFO'),
     cors: z.object({
       origins: z.union([z.coerce.string(), z.coerce.string().array()]).default([])
     }),
@@ -24,15 +31,33 @@ export const ConfigSchema = z
           port: z.coerce.number().optional().default(5432),
           username: z.coerce.string().optional().default('postgres'),
           password: z.coerce.string().optional().default('postgres'),
-          database: z.coerce.string().optional().default('postgres')
+          database: z.coerce.string().optional().default('postgres'),
+          ssl: z
+            .object({
+              enabled: z.boolean().optional().default(false),
+              rejectUnauthorized: z.boolean().optional().default(true)
+            })
+            .optional()
         })
         .optional()
     }),
-    url: z.string().url(),
+    redis: z
+      .object({
+        host: z.coerce.string().optional().default('localhost'),
+        port: z.coerce.number().optional().default(6379)
+      })
+      .optional(),
     chains: z.coerce.number().array(),
-    short_names: z.record(z.coerce.number(), z.string()),
+    home_chain: z.coerce.number(),
+    entrypoints: z.record(z.coerce.number(), SmartContractConfigSchema),
+    settlement_engine: z.record(
+      z.coerce.number(),
+      SmartContractConfigSchema.extend({
+        collateral: zc.bigint(),
+        delay: z.coerce.number()
+      })
+    ),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
-    txs_services: z.record(z.coerce.number(), z.string().url()),
     events_listener: z.record(z.coerce.number(), EventsListenerConfigSchema).optional()
   })
   .superRefine((data, ctx) => {
@@ -40,9 +65,10 @@ export const ConfigSchema = z
     // E.g., if we have chains 1 and 2, it shouldn't be a case that there's no processor configured for chain 1
 
     const chains = new Set(data.chains.map((x) => x.toString()))
-    const txsServices = new Set(Object.keys(data.txs_services))
+    const entrypoints = new Set(Object.keys(data.entrypoints))
+    const settlementEngine = new Set(Object.keys(data.settlement_engine))
 
-    const difference = new Set([...chains].filter((x) => !txsServices.has(x)))
+    const difference = new Set([...chains].filter((x) => !entrypoints.has(x) || !settlementEngine.has(x)))
     if (difference.size > 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -50,5 +76,4 @@ export const ConfigSchema = z
       })
     }
   })
-
 export type Config = z.infer<typeof ConfigSchema>

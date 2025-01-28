@@ -3,13 +3,13 @@ import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
 import { NestExpressApplication } from '@nestjs/platform-express'
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger'
+import { GlobalExceptionFilter } from '@safe-global/safenet-nestjs-shared'
 // Keep this import so the patch to BigInt is applied (JS "executes" the file when imported)
 import '@safe-global/safenet-nestjs-shared/dist/utils/bigint-to-string'
 import { Logger as PinoLogger } from 'nestjs-pino'
 import { join } from 'path'
 
 import { AppModule } from './app.module'
-import { GlobalExceptionFilter } from './libs/filter/globalexception.filter'
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true })

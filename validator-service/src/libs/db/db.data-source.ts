@@ -10,7 +10,7 @@ import { DataSource } from 'typeorm'
 const postgres = new DataSource({
   type: 'postgres',
   host: 'localhost',
-  port: 5435,
+  port: 5432,
   username: 'postgres',
   password: 'postgres',
   database: 'postgres',

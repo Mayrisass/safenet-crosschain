@@ -11,6 +11,8 @@
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "test": "./scripts/run_tests.sh",
+    "test:cov": "npm run test -- --coverage",
+    "test:ci": "npm run test -- --ci --json --coverage --testLocationInResults --outputFile=report.json",
     "test:watch": "./scripts/run_tests.sh --watch",
     "prepare": "npm run build"
   },

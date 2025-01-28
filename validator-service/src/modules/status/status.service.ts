@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common'
 import { Inject } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { EthereumService } from '@safe-global/safenet-nestjs-shared'
 import { DataSource } from 'typeorm'
 
-import { EthereumService } from '../../libs/ethereum/ethereum.service'
 import { ConfigDTO } from './dto/about.dto'
 import { ConnectionStatus } from './dto/health.dto'
 

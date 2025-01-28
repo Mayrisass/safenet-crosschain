@@ -17,13 +17,14 @@ When a validator detects a settlement-initiated event on the Debit chain, it mus
 
 ```shell
 npm install
+cd validator-service
 cp .env.sample.yaml .env.yaml
 ```
 
 ### Running the app
 
 ```shell
-docker compose -f docker-compose.yml up --build --force-recreate -d validator-db
+docker compose -f docker-compose.yml --profile dev up
 npm run start:dev
 ```
 
