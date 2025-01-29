@@ -34,31 +34,10 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
     }
 
     /**
-     * @notice The configuration for a guarantee registration.
-     * @dev We need to implement two timestamps so we can register and unregister guarantees with a delay.
-     *      The struct is packed into 256 bits to save gas on storage.
-     *      uint128 can fit an astronomically large number—estimated at 13.8 billion years.
-     *      Therefore, a uint128 can hold timestamps far beyond any practical application in terms of seconds or years
-     * @custom:member registeredAfter The timestamp after which the guarantee is registered. Inclusive.
-     * @custom:member registeredUntil The timestamp after which the guarantee is unregistered. Exclusive.
+     * @notice Set of registered Safenet guarantees.
+     * @dev Can only be modified by the owner.
      */
-    struct GuaranteeRegistrationConfig {
-        uint128 registeredAfter;
-        uint128 registeredUntil;
-    }
-
-    /**
-     * @inheritdoc ISafenetUserGuaranteesHandler
-     * @dev A deregistered guarantee cannot be used for verification, therefore, an unregistration delay is necessary in
-     *      order to permit pending attestations that make use of the guarantee to be verified and settled on-chain.
-     *      Note that registration of a new guarantee is immediate, as it does not affect pending attestations.
-     */
-    uint256 public delay;
-
-    /**
-     * @notice Mapping of registered Safenet guarantees to the timestamp up until the registration is valid.
-     */
-    mapping(address guarantee => GuaranteeRegistrationConfig) private _guarantees;
+    AddressSet.Data private _guarantees;
 
     /**
      * @notice Mapping of guarantee configuration per user.
@@ -75,11 +54,8 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
 
     /**
      * @param manager The manager for the Safenet guarantee engine. This is expected to be the Safe DAO.
-     * @param delay_ The delay in seconds for unregistering of a guarantee.
      */
-    constructor(address manager, uint256 delay_) Ownable(manager) {
-        delay = delay_;
-    }
+    constructor(address manager) Ownable(manager) {}
 
     /**
      * @notice Ensure that a guarantee is registered.
@@ -117,28 +93,23 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
             revert GuaranteeDoesNotSupportInterface();
         }
 
-        uint128 registeredAfter = uint128(block.timestamp + delay);
-        _guarantees[guarantee].registeredAfter = registeredAfter;
-        _guarantees[guarantee].registeredUntil = uint128(type(uint128).max);
-        emit GuaranteeRegistered(guarantee, registeredAfter);
+        _guarantees.insert(guarantee);
+        emit GuaranteeRegistered(guarantee);
     }
 
     /**
      * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function unregisterGuarantee(address guarantee) external onlyOwner onlyRegisteredGuarantee(guarantee) {
-        uint128 registeredUntil = uint128(block.timestamp + delay);
-        _guarantees[guarantee].registeredUntil = registeredUntil;
-        emit GuaranteeUnregistered(guarantee, registeredUntil);
+        _guarantees.remove(guarantee);
+        emit GuaranteeUnregistered(guarantee);
     }
 
     /**
      * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function isGuaranteeRegistered(address guarantee) public view returns (bool registered) {
-        return
-            block.timestamp >= _guarantees[guarantee].registeredAfter &&
-            block.timestamp < _guarantees[guarantee].registeredUntil;
+        return _guarantees.values[guarantee];
     }
 
     /**

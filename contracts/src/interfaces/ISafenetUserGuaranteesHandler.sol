@@ -12,16 +12,14 @@ interface ISafenetUserGuaranteesHandler {
     /**
      * @notice Event emitted when a Safenet guarantee is registered.
      * @param guarantee The address of the guarantee that was registered.
-     * @param registeredAfter The timestamp after which the guarantee is registered.
      */
-    event GuaranteeRegistered(address guarantee, uint256 registeredAfter);
+    event GuaranteeRegistered(address guarantee);
 
     /**
      * @notice Event emitted when a Safenet guarantee is unregistered.
-     * @param guarantee The address of the guarantee that was registered.
-     * @param unregisteredFrom The timestamp after which the unregistration will take effect.
+     * @param guarantee The address of the guarantee that was unregistered.
      */
-    event GuaranteeUnregistered(address guarantee, uint256 unregisteredFrom);
+    event GuaranteeUnregistered(address guarantee);
 
     /**
      * @notice Event emitted when a Safenet guarantee is installed on an account.
@@ -70,18 +68,20 @@ interface ISafenetUserGuaranteesHandler {
     error GuaranteeDoesNotSupportInterface();
 
     /**
-     * @notice Gets the currently configured guarantee unregistration delay.
-     */
-    function delay() external view returns (uint256);
-
-    /**
      * @notice Registers a Safenet guarantee.
+     * @dev The guarantee will be registered immediately and can be installed by the user.
+     *      We do not implement a delay for the registration, as it does not affect the attestations
+     *      and guarantees are fully opt-in.
      * @param guarantee The address of the Safenet guarantee to register.
      */
     function registerGuarantee(address guarantee) external;
 
     /**
      * @notice Unregisters a Safenet guarantee.
+     * @dev The guarantee will be unregistered immediately and cannot be installed by users anymore.
+     *      If any pending attestations make use of the guarantee, they can still be proven until the user removes the
+     *      guarantee from their configuration. We decided not to require the guarantee to be registered for proving, as it would
+     *      open an attack vector where the owner could unregister a guarantee and prove an attestation that made use of it.
      * @param guarantee The address of the Safenet guarantee to unregister.
      */
     function unregisterGuarantee(address guarantee) external;
@@ -95,6 +95,7 @@ interface ISafenetUserGuaranteesHandler {
 
     /**
      * @notice Installs a Safenet guarantee for the caller.
+     * @dev This function will revert if the guarantee is not registered.
      * @param guarantee The address of the Safenet guarantee to install.
      */
     function installGuarantee(address guarantee) external;

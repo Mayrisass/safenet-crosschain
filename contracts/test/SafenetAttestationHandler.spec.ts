@@ -29,7 +29,6 @@ describe('SafenetAttestationHandler', function () {
       manager: manager
     })
     await userGuaranteesHandler.connect(manager).registerGuarantee(userGuarantee)
-    await time.increase(await userGuaranteesHandler.delay())
     await userGuaranteesHandler.connect(safe).installGuarantee(userGuarantee)
 
     const { userGuaranteesHandler: newUserGuaranteesHandler } = await deployUserGuaranteesHandler({
