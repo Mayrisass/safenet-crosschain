@@ -2,7 +2,7 @@
 pragma solidity ^0.8.20;
 
 import {Attestation} from "../libraries/Attestation.sol";
-import {ISafenetProtocolGuarantees} from "./ISafenetProtocolGuarantees.sol";
+import {ISafenetGuarantee} from "./ISafenetGuarantee.sol";
 import {ISafenetUserGuaranteesHandler} from "./ISafenetUserGuaranteesHandler.sol";
 
 /**
@@ -32,9 +32,9 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Event emitted when the protocol guarantee is updated.
-     * @param protocolGuarantee The address of the new protocol guarantee.
+     * @param protocolGuarantees The address of the new protocol guarantee.
      */
-    event ProtocolGuaranteeUpdated(ISafenetProtocolGuarantees protocolGuarantee);
+    event ProtocolGuaranteesUpdated(ISafenetGuarantee protocolGuarantees);
 
     /**
      * @notice Event emitted when the user guarantees handler is updated.
@@ -65,10 +65,10 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Event for the update of the protocol guarantee.
-     * @param protocolGuarantee The address of the protocol guarantee.
+     * @param protocolGuarantees The address of the protocol guarantee.
      * @param timestamp The timestamp after which the update can be executed.
      */
-    event ProtocolGuaranteeUpdateScheduled(address protocolGuarantee, uint256 timestamp);
+    event ProtocolGuaranteesUpdateScheduled(address protocolGuarantees, uint256 timestamp);
 
     /**
      * @notice Event for the update of the settlement channel.
@@ -131,9 +131,9 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Attempt to prove protocol guarantee without proving the same.
-     * @param protocolGuarantee The address of the protocol guarantee.
+     * @param protocolGuarantees The address of the protocol guarantees.
      */
-    error ProtocolGuaranteeNotProven(ISafenetProtocolGuarantees protocolGuarantee);
+    error ProtocolGuaranteesNotProven(ISafenetGuarantee protocolGuarantees);
 
     /**
      * @notice Attempt to prove user guarantee without proving the same.
@@ -148,7 +148,7 @@ interface ISafenetAttestationHandler {
     /**
      * @notice Gets the address of the protocol guarantee.
      */
-    function protocolGuarantees() external view returns (ISafenetProtocolGuarantees);
+    function protocolGuarantees() external view returns (ISafenetGuarantee);
 
     /**
      * @notice Gets the address of the user guarantees handler.

@@ -18,4 +18,8 @@ contract TestUserGuarantee is ISafenetGuarantee {
         if (keccak256(data) != PROOF) revert InvalidProof();
         provenUserAttestationHash[attestationHandle.attestationHash] = true;
     }
+
+    function isAttestationProvenNow(Attestation.Handle memory attestationHandle) external view returns (bool) {
+        return provenUserAttestationHash[attestationHandle.attestationHash];
+    }
 }

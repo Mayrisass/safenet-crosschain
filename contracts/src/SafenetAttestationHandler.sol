@@ -9,7 +9,7 @@ import {ISafe} from "./interfaces/ISafe.sol";
 import {Attestation} from "./libraries/Attestation.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {IERC20} from "@openzeppelin/contracts/interfaces/IERC20.sol";
-import {ISafenetProtocolGuarantees} from "./interfaces/ISafenetProtocolGuarantees.sol";
+import {ISafenetGuarantee} from "./interfaces/ISafenetGuarantee.sol";
 import {ISafenetUserGuaranteesHandler} from "./interfaces/ISafenetUserGuaranteesHandler.sol";
 import {Settlement} from "./libraries/Settlement.sol";
 
@@ -25,9 +25,9 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageReceiv
 
     /**
      * @inheritdoc ISafenetAttestationHandler
-     * @dev Core guarantees are always installed on accounts and cannot be uninstalled.
+     * @dev Protocol guarantees are always installed on accounts and cannot be uninstalled.
      */
-    ISafenetProtocolGuarantees public protocolGuarantees;
+    ISafenetGuarantee public protocolGuarantees;
 
     /**
      * @inheritdoc ISafenetAttestationHandler
@@ -68,12 +68,13 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageReceiv
 
     /**
      * @param manager_ The address of the manager that can configure the attestation handler.
-     * @param protocolGuarantees_ The protocol guarantee.
+     * @param protocolGuarantees_ The protocol guarantees.
+     * @param userGuaranteesHandler_ The user guarantees handler.
      * @param delay_ The delay after which the protocol guarantee & settlement channel can be updated.
      */
     constructor(
         address manager_,
-        ISafenetProtocolGuarantees protocolGuarantees_,
+        ISafenetGuarantee protocolGuarantees_,
         ISafenetUserGuaranteesHandler userGuaranteesHandler_,
         uint256 delay_
     ) Ownable(manager_) {
@@ -97,9 +98,9 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageReceiv
      * @param newProtocolGuarantees The protocol guarantee.
      * @dev Also used within constructor to set the protocol guarantee.
      */
-    function _updateProtocolGuarantees(ISafenetProtocolGuarantees newProtocolGuarantees) internal {
+    function _updateProtocolGuarantees(ISafenetGuarantee newProtocolGuarantees) internal {
         protocolGuarantees = newProtocolGuarantees;
-        emit ProtocolGuaranteeUpdated(newProtocolGuarantees);
+        emit ProtocolGuaranteesUpdated(newProtocolGuarantees);
     }
 
     /**
@@ -110,16 +111,12 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageReceiv
             changeProtocolGuarantees.timestamp == 0 ||
             changeProtocolGuarantees.protocolGuarantees != newProtocolGuarantees
         ) {
-            if (
-                !ISafenetProtocolGuarantees(newProtocolGuarantees).supportsInterface(
-                    type(ISafenetProtocolGuarantees).interfaceId
-                )
-            ) {
+            if (!ISafenetGuarantee(newProtocolGuarantees).supportsInterface(type(ISafenetGuarantee).interfaceId)) {
                 revert GuaranteeDoesNotSupportInterface();
             }
             uint256 timestamp = block.timestamp + delay;
             changeProtocolGuarantees = ProtocolGuaranteesConfig(newProtocolGuarantees, timestamp);
-            emit ProtocolGuaranteeUpdateScheduled(newProtocolGuarantees, timestamp);
+            emit ProtocolGuaranteesUpdateScheduled(newProtocolGuarantees, timestamp);
         }
     }
 
@@ -132,7 +129,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageReceiv
         address newProtocolGuarantees = changeProtocolGuarantees.protocolGuarantees;
         changeProtocolGuarantees.protocolGuarantees = address(0);
         changeProtocolGuarantees.timestamp = 0;
-        _updateProtocolGuarantees(ISafenetProtocolGuarantees(newProtocolGuarantees));
+        _updateProtocolGuarantees(ISafenetGuarantee(newProtocolGuarantees));
     }
 
     /**
@@ -244,7 +241,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageReceiv
         // Check if the protocol guarantee is proven
         require(
             protocolGuarantees.isAttestationProvenNow(attestationHandle),
-            ProtocolGuaranteeNotProven(protocolGuarantees)
+            ProtocolGuaranteesNotProven(protocolGuarantees)
         );
 
         // Check if the user guarantee is proven

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0
 pragma solidity ^0.8.20;
 
-import {ISafenetProtocolGuarantees} from "../interfaces/ISafenetProtocolGuarantees.sol";
+import {ISafenetGuarantee} from "../interfaces/ISafenetGuarantee.sol";
 import {Attestation} from "../libraries/Attestation.sol";
 
 contract TestProtocolGuarantee {
@@ -11,7 +11,7 @@ contract TestProtocolGuarantee {
     error InvalidProof();
 
     function supportsInterface(bytes4 interfaceId) public pure returns (bool) {
-        return interfaceId == type(ISafenetProtocolGuarantees).interfaceId;
+        return interfaceId == type(ISafenetGuarantee).interfaceId;
     }
 
     function prove(Attestation.Handle memory attestationHandle, bytes calldata data) external {

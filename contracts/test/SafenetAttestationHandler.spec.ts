@@ -8,7 +8,7 @@ import {
   deployLocalMessageSender,
   deployUserGuaranteesHandler
 } from '../deploy'
-import { TestProtocolGuarantee, TestUserGuarantee } from '../typechain-types'
+import { MockContract, TestProtocolGuarantee, TestUserGuarantee } from '../typechain-types'
 import { RecordKind } from './utils/attestation'
 import { getProtocolChangeStructFromContractOutput } from './utils/attestationHandler'
 import { getSettlementStructFromContractOutput } from './utils/settlement'
@@ -21,6 +21,9 @@ describe('SafenetAttestationHandler', function () {
     const TestProtocolGuarantee = await ethers.getContractFactory('TestProtocolGuarantee')
     const protocolGuarantees = (await TestProtocolGuarantee.deploy()) as unknown as TestProtocolGuarantee
     const newProtocolGuarantees = (await TestProtocolGuarantee.deploy()) as unknown as TestProtocolGuarantee
+
+    const mockContractFactory = await ethers.getContractFactory('MockContract')
+    const mockContract = (await mockContractFactory.deploy()) as unknown as MockContract
 
     const TestUserGuarantee = await ethers.getContractFactory('TestUserGuarantee')
     const userGuarantee = (await TestUserGuarantee.deploy()) as unknown as TestUserGuarantee
@@ -152,7 +155,8 @@ describe('SafenetAttestationHandler', function () {
       attestation,
       settlement,
       attestationV1,
-      attestationHandleV1
+      attestationHandleV1,
+      mockContract
     }
   }
 
@@ -332,7 +336,7 @@ describe('SafenetAttestationHandler', function () {
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
 
       await expect(attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees))
-        .to.emit(attestationHandler, 'ProtocolGuaranteeUpdateScheduled')
+        .to.emit(attestationHandler, 'ProtocolGuaranteesUpdateScheduled')
         .withArgs(newProtocolGuarantees, nextBlockTimestampWithDelay)
     })
 
@@ -362,7 +366,7 @@ describe('SafenetAttestationHandler', function () {
       await time.increase(delay)
 
       await expect(attestationHandler.updateProtocolGuarantees())
-        .to.emit(attestationHandler, 'ProtocolGuaranteeUpdated')
+        .to.emit(attestationHandler, 'ProtocolGuaranteesUpdated')
         .withArgs(newProtocolGuarantees)
     })
 
@@ -440,10 +444,11 @@ describe('SafenetAttestationHandler', function () {
     })
 
     it('Should not be possible to update a protocol guarantee without interface support', async function () {
-      const { manager, attestationHandler, userGuarantee } = await loadFixture(fixture)
+      const { manager, attestationHandler, mockContract } = await loadFixture(fixture)
+      await mockContract.givenAnyReturnBool(false)
 
       await expect(
-        attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(userGuarantee)
+        attestationHandler.connect(manager).scheduleProtocolGuaranteesUpdate(mockContract)
       ).to.be.revertedWithCustomError(attestationHandler, 'GuaranteeDoesNotSupportInterface')
     })
 
@@ -715,7 +720,7 @@ describe('SafenetAttestationHandler', function () {
         .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await expect(attestationHandler.bridgeVerificationReceipt(attestationV1))
-        .to.be.revertedWithCustomError(attestationHandler, 'ProtocolGuaranteeNotProven')
+        .to.be.revertedWithCustomError(attestationHandler, 'ProtocolGuaranteesNotProven')
         .withArgs(protocolGuarantees)
     })
 

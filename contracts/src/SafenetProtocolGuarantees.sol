@@ -18,6 +18,11 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     uint256 public constant BASE = 1e18;
 
     /**
+     * @notice The delay for scheduled fee updates.
+     */
+    uint256 public immutable delay;
+
+    /**
      * @notice The attestation handler contract.
      */
     address public attestationHandler;
@@ -33,9 +38,17 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     mapping(uint256 chainId => mapping(address token => FeeConfig)) public fees;
 
     /**
-     * @param DAO The address of the DAO that can configure the protocol guarantees.
+     * @notice Mapping of scheduled fee updates for tokens on chains.
      */
-    constructor(address DAO) Ownable(DAO) {}
+    mapping(uint256 chainId => mapping(address token => ScheduledFeeConfigUpdate)) public scheduledFeeUpdates;
+
+    /**
+     * @param DAO The address of the DAO that can configure the protocol guarantees.
+     * @param _delay The delay for scheduled fee updates.
+     */
+    constructor(address DAO, uint256 _delay) Ownable(DAO) {
+        delay = _delay;
+    }
 
     /**
      * @notice Ensure that the caller is the attestation handler.
@@ -57,9 +70,31 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     /**
      * @inheritdoc ISafenetProtocolGuarantees
      */
-    function setFee(uint256 chainId, address token, FeeConfig memory feeConfig) external onlyOwner {
-        fees[chainId][token] = feeConfig;
-        emit FeeSet(chainId, token, feeConfig);
+    function scheduleFeeUpdate(uint256 chainId, address token, FeeConfig memory feeConfig) external onlyOwner {
+        require(scheduledFeeUpdates[chainId][token].validAt == 0, FeeUpdateAlreadyScheduled());
+        uint256 validAt = block.timestamp + delay;
+        scheduledFeeUpdates[chainId][token] = ScheduledFeeConfigUpdate({newFeeConfig: feeConfig, validAt: validAt});
+        emit FeeUpdateScheduled(chainId, token, feeConfig, validAt);
+    }
+
+    /**
+     * @inheritdoc ISafenetProtocolGuarantees
+     */
+    function finalizeFeeUpdate(uint256 chainId, address token) external {
+        // Store the storage pointer in memory
+        ScheduledFeeConfigUpdate storage update = scheduledFeeUpdates[chainId][token];
+        uint256 validAt = update.validAt;
+
+        require(validAt != 0, FeeUpdateNotScheduled());
+        require(validAt <= block.timestamp, FeeUpdateNotReadyYet(block.timestamp, validAt));
+
+        // Cache the fee config in memory
+        FeeConfig memory newFeeConfig = update.newFeeConfig;
+        fees[chainId][token] = newFeeConfig;
+
+        delete scheduledFeeUpdates[chainId][token];
+
+        emit FeeSet(chainId, token, newFeeConfig);
     }
 
     /**
@@ -138,7 +173,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     }
 
     /**
-     * @inheritdoc ISafenetProtocolGuarantees
+     * @inheritdoc ISafenetGuarantee
      */
     function isAttestationProvenNow(Attestation.Handle memory attestationHandle) external view returns (bool proven) {
         return protocolGuarantees[attestationHandle.attestationHash];
@@ -150,6 +185,6 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
      * @return Whether the contract supports the interface.
      */
     function supportsInterface(bytes4 interfaceId) public pure override returns (bool) {
-        return interfaceId == type(ISafenetProtocolGuarantees).interfaceId;
+        return interfaceId == type(ISafenetGuarantee).interfaceId;
     }
 }

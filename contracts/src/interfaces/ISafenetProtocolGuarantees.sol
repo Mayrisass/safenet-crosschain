@@ -10,6 +10,12 @@ import {Attestation} from "../libraries/Attestation.sol";
  */
 interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     /**
+     * @notice The delay for scheduled fee updates.
+     * @return delay The delay.
+     */
+    function delay() external view returns (uint256);
+
+    /**
      * @notice Fee configuration for a token on a chain.
      * @custom:member beneficiary The address that receives the fee.
      * @custom:member flat The flat fee amount.
@@ -22,12 +28,31 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     }
 
     /**
+     * @notice Scheduled fee configuration update for a token on a chain.
+     * @custom:member newFeeConfig The new fee configuration.
+     * @custom:member validAt The timestamp at which the fee update can be finalized. Inclusive.
+     */
+    struct ScheduledFeeConfigUpdate {
+        FeeConfig newFeeConfig;
+        uint256 validAt;
+    }
+
+    /**
      * @notice Event emitted when a fee configuration is set.
      * @param chainId The chain ID.
      * @param token The token address.
      * @param feeConfig The fee configuration.
      */
     event FeeSet(uint256 chainId, address token, FeeConfig feeConfig);
+
+    /**
+     * @notice Event emitted when a fee configuration is scheduled.
+     * @param chainId The chain ID.
+     * @param token The token address.
+     * @param feeConfig The fee configuration.
+     * @param validAt The timestamp at which the fee update can be finalized. Inclusive.
+     */
+    event FeeUpdateScheduled(uint256 chainId, address token, FeeConfig feeConfig, uint256 validAt);
 
     /**
      * @notice Event emitted when the attestation handler is updated.
@@ -57,6 +82,23 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
      * @notice Attempt to prove a protocol guarantee with an attestation that does not exist.
      */
     error AttestationNotFound();
+
+    /**
+     * @notice Attempt to schedule a fee update that has already been scheduled.
+     */
+    error FeeUpdateAlreadyScheduled();
+
+    /**
+     * @notice Attempt to finalize a fee update that has not been scheduled.
+     */
+    error FeeUpdateNotScheduled();
+
+    /**
+     * @notice Attempt to finalize a fee update that is not ready yet.
+     * @param blockTimestamp The current block timestamp.
+     * @param validAt The timestamp at which the fee update can be finalized. Inclusive.
+     */
+    error FeeUpdateNotReadyYet(uint256 blockTimestamp, uint256 validAt);
 
     /**
      * @notice Attempt to debit a user account with an invalid debits root.
@@ -111,20 +153,19 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     function updateAttestationHandler(address newHandler) external;
 
     /**
-     * @notice Set the fee configuration for a token on a chain.
+     * @notice Schedule a fee update for a token on a chain on block.timestamp + delay.
+     * @dev Only the owner can schedule a fee update.
      * @param chainId The chain ID.
      * @param token The token address.
-     * @param feeConfig The fee configurations.
+     * @param feeConfig The fee configuration.
      */
-    function setFee(uint256 chainId, address token, FeeConfig memory feeConfig) external;
+    function scheduleFeeUpdate(uint256 chainId, address token, FeeConfig memory feeConfig) external;
 
     /**
-     * @notice Returns whether or not the protocol guarantee has been proven.
-     * @param attestationHandle The handle to the attestation.
-     * @return proven Whether or not the protocol guarantee has been proven.
-     * @dev We are using the attestationHandle instead of attestation considering future usage
-     *      of the attestationHandle based on the timestamp of the attestation. And to unify the
-     *      access to attestation proof among protocol and user guarantees.
+     * @notice Finalize a fee update for a token on a chain.
+     * @dev Can only be called after block.timestamp >= validAt and if the fee update has been scheduled.
+     * @param chainId The chain ID.
+     * @param token The token address.
      */
-    function isAttestationProvenNow(Attestation.Handle memory attestationHandle) external view returns (bool proven);
+    function finalizeFeeUpdate(uint256 chainId, address token) external;
 }

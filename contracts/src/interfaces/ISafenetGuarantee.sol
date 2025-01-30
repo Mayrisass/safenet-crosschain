@@ -17,4 +17,14 @@ interface ISafenetGuarantee is IERC165 {
      * @param data Additional data required for the proof.
      */
     function prove(Attestation.Handle memory attestationHandle, bytes calldata data) external;
+
+    /**
+     * @notice Returns whether or not the protocol guarantee has been proven.
+     * @param attestationHandle The handle to the attestation.
+     * @return proven Whether or not the protocol guarantee has been proven.
+     * @dev We are using the attestationHandle instead of attestation considering future usage
+     *      of the attestationHandle based on the timestamp of the attestation. And to unify the
+     *      access to attestation proof among protocol and user guarantees.
+     */
+    function isAttestationProvenNow(Attestation.Handle memory attestationHandle) external view returns (bool proven);
 }

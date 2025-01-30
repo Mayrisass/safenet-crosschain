@@ -17,7 +17,7 @@ describe('SafenetProtocolGuarantees', function () {
     const { chainId } = await ethers.provider.getNetwork()
     const [_deployer, manager, other, safe] = await ethers.getSigners()
 
-    const { protocolGuarantees } = await deployProtocolGuarantees({
+    const { protocolGuarantees, options: protocolGuaranteesOptions } = await deployProtocolGuarantees({
       DAO: manager
     })
 
@@ -138,15 +138,18 @@ describe('SafenetProtocolGuarantees', function () {
       attestationHandleV1,
       attestationHeaderV1,
       feeConfig,
-      tokenAddress
+      tokenAddress,
+      protocolGuaranteesOptions
     }
   }
 
   describe('setup', function () {
-    it('Should support the ISafenetProtocolGuarantees interface', async function () {
+    it('Should support the ISafenetGuarantee interface', async function () {
+      const ISAFENET_GUARANTEE_INTERFACE_ID = '0x7f83688e'
+
       const { protocolGuarantees } = await loadFixture(fixture)
 
-      expect(await protocolGuarantees.supportsInterface('0x54f1a18f')).to.be.true
+      expect(await protocolGuarantees.supportsInterface(ISAFENET_GUARANTEE_INTERFACE_ID)).to.be.true
     })
   })
 
@@ -176,29 +179,102 @@ describe('SafenetProtocolGuarantees', function () {
     })
   })
 
-  describe('setFee', function () {
-    it('Should update the fee', async function () {
-      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+  describe('scheduleFeeUpdate', function () {
+    it('Should schedule the fee update', async function () {
+      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress, protocolGuaranteesOptions } =
+        await loadFixture(fixture)
 
       expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal([ethers.ZeroAddress, 0, 0])
-      await protocolGuarantees.connect(manager).setFee(chainId, tokenAddress, feeConfig)
-      expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal(Object.values(feeConfig))
+      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+
+      const latestBlockTimestamp = BigInt(await time.latest())
+      const updateValidAt = protocolGuaranteesOptions.delay + latestBlockTimestamp
+
+      const scheduledFeeUpdate = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
+      expect(scheduledFeeUpdate).to.deep.equal([Object.values(feeConfig), updateValidAt])
     })
 
     it('Should emit an event', async function () {
-      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress, protocolGuaranteesOptions } =
+        await loadFixture(fixture)
 
-      await expect(protocolGuarantees.connect(manager).setFee(chainId, tokenAddress, feeConfig))
-        .to.emit(protocolGuarantees, 'FeeSet')
-        .withArgs(chainId, tokenAddress, Object.values(feeConfig))
+      const latestBlockTimestamp = BigInt(await time.latest())
+
+      await expect(protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig))
+        .to.emit(protocolGuarantees, 'FeeUpdateScheduled')
+        .withArgs(
+          chainId,
+          tokenAddress,
+          Object.values(feeConfig),
+          protocolGuaranteesOptions.delay + latestBlockTimestamp + 1n // 1 for the current block
+        )
     })
 
     it('Should revert if the caller is not the manager', async function () {
       const { chainId, other, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
 
-      await expect(protocolGuarantees.connect(other).setFee(chainId, tokenAddress, feeConfig))
+      await expect(protocolGuarantees.connect(other).scheduleFeeUpdate(chainId, tokenAddress, feeConfig))
         .to.be.revertedWithCustomError(protocolGuarantees, 'OwnableUnauthorizedAccount')
         .withArgs(other.address)
+    })
+
+    it('Should revert if the fee update has already been scheduled', async function () {
+      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+
+      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      await expect(
+        protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      ).to.be.revertedWithCustomError(protocolGuarantees, 'FeeUpdateAlreadyScheduled')
+    })
+  })
+
+  describe('finalizeFeeUpdate', function () {
+    it('Should finalize a fee update', async function () {
+      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+
+      expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal([ethers.ZeroAddress, 0, 0])
+      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+
+      const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
+      await time.increaseTo(validAt)
+
+      await protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress)
+      expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal(Object.values(feeConfig))
+    })
+
+    it('Should cleanup the scheduled fee update', async function () {
+      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+
+      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
+      await time.increaseTo(validAt)
+      await protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress)
+
+      const scheduledFeeUpdate = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
+      expect(scheduledFeeUpdate).to.deep.equal([[ethers.ZeroAddress, 0, 0], 0])
+    })
+
+    it('Should revert if the fee update has not been scheduled', async function () {
+      const { chainId, manager, protocolGuarantees, tokenAddress } = await loadFixture(fixture)
+
+      await expect(
+        protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress)
+      ).to.be.revertedWithCustomError(protocolGuarantees, 'FeeUpdateNotScheduled')
+    })
+
+    it('Should revert if the fee update is not ready yet', async function () {
+      const { chainId, manager, protocolGuarantees, tokenAddress, feeConfig } = await loadFixture(fixture)
+
+      expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal([ethers.ZeroAddress, 0, 0])
+      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+
+      const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
+
+      const nextBlockTimestamp = BigInt(await time.latest()) + 1n
+
+      await expect(protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress))
+        .to.be.revertedWithCustomError(protocolGuarantees, 'FeeUpdateNotReadyYet')
+        .withArgs(nextBlockTimestamp, validAt)
     })
   })
 
@@ -448,7 +524,8 @@ describe('SafenetProtocolGuarantees', function () {
 
       const wrongSafeInAttestationHandle = { ...attestationHandleV1 }
       while (wrongSafeInAttestationHandle.safe === attestationHeaderV1.safe) {
-        wrongSafeInAttestationHandle.safe = ethers.resolveAddress(ethers.hexlify(ethers.randomBytes(20)))
+        // The address has to be checksummed for the withArgs check to work
+        wrongSafeInAttestationHandle.safe = ethers.getAddress(ethers.hexlify(ethers.randomBytes(20)))
       }
 
       const data = ethers.AbiCoder.defaultAbiCoder().encode(
@@ -487,7 +564,8 @@ describe('SafenetProtocolGuarantees', function () {
 
       const invalidDebits = [{ ...attestationV1.debits[0] }]
       while (invalidDebits[0].safe === attestationV1.safe) {
-        invalidDebits[0].safe = ethers.resolveAddress(ethers.hexlify(ethers.randomBytes(20)))
+        // The address has to be checksummed for the withArgs check to work
+        invalidDebits[0].safe = ethers.getAddress(ethers.hexlify(ethers.randomBytes(20)))
       }
 
       const newAttestationV1 = { ...attestationV1, debits: invalidDebits }
@@ -551,14 +629,23 @@ describe('SafenetProtocolGuarantees', function () {
 
       await protocolGuarantees
         .connect(manager)
-        .setFee(attestationV1.debits[0].chainId, attestationV1.debits[0].token, { ...feeConfig, ratio: 0 })
+        .scheduleFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token, { ...feeConfig, ratio: 0 })
+
+      const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(
+        attestationV1.debits[0].chainId,
+        attestationV1.debits[0].token
+      )
+      await time.increaseTo(validAt)
+      await protocolGuarantees
+        .connect(manager)
+        .finalizeFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidDebitFee')
         .withArgs(attestationV1.debits[0].feeAmount, feeConfig.flat)
     })
 
-    it('Should not be possible to prove an attestation with wrong fee amount', async function () {
+    it('Should not be possible to prove an attestation with wrong fee beneficiary', async function () {
       const {
         chainId,
         manager,
@@ -594,7 +681,16 @@ describe('SafenetProtocolGuarantees', function () {
 
       await protocolGuarantees
         .connect(manager)
-        .setFee(attestationV1.debits[0].chainId, attestationV1.debits[0].token, feeConfig)
+        .scheduleFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token, feeConfig)
+
+      const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(
+        attestationV1.debits[0].chainId,
+        attestationV1.debits[0].token
+      )
+      await time.increaseTo(validAt)
+      await protocolGuarantees
+        .connect(manager)
+        .finalizeFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidDebitFeeBeneficiary')
