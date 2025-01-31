@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0
-pragma solidity ^0.8.20;
+pragma solidity 0.8.28;
 
-import {IMessageSender} from "../interfaces/IMessageSender.sol";
 import {IMessageReceiver} from "../interfaces/IMessageReceiver.sol";
 import {IMessageProcessor} from "../interfaces/IMessageProcessor.sol";
 

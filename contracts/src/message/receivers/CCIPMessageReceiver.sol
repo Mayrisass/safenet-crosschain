@@ -4,8 +4,6 @@ pragma solidity 0.8.28;
 import {IMessageReceiver} from "../../interfaces/IMessageReceiver.sol";
 import {CCIPReceiver} from "@chainlink/contracts-ccip/src/v0.8/ccip/applications/CCIPReceiver.sol";
 import {Client} from "@chainlink/contracts-ccip/src/v0.8/ccip/libraries/Client.sol";
-import {IRouterClient} from "@chainlink/contracts-ccip/src/v0.8/ccip/interfaces/IRouterClient.sol";
-import {ISafenetAttestationHandler} from "../../interfaces/ISafenetAttestationHandler.sol";
 import {IMessageProcessor} from "../../interfaces/IMessageProcessor.sol";
 
 /**
@@ -13,20 +11,25 @@ import {IMessageProcessor} from "../../interfaces/IMessageProcessor.sol";
  * @notice A contract that can receive messages from a CCIP router.
  */
 contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
+    /* solhint-disable var-name-mixedcase */
     /**
      * @notice Mapping of chain selectors to message senders.
+     * @dev Can only be set in the constructor.
      */
     mapping(uint64 chainSelector => address messageSender) public MESSAGE_SENDERS;
 
     /**
      * @notice Mapping of chain IDs to chain selectors.
+     * @dev Can only be set in the constructor.
      */
     mapping(uint256 chainId => uint64 chainSelector) public CHAIN_SELECTORS;
 
     /**
      * @notice Mapping of chain selectors to chain IDs.
+     * @dev Can only be set in the constructor.
      */
     mapping(uint64 chainSelector => uint256 chainId) public CHAIN_IDS;
+    /* solhint-enable var-name-mixedcase */
 
     /**
      * @notice Error indicating that the array lengths do not match.
@@ -34,28 +37,28 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
     error ArrayLengthMismatch();
 
     /**
-     * @param router_ The address of the CCIP router.
-     * @param MESSAGE_SENDERS_ The message senders for each chain selector.
-     * @param CHAIN_IDS_ The chain IDs for each chain selector.
-     * @param CHAIN_SELECTORS_ The chain selectors for each chain ID.
+     * @param ccipRouter The address of the CCIP router.
+     * @param messageSenders The message senders for each chain selector.
+     * @param chainIds The chain IDs for each chain selector.
+     * @param chainSelectors The chain selectors for each chain ID.
      * @dev The arrays must have the same length, because if an entrypoint is present in a chain,
      *      we should also add it's id and ccip selector for processing.
      */
     constructor(
-        address router_,
-        address[] memory MESSAGE_SENDERS_,
-        uint256[] memory CHAIN_IDS_,
-        uint64[] memory CHAIN_SELECTORS_
-    ) CCIPReceiver(router_) {
+        address ccipRouter,
+        address[] memory messageSenders,
+        uint256[] memory chainIds,
+        uint64[] memory chainSelectors
+    ) CCIPReceiver(ccipRouter) {
         require(
-            MESSAGE_SENDERS_.length == CHAIN_SELECTORS_.length && CHAIN_IDS_.length == CHAIN_SELECTORS_.length,
+            messageSenders.length == chainSelectors.length && chainIds.length == chainSelectors.length,
             ArrayLengthMismatch()
         );
 
-        for (uint256 i = 0; i < MESSAGE_SENDERS_.length; i++) {
-            MESSAGE_SENDERS[CHAIN_SELECTORS_[i]] = MESSAGE_SENDERS_[i];
-            CHAIN_IDS[CHAIN_SELECTORS_[i]] = CHAIN_IDS_[i];
-            CHAIN_SELECTORS[CHAIN_IDS_[i]] = CHAIN_SELECTORS_[i];
+        for (uint256 i = 0; i < messageSenders.length; i++) {
+            MESSAGE_SENDERS[chainSelectors[i]] = messageSenders[i];
+            CHAIN_IDS[chainSelectors[i]] = chainIds[i];
+            CHAIN_SELECTORS[chainIds[i]] = chainSelectors[i];
         }
     }
 
@@ -84,7 +87,7 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
         address /* from */,
         bytes memory data
     ) external onlyTrustedSender(chainId) {
-        processReceivedMessage(
+        _processReceivedMessage(
             Client.Any2EVMMessage({
                 messageId: bytes32(0),
                 sourceChainSelector: CHAIN_SELECTORS[chainId],
@@ -99,7 +102,7 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
      * @inheritdoc CCIPReceiver
      */
     function _ccipReceive(Client.Any2EVMMessage memory message) internal override {
-        processReceivedMessage(message);
+        _processReceivedMessage(message);
     }
 
     /**
@@ -107,7 +110,7 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
      * @param message The received message.
      * @dev Decodes the incoming message and calls the processMessageFromReceiver function of the `to` address.
      */
-    function processReceivedMessage(Client.Any2EVMMessage memory message) internal {
+    function _processReceivedMessage(Client.Any2EVMMessage memory message) internal {
         address messageSender = abi.decode(message.sender, (address));
 
         require(messageSender == MESSAGE_SENDERS[message.sourceChainSelector], InvalidSender());

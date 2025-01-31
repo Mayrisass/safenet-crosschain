@@ -3,6 +3,7 @@ pragma solidity 0.8.28;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+// solhint-disable-next-line no-unused-import
 import {BaseGuard, Guard} from "@safe-global/safe-contracts/contracts/base/GuardManager.sol";
 import {ISafe, Enum} from "./interfaces/ISafe.sol";
 
@@ -96,6 +97,7 @@ contract SafenetGuard is BaseGuard, Ownable {
 
         // First, check if either the guarantor is disabled (set to `address(0)`) or if they are the transaction origin
         // meaning that we have an implicit approval and do not need to verify an additional signature on-chain.
+        // solhint-disable-next-line avoid-tx-origin
         if (_guarantor == address(0) || _guarantor == tx.origin || msgSender == _guarantor || msgSender == entryPoint) {
             return;
         }
@@ -134,10 +136,12 @@ contract SafenetGuard is BaseGuard, Ownable {
         require(approvedAfter != 0 && block.timestamp >= approvedAfter, NotApproved());
     }
 
+    /* solhint-disable no-empty-blocks */
     /**
      * @inheritdoc Guard
      */
     function checkAfterExecution(bytes32, bool) external override {}
+    /* solhint-enable no-empty-blocks */
 
     /**
      * @notice Set a new guarantor address. Only one guarantor can be configured at a time; the previously configured

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-only
 /* solhint-disable one-contract-per-file */
-pragma solidity >=0.7.0 <0.9.0;
+pragma solidity 0.8.28;
 
 import {SafeStorage} from "@safe-global/safe-contracts/contracts/libraries/SafeStorage.sol";
 import {ISafe} from "../interfaces/ISafe.sol";
@@ -16,20 +16,22 @@ contract SafenetSetup is SafeStorage {
      * @dev Address of the contract.
      *      This is used to ensure that the contract is only ever `DELEGATECALL`-ed.
      */
-    address private immutable SELF;
+    address private immutable _SELF;
+
+    error OnlyDelegateCall();
 
     /**
      * @notice Initializes a new {SafeToL2Setup} instance.
      */
     constructor() {
-        SELF = address(this);
+        _SELF = address(this);
     }
 
     /**
      * @notice Modifier ensure a function is only called via `DELEGATECALL`. Will revert otherwise.
      */
     modifier onlyDelegateCall() {
-        require(address(this) != SELF, "SafenetSetup should only be called via delegatecall");
+        require(address(this) != _SELF, OnlyDelegateCall());
         _;
     }
 
@@ -81,7 +83,7 @@ contract SafenetSetup is SafeStorage {
             return (0x0000000000000000000000000000000000000000, 0x0000000000000000000000000000000000000000); // TODO changeme
         // Hardhat
         if (chainId == 31337)
-            return (0x41619Cb965574675e6fBbf97EDF2577D3089f472, 0xC4E75a07e6331F36906C8d10a1a09bacc45BF086); // TODO changeme
+            return (0x41619Cb965574675e6fBbf97EDF2577D3089f472, 0xeb935A077f696eb54e9Fa1aC84700514b2044E70); // TODO changeme
 
         return (address(0), address(0));
     }

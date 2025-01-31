@@ -28,7 +28,7 @@ describe('SafenetSetup', function () {
     const [owner] = await ethers.getSigners()
 
     // We need to deploy the guard because when the guard is enabled, there's an ERC-165 interface check inside the Safe contract
-    const { guard } = await deployGuard({ manager: owner })
+    const { guard } = await deployGuard({ manager: owner.address })
 
     // Deploy SafenetSetup
     const { safenetSetup } = await deploySafenetSetup()

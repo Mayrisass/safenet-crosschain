@@ -3,17 +3,18 @@ pragma solidity 0.8.28;
 
 import {IERC165} from "@openzeppelin/contracts/interfaces/IERC165.sol";
 import {ISafenetGuarantee} from "./ISafenetGuarantee.sol";
-import {Attestation} from "../libraries/Attestation.sol";
 
 /**
  * @title Safenet Protocol Guarantee Interface
  */
 interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
+    /* solhint-disable func-name-mixedcase */
     /**
      * @notice The delay for scheduled fee updates.
      * @return delay The delay.
      */
-    function delay() external view returns (uint256);
+    function DELAY() external view returns (uint256);
+    /* solhint-enable func-name-mixedcase */
 
     /**
      * @notice Fee configuration for a token on a chain.

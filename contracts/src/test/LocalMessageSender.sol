@@ -31,7 +31,7 @@ contract LocalMessageSender is IMessageSender, Ownable {
     /**
      * @inheritdoc IMessageSender
      */
-    function getMessageFee(uint256 chainId, address to, bytes memory data) external view returns (uint256) {
+    function getMessageFee(uint256, address, bytes memory) external view returns (uint256) {
         return messageFee;
     }
 

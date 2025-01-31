@@ -4,11 +4,8 @@ pragma solidity 0.8.28;
 import {ISafenetAttestationHandler} from "./interfaces/ISafenetAttestationHandler.sol";
 import {IMessageSender} from "./interfaces/IMessageSender.sol";
 import {IMessageProcessor} from "./interfaces/IMessageProcessor.sol";
-import {IRecorder} from "./interfaces/IRecorder.sol";
-import {ISafe} from "./interfaces/ISafe.sol";
 import {Attestation} from "./libraries/Attestation.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {IERC20} from "@openzeppelin/contracts/interfaces/IERC20.sol";
 import {ISafenetGuarantee} from "./interfaces/ISafenetGuarantee.sol";
 import {ISafenetUserGuaranteesHandler} from "./interfaces/ISafenetUserGuaranteesHandler.sol";
 import {Settlement} from "./libraries/Settlement.sol";
@@ -79,7 +76,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     /**
      * @notice Mapping of recorded attestation hashes known to the attestation handler.
      */
-    mapping(bytes32 attestationHash => bool recorded) private attestations;
+    mapping(bytes32 attestationHash => bool recorded) private _attestations;
 
     /**
      * @notice Mapping of settlement channels for sending message to settlement contracts in different chains.
@@ -328,7 +325,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         // Or this is the responsibility of the settlement contract? Or both?
 
         // Check if the attestation hash is recorded in the attestation handler
-        require(attestations[attestationHash], AttestationNotRecorded());
+        require(_attestations[attestationHash], AttestationNotRecorded());
 
         Attestation.Handle memory attestationHandle = Attestation.Handle(
             attestationHash,
@@ -386,7 +383,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         require(data.length == 32, InvalidCrossChainMessageDataLength());
 
         bytes32 attestationHash = abi.decode(data, (bytes32));
-        attestations[attestationHash] = true;
+        _attestations[attestationHash] = true;
 
         emit SafenetAttestationRecorded(attestationHash);
     }
@@ -395,6 +392,6 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      * @inheritdoc ISafenetAttestationHandler
      */
     function attestationRecorded(bytes32 attestationHash) external view returns (bool) {
-        return attestations[attestationHash];
+        return _attestations[attestationHash];
     }
 }

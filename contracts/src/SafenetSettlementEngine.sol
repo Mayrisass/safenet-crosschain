@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-only
-pragma solidity ^0.8.20;
+pragma solidity 0.8.28;
 
 import {ISettlementEngine} from "./interfaces/ISettlementEngine.sol";
 import {IMessageProcessor} from "./interfaces/IMessageProcessor.sol";
@@ -203,11 +203,11 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
         // Transfer the amount to the receiver. If the settlement was challenged,
         // the challenger's collateral is returned to the receiver.
         bool wasChallenged = _settlements[settlementHash].challenger != address(0);
-        returnCollateral(_settlements[settlementHash].initiator, wasChallenged);
+        _returnCollateral(_settlements[settlementHash].initiator, wasChallenged);
 
         // Transfer the settlement amount to the receiver
         require(
-            transferTokenFromSafe(
+            _transferTokenFromSafe(
                 settlement.debit.safe,
                 settlement.debit.token,
                 settlement.liquidityProvider,
@@ -218,7 +218,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
 
         // Transfer the fee to the fee beneficiary
         require(
-            transferTokenFromSafe(
+            _transferTokenFromSafe(
                 settlement.debit.safe,
                 settlement.debit.token,
                 settlement.debit.feeBeneficiary,
@@ -243,7 +243,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
 
         _settlements[settlementHash].status = Settlement.State.INVALID;
 
-        returnCollateral(_settlements[settlementHash].challenger, true);
+        _returnCollateral(_settlements[settlementHash].challenger, true);
         emit SettlementInvalidated(settlementHash);
     }
 
@@ -254,7 +254,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @param wasChallenged Whether the collateral was challenged. If true,
      *                      we return the challenger's collateral to the recipient
      */
-    function returnCollateral(address recipient, bool wasChallenged) internal {
+    function _returnCollateral(address recipient, bool wasChallenged) internal {
         // If the settlement was challenged, the recipient gets both collaterals: processor's and challenger's
         // Shifting by 1 bit is equivalent to multiplying by 2 and shifting by 0 is equivalent to multiplying by 1
         uint256 value = uint256(settlementEngineParams.collateral) << (wasChallenged ? 1 : 0);
@@ -273,7 +273,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @param amount The amount of tokens/ETH to transfer
      * @return success Boolean indicating whether the transfer was successful
      */
-    function transferTokenFromSafe(
+    function _transferTokenFromSafe(
         address safe,
         address token,
         address to,

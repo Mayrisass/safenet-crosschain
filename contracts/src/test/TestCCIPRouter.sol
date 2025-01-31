@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0
-pragma solidity ^0.8.20;
+pragma solidity 0.8.28;
 
 import {IRouterClient} from "@chainlink/contracts-ccip/src/v0.8/ccip/interfaces/IRouterClient.sol";
 import {Client} from "@chainlink/contracts-ccip/src/v0.8/ccip/libraries/Client.sol";
@@ -18,7 +18,9 @@ contract TestCCIPRouter is IRouterClient, Ownable {
         messageFee = fee;
     }
 
-    function isChainSupported(uint64 destChainSelector) external view returns (bool supported) {}
+    function isChainSupported(uint64) external view returns (bool supported) {
+        return true;
+    }
 
     function getFee(
         uint64 /* destinationChainSelector */,

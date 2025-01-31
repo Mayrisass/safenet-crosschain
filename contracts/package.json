@@ -6,7 +6,7 @@
     "build": "hardhat compile",
     "build:ts:typecheck": "tsc --noEmit",
     "lint": "npm run lint:sol && npm run lint:ts",
-    "lint:sol": "solhint 'src/**/*.sol'",
+    "lint:sol": "solhint 'src/**/*.sol' --max-warnings 0",
     "lint:ts": "eslint",
     "lint:fix": "npm run lint:fix:sol && npm run lint:fix:ts",
     "lint:fix:sol": "prettier -w src/ && solhint 'src/**/*.sol' --fix --noPrompt",
@@ -31,7 +31,7 @@
     "@safe-global/safe-singleton-factory": "^1.0.36",
     "dotenv": "^16.4.5",
     "hardhat": "^2.22.16",
-    "solhint": "^5.0.3",
+    "solhint": "^5.0.5",
     "solhint-plugin-prettier": "^0.1.0"
   },
   "overrides": {

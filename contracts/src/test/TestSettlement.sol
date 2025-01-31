@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0
-pragma solidity ^0.8.20;
+pragma solidity 0.8.28;
 
 import {Settlement} from "../libraries/Settlement.sol";
 import {Attestation} from "../libraries/Attestation.sol";

@@ -16,10 +16,13 @@ contract CCIPMessageSender is IMessageSender {
      */
     address public immutable ROUTER;
 
+    /* solhint-disable var-name-mixedcase */
     /**
      * @notice Mapping of chain IDs to chain selectors.
+     * @dev Can only be set in the constructor.
      */
     mapping(uint256 chainId => uint64 chainSelector) public CHAIN_SELECTORS;
+    /* solhint-enable var-name-mixedcase */
 
     /**
      * @notice Error indicating that the array lengths do not match.
@@ -27,19 +30,19 @@ contract CCIPMessageSender is IMessageSender {
     error ChainArrayLengthMismatch();
 
     /**
-     * @param router_ The address of the CCIP router.
-     * @param CHAIN_IDS_ The chain IDs for each chain selector.
-     * @param CHAIN_SELECTORS_ The chain selectors for each chain ID.
+     * @param ccipRouter The address of the CCIP router.
+     * @param chainIds The chain IDs for each chain selector.
+     * @param chainSelectors The chain selectors for each chain ID.
      * @dev The arrays must have the same length for chain ids to chain selector mapping.
      */
-    constructor(address router_, uint256[] memory CHAIN_IDS_, uint64[] memory CHAIN_SELECTORS_) {
-        require(CHAIN_IDS_.length == CHAIN_SELECTORS_.length, ChainArrayLengthMismatch());
+    constructor(address ccipRouter, uint256[] memory chainIds, uint64[] memory chainSelectors) {
+        require(chainIds.length == chainSelectors.length, ChainArrayLengthMismatch());
 
-        for (uint256 i = 0; i < CHAIN_IDS_.length; i++) {
-            CHAIN_SELECTORS[CHAIN_IDS_[i]] = CHAIN_SELECTORS_[i];
+        for (uint256 i = 0; i < chainIds.length; i++) {
+            CHAIN_SELECTORS[chainIds[i]] = chainSelectors[i];
         }
 
-        ROUTER = router_;
+        ROUTER = ccipRouter;
     }
 
     /**

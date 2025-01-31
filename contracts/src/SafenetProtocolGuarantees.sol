@@ -5,7 +5,6 @@ import {ISafenetGuarantee} from "./interfaces/ISafenetGuarantee.sol";
 import {ISafenetProtocolGuarantees} from "./interfaces/ISafenetProtocolGuarantees.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Attestation} from "./libraries/Attestation.sol";
-import {ISafenetAttestationHandler} from "./interfaces/ISafenetAttestationHandler.sol";
 
 /**
  * @title Safenet Protocol Guarantee
@@ -13,14 +12,14 @@ import {ISafenetAttestationHandler} from "./interfaces/ISafenetAttestationHandle
  */
 contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     /**
+     * @inheritdoc ISafenetProtocolGuarantees
+     */
+    uint256 public immutable DELAY;
+
+    /**
      * @notice The base value for ratio calculations.
      */
     uint256 public constant BASE = 1e18;
-
-    /**
-     * @notice The delay for scheduled fee updates.
-     */
-    uint256 public immutable delay;
 
     /**
      * @notice Mapping of protocol guarantees that have been proven.
@@ -38,11 +37,11 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     mapping(uint256 chainId => mapping(address token => ScheduledFeeConfigUpdate)) public scheduledFeeUpdates;
 
     /**
-     * @param DAO The address of the DAO that can configure the protocol guarantees.
+     * @param dao The address of the DAO that can configure the protocol guarantees.
      * @param _delay The delay for scheduled fee updates.
      */
-    constructor(address DAO, uint256 _delay) Ownable(DAO) {
-        delay = _delay;
+    constructor(address dao, uint256 _delay) Ownable(dao) {
+        DELAY = _delay;
     }
 
     /**
@@ -50,7 +49,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
      */
     function scheduleFeeUpdate(uint256 chainId, address token, FeeConfig memory feeConfig) external onlyOwner {
         require(scheduledFeeUpdates[chainId][token].validAt == 0, FeeUpdateAlreadyScheduled());
-        uint256 validAt = block.timestamp + delay;
+        uint256 validAt = block.timestamp + DELAY;
         scheduledFeeUpdates[chainId][token] = ScheduledFeeConfigUpdate({newFeeConfig: feeConfig, validAt: validAt});
         emit FeeUpdateScheduled(chainId, token, feeConfig, validAt);
     }

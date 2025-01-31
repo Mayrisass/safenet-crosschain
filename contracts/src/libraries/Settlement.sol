@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0
-pragma solidity ^0.8.20;
+pragma solidity 0.8.28;
 
 import {Attestation} from "./Attestation.sol";
 
@@ -12,7 +12,8 @@ library Settlement {
      * @dev keccak256("EIP712Domain(uint256 chainId,address verifyingContract)")
      *      = 0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218
      */
-    bytes32 constant DOMAIN_SEPARATOR_TYPEHASH = 0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218;
+    bytes32 public constant DOMAIN_SEPARATOR_TYPEHASH =
+        0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218;
 
     /**
      * @dev keccak256(
@@ -20,7 +21,7 @@ library Settlement {
      * "Debit(uint256 chainId,address safe,address token,uint256 amount,address feeBeneficiary,uint256 feeAmount)"
      * ) = 0x9fd00f11eae5346c92e48f5fc80fbd99d8656d07a84d481f1a9f28cca795aafb
      */
-    bytes32 constant SETTLEMENT_TYPEHASH = 0x9fd00f11eae5346c92e48f5fc80fbd99d8656d07a84d481f1a9f28cca795aafb;
+    bytes32 public constant SETTLEMENT_TYPEHASH = 0x9fd00f11eae5346c92e48f5fc80fbd99d8656d07a84d481f1a9f28cca795aafb;
 
     /**
      * @notice The state of the settlement.

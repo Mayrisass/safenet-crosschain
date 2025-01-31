@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0
-pragma solidity ^0.8.22;
+/* solhint-disable one-contract-per-file */
+pragma solidity 0.8.28;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 
@@ -14,12 +15,14 @@ contract TestERC20 is ERC20 {
 }
 
 contract TestRevertingERC20 is ERC20 {
+    error Reverting();
+
     constructor() ERC20("SafenetRevertingToken", "RNET") {
         _mint(msg.sender, 100 ether);
     }
 
-    function transfer(address to, uint256 amount) public override returns (bool) {
-        revert("Reverting");
+    function transfer(address, uint256) public override returns (bool) {
+        revert Reverting();
     }
 }
 
@@ -28,7 +31,7 @@ contract TestERC20WithReturnData is ERC20 {
         _mint(msg.sender, 100 ether);
     }
 
-    function transfer(address to, uint256 amount) public pure override returns (bool) {
+    function transfer(address, uint256) public pure override returns (bool) {
         return false;
     }
 }
@@ -44,7 +47,7 @@ contract TestERC20WithGibberishReturnData {
         decimals = 18;
     }
 
-    function transfer(address to, uint256 amount) public pure returns (bytes memory) {
+    function transfer(address, uint256) public pure returns (bytes memory) {
         return bytes("Gibberish");
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0
-pragma solidity ^0.8.20;
+pragma solidity 0.8.28;
 
 import {Attestation} from "../libraries/Attestation.sol";
 import {ISafenetGuarantee} from "./ISafenetGuarantee.sol";
@@ -228,10 +228,12 @@ interface ISafenetAttestationHandler {
      */
     error UpdateAlreadyScheduled();
 
+    /* solhint-disable func-name-mixedcase */
     /**
      * @notice Gets the delay for the protocol guarantees & settlement channel update.
      */
     function DELAY() external view returns (uint256);
+    /* solhint-enable func-name-mixedcase */
 
     /**
      * @notice Gets the address of the protocol guarantee.

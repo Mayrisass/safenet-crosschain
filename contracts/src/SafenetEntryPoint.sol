@@ -49,7 +49,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
     /**
      * @notice Mapping from an attestation hash and the timestamp when it was recorded.
      */
-    mapping(bytes32 attestationHash => uint256 timestamp) attestations;
+    mapping(bytes32 attestationHash => uint256 timestamp) internal _attestations;
 
     /**
      * @param relayer The address of the account that relays Safenet actions.
@@ -82,7 +82,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
      * @param attestationHash The hash of the attestation.
      */
     modifier onlyRecordedAttestation(bytes32 attestationHash) {
-        require(attestations[attestationHash] != 0, AttestationNotFound());
+        require(_attestations[attestationHash] != 0, AttestationNotFound());
         _;
     }
 
@@ -125,7 +125,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
             records: records
         });
         bytes32 attestationHash = Attestation.getAttestationHash(ATTESTATION_DOMAIN, attestation);
-        attestations[attestationHash] = block.timestamp;
+        _attestations[attestationHash] = block.timestamp;
 
         emit SafenetAttestation(attestationHash, attestation);
     }

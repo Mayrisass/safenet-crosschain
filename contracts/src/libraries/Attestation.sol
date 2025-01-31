@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0
-pragma solidity ^0.8.20;
+pragma solidity 0.8.28;
 
 /**
  * @title Attestation Library
@@ -10,13 +10,14 @@ library Attestation {
      * @dev keccak256("EIP712Domain(uint256 chainId,address verifyingContract)")
      *      = 0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218
      */
-    bytes32 constant DOMAIN_SEPARATOR_TYPEHASH = 0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218;
+    bytes32 public constant DOMAIN_SEPARATOR_TYPEHASH =
+        0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218;
 
     /**
      * @dev keccak256("Spend(address token,uint256 amount)") =
      *          0x0ccbf941e10c27b17bec6be978cc34ae661be829854567f12977f4c35519bcb8
      */
-    bytes32 constant SPEND_TYPEHASH = 0x0ccbf941e10c27b17bec6be978cc34ae661be829854567f12977f4c35519bcb8;
+    bytes32 public constant SPEND_TYPEHASH = 0x0ccbf941e10c27b17bec6be978cc34ae661be829854567f12977f4c35519bcb8;
 
     /**
      * @dev keccak256(abi.encodePacked(
@@ -30,13 +31,13 @@ library Attestation {
      *          ")")) =
      *      0xa3dce4ff531584d5f74f2cdf9c1f5ec8f18c36e3d998666969b8861a11ee8a39
      */
-    bytes32 constant DEBIT_TYPEHASH = 0xa3dce4ff531584d5f74f2cdf9c1f5ec8f18c36e3d998666969b8861a11ee8a39;
+    bytes32 public constant DEBIT_TYPEHASH = 0xa3dce4ff531584d5f74f2cdf9c1f5ec8f18c36e3d998666969b8861a11ee8a39;
 
     /**
      * @dev keccak256("Record(uint8 kind,address recorder,bytes data)") =
      *      0x8aa7bc3afd6907e634ed89e49503d911fd4380bd994daf1b9f55e94e1e6d18ee
      */
-    bytes32 constant RECORD_TYPEHASH = 0x8aa7bc3afd6907e634ed89e49503d911fd4380bd994daf1b9f55e94e1e6d18ee;
+    bytes32 public constant RECORD_TYPEHASH = 0x8aa7bc3afd6907e634ed89e49503d911fd4380bd994daf1b9f55e94e1e6d18ee;
 
     /**
      * @dev keccak256(abi.encodePacked(
@@ -61,7 +62,7 @@ library Attestation {
      *              "Record(uint8 kind,address recorder,bytes data)Spend(address token,uint256 amount)")) =
      *          0x12d6c8d2fe1994a08591acd04d5144b3c4052c991a8b896663b851e99e95ad7c
      */
-    bytes32 constant ATTESTATION_TYPEHASH = 0x12d6c8d2fe1994a08591acd04d5144b3c4052c991a8b896663b851e99e95ad7c;
+    bytes32 public constant ATTESTATION_TYPEHASH = 0x12d6c8d2fe1994a08591acd04d5144b3c4052c991a8b896663b851e99e95ad7c;
 
     /**
      * @notice The attestation details (V1)
