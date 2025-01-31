@@ -561,7 +561,7 @@ describe('SafenetSettlementEngine', function () {
         })
       )
         .to.emit(settlementEngine, 'SettlementChallenged')
-        .withArgs(settlementHash)
+        .withArgs(settlementHash, other)
     })
   })
 

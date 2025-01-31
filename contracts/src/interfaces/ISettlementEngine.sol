@@ -28,8 +28,9 @@ interface ISettlementEngine {
     /**
      * @notice Event emitted when a settlement is challenged.
      * @param settlementHash The hash of the settlement.
+     * @param challenger The address of the challenger.
      */
-    event SettlementChallenged(bytes32 settlementHash);
+    event SettlementChallenged(bytes32 settlementHash, address challenger);
 
     /**
      * @notice Event emitted when a settlement is proven.

@@ -168,7 +168,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
             status: Settlement.State.CHALLENGED
         });
 
-        emit SettlementChallenged(settlementHash);
+        emit SettlementChallenged(settlementHash, msg.sender);
     }
 
     /**
