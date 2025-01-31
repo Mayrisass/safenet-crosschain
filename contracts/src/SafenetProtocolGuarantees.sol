@@ -23,14 +23,9 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     uint256 public immutable delay;
 
     /**
-     * @notice The attestation handler contract.
-     */
-    address public attestationHandler;
-
-    /**
      * @notice Mapping of protocol guarantees that have been proven.
      */
-    mapping(bytes32 attestationHash => bool proven) public protocolGuarantees;
+    mapping(bytes32 attestationHash => bool proven) public provenAttestations;
 
     /**
      * @notice Mapping of fee configurations for tokens on chains.
@@ -48,23 +43,6 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
      */
     constructor(address DAO, uint256 _delay) Ownable(DAO) {
         delay = _delay;
-    }
-
-    /**
-     * @notice Ensure that the caller is the attestation handler.
-     */
-    modifier onlyAttestationHandler() {
-        require(msg.sender == attestationHandler, OnlyAttestationHandler(msg.sender));
-        _;
-    }
-
-    /**
-     * @inheritdoc ISafenetProtocolGuarantees
-     */
-    function updateAttestationHandler(address newAttestationHandler) external onlyOwner {
-        address oldAttestationHandler = attestationHandler;
-        attestationHandler = newAttestationHandler;
-        emit AttestationHandlerUpdated(oldAttestationHandler, newAttestationHandler);
     }
 
     /**
@@ -100,11 +78,8 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     /**
      * @inheritdoc ISafenetGuarantee
      */
-    function prove(
-        Attestation.Handle memory attestationHandle,
-        bytes calldata data
-    ) external override onlyAttestationHandler {
-        require(!protocolGuarantees[attestationHandle.attestationHash], AttestationAlreadyProven());
+    function prove(Attestation.Handle memory attestationHandle, bytes calldata data) external override {
+        require(!provenAttestations[attestationHandle.attestationHash], AttestationAlreadyProven());
 
         // Decode the data to get the spends and debits struct array.
         // `data` does not contain the Record struct array as it is not required for the proof.
@@ -113,13 +88,6 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
             Attestation.Spend[] memory spends,
             Attestation.Debit[] memory debits
         ) = abi.decode(data, (Attestation.AttestationHeader, Attestation.Spend[], Attestation.Debit[]));
-
-        // Check if the attestation hash is recorded in the attestation handler.
-        // This is the proof from the entrypoint in the spend chain relayed to the attestation handler in the home chain.
-        require(
-            ISafenetAttestationHandler(msg.sender).attestationRecorded(attestationHandle.attestationHash),
-            AttestationNotFound()
-        );
 
         // Check if the spends & debits struct array is included in the attestation
         bytes32 calculatedSpendsRoot = Attestation.hashSpends(spends);
@@ -168,7 +136,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
         // Check if the sum of spends is equal to the sum of debits
         require(spendSum == debitSum, InvalidSpendSum(spendSum, debitSum));
 
-        protocolGuarantees[attestationHandle.attestationHash] = true;
+        provenAttestations[attestationHandle.attestationHash] = true;
         emit ProtocolGuaranteeProven(attestationHandle.attestationHash);
     }
 
@@ -176,7 +144,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
      * @inheritdoc ISafenetGuarantee
      */
     function isAttestationProvenNow(Attestation.Handle memory attestationHandle) external view returns (bool proven) {
-        return protocolGuarantees[attestationHandle.attestationHash];
+        return provenAttestations[attestationHandle.attestationHash];
     }
 
     /**

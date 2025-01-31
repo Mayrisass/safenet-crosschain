@@ -55,23 +55,10 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     event FeeUpdateScheduled(uint256 chainId, address token, FeeConfig feeConfig, uint256 validAt);
 
     /**
-     * @notice Event emitted when the attestation handler is updated.
-     * @param oldHandler The old attestation handler contract address.
-     * @param newHandler The new attestation handler contract address.
-     */
-    event AttestationHandlerUpdated(address oldHandler, address newHandler);
-
-    /**
      * @notice Event emitted when a protocol guarantee is proven.
      * @param attestationHash The hash of the attestation.
      */
     event ProtocolGuaranteeProven(bytes32 attestationHash);
-
-    /**
-     * @notice Attempt to prove a protocol guarantee without the attestation handler as the caller.
-     * @param caller The caller of the function.
-     */
-    error OnlyAttestationHandler(address caller);
 
     /**
      * @notice Attempt to prove a protocol guarantee that has already been proven.
@@ -145,12 +132,6 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
      * @param debitSum The debit sum.
      */
     error InvalidSpendSum(uint256 spendSum, uint256 debitSum);
-
-    /**
-     * @notice Update the attestation handler contract.
-     * @param newHandler The new attestation handler contract address.
-     */
-    function updateAttestationHandler(address newHandler) external;
 
     /**
      * @notice Schedule a fee update for a token on a chain on block.timestamp + delay.

@@ -39,7 +39,6 @@ describe('SafenetProtocolGuarantees', function () {
       messageSender: await messageSender.getAddress(),
       messageReceiver: await messageReceiver.getAddress()
     })
-    await protocolGuarantees.connect(manager).updateAttestationHandler(attestationHandler)
 
     const { entryPoint } = await deployEntryPoint({
       attestationHandler: await attestationHandler.getAddress(),
@@ -169,32 +168,6 @@ describe('SafenetProtocolGuarantees', function () {
       const { protocolGuarantees } = await loadFixture(fixture)
 
       expect(await protocolGuarantees.supportsInterface(ISAFENET_GUARANTEE_INTERFACE_ID)).to.be.true
-    })
-  })
-
-  describe('updateAttestationHandler', function () {
-    it('Should update the attestation handler', async function () {
-      const { manager, protocolGuarantees, attestationHandler, other } = await loadFixture(fixture)
-
-      expect(await protocolGuarantees.attestationHandler()).to.equal(attestationHandler)
-      await protocolGuarantees.connect(manager).updateAttestationHandler(other)
-      expect(await protocolGuarantees.attestationHandler()).to.equal(other)
-    })
-
-    it('Should emit an event', async function () {
-      const { manager, protocolGuarantees, attestationHandler, other } = await loadFixture(fixture)
-
-      await expect(protocolGuarantees.connect(manager).updateAttestationHandler(other))
-        .to.emit(protocolGuarantees, 'AttestationHandlerUpdated')
-        .withArgs(attestationHandler, other)
-    })
-
-    it('Should revert if the caller is not the manager', async function () {
-      const { protocolGuarantees, other } = await loadFixture(fixture)
-
-      await expect(protocolGuarantees.connect(other).updateAttestationHandler(other))
-        .to.be.revertedWithCustomError(protocolGuarantees, 'OwnableUnauthorizedAccount')
-        .withArgs(other.address)
     })
   })
 
@@ -402,25 +375,6 @@ describe('SafenetProtocolGuarantees', function () {
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)).to.be.revertedWithCustomError(
         protocolGuarantees,
         'AttestationAlreadyProven'
-      )
-    })
-
-    it('Should not prove an attestation without attestation known by attestation handler', async function () {
-      const { attestationHandler, protocolGuarantees, attestationV1, attestationHandleV1, attestationHeaderV1 } =
-        await loadFixture(fixture)
-
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
-
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)).to.be.revertedWithCustomError(
-        protocolGuarantees,
-        'AttestationNotFound'
       )
     })
 
@@ -787,25 +741,6 @@ describe('SafenetProtocolGuarantees', function () {
           newAttestationV1.spends.reduce((sum, spend) => sum + spend.amount, 0n),
           newAttestationV1.debits.reduce((sum, debit) => sum + debit.amount, 0n)
         )
-    })
-
-    it('Should not be possible to prove an attestation without attestation handler', async function () {
-      const { other, protocolGuarantees, attestationV1, attestationHandleV1, attestationHeaderV1 } =
-        await loadFixture(fixture)
-
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
-
-      await expect(protocolGuarantees.connect(other).prove(attestationHandleV1, data)).to.be.revertedWithCustomError(
-        protocolGuarantees,
-        'OnlyAttestationHandler'
-      ).withArgs
     })
   })
 })
