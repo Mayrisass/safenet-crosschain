@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { generatePreValidatedSignature } from '@safe-global/protocol-kit/dist/src/utils'
 import {
   AttestationV1Struct,
   EthereumERC20Service,
@@ -8,7 +9,8 @@ import {
   SafeTransactionService,
   Event,
   QueueManager,
-  hashSettlement
+  hashSettlement,
+  EthereumService
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
@@ -20,8 +22,11 @@ import { SafeNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
+import { SimulationService } from '../simulation/simulation.service'
+import { StateObject } from '../simulation/simulation.types'
+import { generateOverrides } from '../simulation/simulation.util'
 import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
-import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
+import { mapSimulationResult, SimulationResultDTO } from './dto/simulation.dto'
 import { mapTransactionDetails, TransactionDetailsDTO } from './dto/transaction-details.dto'
 import { GuaranteeCheck } from './guarantee/guarantee.check'
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
@@ -29,7 +34,6 @@ import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarant
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import {
   EventAlreadyProcessedError,
-  InvalidGuaranteeIdError,
   ProcessorInsufficientBalanceError,
   SkipExecutionConfirmationMissingError
 } from './transaction.error'
@@ -62,6 +66,8 @@ export class TransactionService implements OnModuleInit {
     private readonly transactionMultisigTxParser: TransactionMultisigTxParser,
     @Inject(EthereumERC20Service)
     private readonly ethereumERC20Service: EthereumERC20Service,
+    @Inject(EthereumService)
+    private readonly ethereumService: EthereumService,
     @Inject(SafeTransactionService)
     private readonly safeTransactionService: SafeTransactionService,
     @Inject(TransactionPersistence)
@@ -81,7 +87,9 @@ export class TransactionService implements OnModuleInit {
     @Inject(NoDelegateCallGuaranteeCheck)
     noDelegateCallGuaranteeCheck: NoDelegateCallGuaranteeCheck,
     @Inject(RecipientSignatureGuaranteeCheck)
-    recipientSignatureGuaranteeCheck: RecipientSignatureGuaranteeCheck
+    recipientSignatureGuaranteeCheck: RecipientSignatureGuaranteeCheck,
+    @Inject(SimulationService)
+    private readonly simulationService: SimulationService
   ) {
     this.chainIds = configService.getOrThrow<Array<number>>('chains')
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
@@ -184,70 +192,79 @@ export class TransactionService implements OnModuleInit {
     }
   }
 
-  /**
-   * Simulate a Safenet transaction against the guarantees
-   * @param multisigTx
-   * @returns SafenetTransactionEntity
-   * @throws InvalidGuaranteeIdError
-   */
-  async runGuaranteeChecks(safe: Address, chainId: number, multisigTx: any): Promise<SimulationResultDTO> {
-    // Parse the multisig transaction to get the spends and debits
-    const { debits, spends } = await this.transactionMultisigTxParser.parse({
-      safe,
-      chainId,
-      tx: multisigTx
+  async simulateSafenetAction(transaction: ExecTransactionRequestDTO): Promise<SimulationResultDTO> {
+    const multisigTx = await this.safeTransactionService.getMultisigTransaction(
+      transaction.chainId,
+      transaction.safeTxHash
+    )
+    const preparedTx = await this.parseSafenetTransactionRequest(transaction, multisigTx)
+    const safeInfo = await this.safeTransactionService.loadSafe({
+      chainId: transaction.chainId,
+      safeAddress: transaction.safe
     })
 
-    // Prepare full transient data
-    const execTransactionData: ExecTransactionDTO = {
-      safe,
-      chainId,
-      liquidityProvider: this.processorSafes[chainId],
-      safeTx: {
-        safe,
-        chainId,
-        safeTxHash: multisigTx.safeTxHash as Hash,
-        value: BigInt(multisigTx.value),
-        to: multisigTx.to,
-        data: multisigTx.data as Hex,
-        operation: multisigTx.operation === 0 ? '0' : '1',
-        safeTxGas: BigInt(multisigTx.safeTxGas),
-        baseGas: BigInt(multisigTx.baseGas),
-        gasPrice: BigInt(multisigTx.gasPrice),
-        gasToken: multisigTx.gasToken,
-        refundReceiver: multisigTx.refundReceiver as Address,
-        signatures: multisigTx.signatures as Hex,
-        dataDecoded: multisigTx.dataDecoded
-      },
-      debits,
-      spends,
-      records: []
-    }
+    const latestBlock = await this.ethereumService.getBlock(transaction.chainId)
 
-    const response: SimulationResultDTO = {
-      hasError: false,
-      hasPending: false,
-      results: []
-    }
-
-    const { guarantees } = await this.accountService.getAccountByHandle(safe)
-
-    for (const { guarantee } of guarantees) {
-      const guaranteeCheckService = this.guaranteesCheckServices.get(guarantee)
-      if (!guaranteeCheckService) {
-        throw new InvalidGuaranteeIdError(guarantee)
-      }
-      const result = await guaranteeCheckService.check(execTransactionData)
-      response.results.push(result)
-
-      if (result.status === SimulationResultStatus.failure) {
-        response.hasError = true
-      }
-      if (result.status === SimulationResultStatus.pending) {
-        response.hasPending = true
+    // For now we always override the nonce, threshold and add a on-chain signature such that we can use the pre-validated sig
+    const owner = safeInfo.owners[0]
+    const overrides: Record<string, StateObject> = {
+      [transaction.safe]: {
+        storage: generateOverrides({
+          threshold: 1,
+          nonce: multisigTx.nonce,
+          approvedHashes: [
+            {
+              owner,
+              safeTxHash: transaction.safeTxHash
+            }
+          ]
+        })
       }
     }
-    return response
+    const ownerSignature = generatePreValidatedSignature(owner)
+
+    const simulationResult = await this.simulationService.simulateTransaction({
+      to: this.entrypoints[preparedTx.chainId].address,
+      input: encodeFunctionData({
+        abi: EntryPointAbi,
+        functionName: 'executeSafenetAction',
+        args: [
+          {
+            safe: preparedTx.safe,
+            to: preparedTx.safeTx.to,
+            value: preparedTx.safeTx.value,
+            data: preparedTx.safeTx.data,
+            baseGas: preparedTx.safeTx.baseGas,
+            gasPrice: preparedTx.safeTx.gasPrice,
+            gasToken: preparedTx.safeTx.gasToken,
+            operation: Number(preparedTx.safeTx.operation),
+            refundReceiver: preparedTx.safeTx.refundReceiver,
+            safeTxGas: preparedTx.safeTx.safeTxGas,
+            signatures: ownerSignature.staticPart() as Hex
+          },
+          preparedTx.spends.map((spend) => ({
+            ...spend,
+            token: this.tokens[spend.token][transaction.chainId]
+          })),
+          preparedTx.debits.map((debit) => ({
+            ...debit,
+            chainId: BigInt(debit.chainId),
+            token: this.tokens[debit.token][debit.chainId]
+          })),
+          [], // TODO: figure out records
+          this.processorSafes[transaction.chainId] // liquidity provider
+        ]
+      }),
+      from: this.processorSafes[transaction.chainId], // Pretend that the processor Safe sends the simulation,
+      gas: Number(latestBlock.gasLimit),
+      gas_price: '0',
+      network_id: transaction.chainId.toString(),
+      state_objects: overrides,
+      save: true,
+      save_if_fails: true
+    })
+
+    return mapSimulationResult(simulationResult)
   }
 
   /**
@@ -263,30 +280,17 @@ export class TransactionService implements OnModuleInit {
   }
 
   /**
-   * Execute a Safenet transaction.
-   * This method is executed asynchronously by a worker
-   * @param request ExecTransactionDTO
-   * @param options {nonceIncrement: number} Increment to apply to the processor-safe nonce
-   * @returns SafenetTransactionEntity
-   * @throws ProcessorInsufficientBalanceError
-   * @throws NoGuardError
-   * @throws InsufficientAllowanceError
-   * @throws InvalidGuaranteeIdError
+   * Parses a Safenet transaction request and transforms it into a `ExecTransactionDTO`
+   * This involves computing required spends and debits.
+   *
+   * @param request Request for Safenet tranasction
+   * @param multisigTx The Safe Transaction returned by the transaction service
+   * @returns ExecTransactionDTO
    */
-  async execSafenetTransaction(
+  private async parseSafenetTransactionRequest(
     request: ExecTransactionRequestDTO,
-    options: { nonceIncrement?: number } = { nonceIncrement: 0 }
-  ): Promise<SafenetTransactionEntity> {
-    this.logger.log({ msg: 'execSafenetTransaction', request })
-
-    // Fetch the multisig transaction from the transactions-service
-    const multisigTx = await this.safeTransactionService.getMultisigTransaction(request.chainId, request.safeTxHash)
-    const hasRequiredConfirmations = (multisigTx.confirmations ?? []).length >= multisigTx.confirmationsRequired
-    if (!hasRequiredConfirmations) {
-      // skip execution if the transaction does not have the required number of confirmations
-      throw new SkipExecutionConfirmationMissingError(request)
-    }
-
+    multisigTx: Awaited<ReturnType<SafeTransactionService['getMultisigTransaction']>>
+  ): Promise<ExecTransactionDTO> {
     // Get Safenet account
     const account = await this.accountService.getAccountByHandle(request.safe)
     if (!account.safes.find((safe) => safe.chainId === request.chainId)) {
@@ -308,7 +312,7 @@ export class TransactionService implements OnModuleInit {
     })
 
     // Prepare full transient data
-    const execTransactionData: ExecTransactionDTO = {
+    return {
       safe: request.safe,
       chainId: request.chainId,
       liquidityProvider: this.processorSafes[request.chainId],
@@ -334,6 +338,32 @@ export class TransactionService implements OnModuleInit {
       spends,
       records: []
     }
+  }
+
+  /**
+   * Execute a Safenet transaction.
+   * This method is executed asynchronously by a worker
+   * @param request ExecTransactionDTO
+   * @param options {nonceIncrement: number} Increment to apply to the processor-safe nonce
+   * @returns SafenetTransactionEntity
+   * @throws ProcessorInsufficientBalanceError
+   * @throws NoGuardError
+   * @throws InsufficientAllowanceError
+   * @throws InvalidGuaranteeIdError
+   */
+  async execSafenetTransaction(
+    request: ExecTransactionRequestDTO,
+    options: { nonceIncrement?: number } = { nonceIncrement: 0 }
+  ): Promise<SafenetTransactionEntity> {
+    // Fetch the multisig transaction from the transactions-service
+    const multisigTx = await this.safeTransactionService.getMultisigTransaction(request.chainId, request.safeTxHash)
+    const hasRequiredConfirmations = (multisigTx.confirmations ?? []).length >= multisigTx.confirmationsRequired
+    if (!hasRequiredConfirmations) {
+      // skip execution if the transaction does not have the required number of confirmations
+      throw new SkipExecutionConfirmationMissingError(request)
+    }
+    this.logger.log({ msg: 'execSafenetTransaction', request })
+    const execTransactionData = await this.parseSafenetTransactionRequest(request, multisigTx)
 
     // Run guarantee/security checks
     // TODO: Uncomment this when the guarantee checks are implemented

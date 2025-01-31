@@ -319,18 +319,6 @@ describe('SafenetController (e2e)', () => {
       .expect({ USDC: '999990000', DAI: '1000000000000000000000' })
   })
 
-  it('/tx/simulate/:chainId (POST)', async () => {
-    await registerSafe({ chainId: SRC_CHAIN_ID, safeAddress: SAFE_ADDR })
-    await registerSafe({ chainId: DEST_CHAIN_ID, safeAddress: SAFE_ADDR })
-
-    // Simulate a transaction
-    await request(app.getHttpServer())
-      .post(`/tx/simulate/${DEST_CHAIN_ID}`)
-      .send(PENDING_MULTISIG_TX)
-      .expect(HttpStatus.OK)
-      .expect({ hasError: false, hasPending: false, results: [] })
-  })
-
   it('Safenet lifecycle', async () => {
     await registerSafe({ chainId: SRC_CHAIN_ID, safeAddress: SAFE_ADDR })
     await registerSafe({ chainId: DEST_CHAIN_ID, safeAddress: SAFE_ADDR })

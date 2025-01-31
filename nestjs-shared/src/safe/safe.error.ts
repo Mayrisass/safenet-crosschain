@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import { Address } from 'viem'
+import { Address, Hex } from 'viem'
 
 import { DomainException } from '../exception'
 
@@ -17,6 +17,24 @@ export class AccountDeploymentError extends DomainException {
     super('Could not create account deployment transaction', {
       suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
       context: { chainId }
+    })
+  }
+}
+
+export class TransactionNotFoundError extends DomainException {
+  constructor(chainId: number, safeTxHash: Hex) {
+    super('Safe Transaction not found', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { chainId, safeTxHash }
+    })
+  }
+}
+
+export class InvalidSafeTxHashError extends DomainException {
+  constructor(safeTxHash: string) {
+    super('Invalid safeTxHash', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { safeTxHash }
     })
   }
 }

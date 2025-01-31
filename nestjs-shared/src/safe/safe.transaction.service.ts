@@ -8,7 +8,7 @@ import { z } from 'zod'
 
 import { zc } from '../validation/zod.custom'
 import { ZodValidationError } from '../validation/zod.error'
-import { SafeNotDeployedError } from './safe.error'
+import { InvalidSafeTxHashError, SafeNotDeployedError, TransactionNotFoundError } from './safe.error'
 import { Safe } from './safe.type'
 
 export const KnownContractResponseSchema = z.object({
@@ -83,8 +83,18 @@ export class SafeTransactionService {
    */
   async getMultisigTransaction(chainId: number, safeTxHash: Hash): Promise<SafeMultisigTransactionResponse> {
     const apiKit = this.init(chainId)
-    const tx = await apiKit.getTransaction(safeTxHash)
-    return tx
+    try {
+      const tx = await apiKit.getTransaction(safeTxHash)
+      return tx
+    } catch (error: unknown) {
+      if (error instanceof Error && error.message === 'Not Found') {
+        throw new TransactionNotFoundError(chainId, safeTxHash)
+      }
+      if (error instanceof Error && error.message === 'Invalid safeTxHash') {
+        throw new InvalidSafeTxHashError(safeTxHash)
+      }
+      throw error
+    }
   }
 
   /**

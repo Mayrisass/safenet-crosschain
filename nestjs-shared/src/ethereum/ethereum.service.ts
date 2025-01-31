@@ -109,10 +109,10 @@ export class EthereumService {
    * Get a block
    * Note: Consider using Redis to cache the block for a chainId/blockNumber
    * @param chainId - The chain ID
-   * @param blockNumber - The block number
+   * @param blockNumber - The block number, if none is provided the latest block will be fetched
    * @returns The block
    */
-  async getBlock(chainId: number, blockNumber: bigint): Promise<Block> {
+  async getBlock(chainId: number, blockNumber?: bigint): Promise<Block> {
     return this.getClient(chainId).getBlock({ blockNumber })
   }
 

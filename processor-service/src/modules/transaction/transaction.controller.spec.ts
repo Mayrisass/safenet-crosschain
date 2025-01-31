@@ -4,22 +4,29 @@ import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import {
   CHAINS,
-  generateAccount,
   EthereumERC20Service,
+  SafeTransactionService,
   EthereumService,
-  randomHex
+  randomHex,
+  generateAccount,
+  SAFE_VERSION,
+  TransactionNotFoundError,
+  SafeNotDeployedError
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
 import supertest from 'supertest'
-import { Hex, zeroAddress } from 'viem'
+import { Block, Hex, zeroAddress } from 'viem'
 import { Address } from 'viem'
-import { signMessage } from 'viem/accounts'
 
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { SimulationResultStatus } from './dto/simulation.dto'
+import { SimulationService } from '../simulation/simulation.service'
+import { TenderlySimulation } from '../simulation/simulation.types'
+import { generateOverrides } from '../simulation/simulation.util'
+import { mapSimulationResult } from './dto/simulation.dto'
 import { TransactionModule } from './transaction.module'
 import { FEE_BENEFICIARY } from './transaction.multisigtx.parser'
 
@@ -29,7 +36,7 @@ const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 
-const makePendingMultisigTx = (address: Address): SafeMultisigTransactionResponse => ({
+const makePendingMultisigTx = (): SafeMultisigTransactionResponse => ({
   safe: SAFE_ADDR,
   to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   value: '0',
@@ -48,15 +55,7 @@ const makePendingMultisigTx = (address: Address): SafeMultisigTransactionRespons
   isExecuted: false,
   origin: 'safenet',
   confirmationsRequired: 1,
-  confirmations: [
-    {
-      owner: '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb',
-      submissionDate: '2024-09-24T13:56:30.287748Z',
-      signature:
-        '0x45974d6041b53f61a2e28b8489ce3399b74c7cfffd818280d62e82047dd4834a0acdcd6e1ff27d7423ec3547bd2d43a1d1db853978dbe27c3abfd6d74295d6c820',
-      signatureType: 'ETH_SIGN'
-    }
-  ],
+  confirmations: [],
   trusted: true,
   // BAD TYPES: those are optional but are marked required in the type definition
   executionDate: '',
@@ -68,7 +67,7 @@ const makePendingMultisigTx = (address: Address): SafeMultisigTransactionRespons
       {
         name: 'to',
         type: 'address',
-        value: address
+        value: generateAccount().address
       },
       {
         name: 'amount',
@@ -84,9 +83,13 @@ describe('TransactionController', () => {
   let ethereumService: EthereumService
   let accountService: AccountService
   let balanceService: BalanceService
-  let app: INestApplication
-  let transactionPersistence: TransactionPersistence
+  let simulationService: SimulationService
+  let safeTransactionService: SafeTransactionService
   let configService: ConfigService
+  let app: INestApplication
+  let entrypoints: Record<number, SmartContractConfig>
+  let processorSafes: Record<number, string>
+  let transactionPersistence: TransactionPersistence
   let tokens: Record<string, Record<number, Address>>
 
   beforeEach(async () => {
@@ -103,8 +106,12 @@ describe('TransactionController', () => {
     ethereumService = app.get(EthereumService)
     accountService = app.get<AccountService>(AccountService)
     balanceService = app.get<BalanceService>(BalanceService)
-    transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    simulationService = app.get<SimulationService>(SimulationService)
+    safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     configService = app.get<ConfigService>(ConfigService)
+    entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
+    processorSafes = configService.getOrThrow<Record<number, string>>('processors.safes')
+    transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   })
 
@@ -131,37 +138,96 @@ describe('TransactionController', () => {
         .spyOn(ethereumERC20Service, 'getBalance')
         .mockResolvedValueOnce(1000000000n) // balance on Sepolia
         .mockResolvedValueOnce(0n) // balance on Base Sepolia
+
+      jest.spyOn(ethereumService, 'getBlockNumber').mockResolvedValue(42069n)
+      jest.spyOn(ethereumService, 'getBlock').mockResolvedValue({
+        number: 42069n,
+        gasLimit: 30_000_000n
+      } as unknown as Block)
     })
 
-    it('should return an empty safenet tx simulation result if no guarantees are enabled', async () => {
-      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
-        handle: SAFE_ADDR,
-        guarantees: [],
-        safes: [
-          { chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR },
-          { chainId: CHAIN_ID_BASE_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR }
-        ]
-      })
-
-      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
-        address: token,
-        name: 'USDC',
-        symbol: 'USDC',
-        decimals: 6
-      }))
+    it('should return an error if the safeTxHash does not exist', async () => {
+      const randomHash = randomHex()
+      jest
+        .spyOn(safeTransactionService, 'getMultisigTransaction')
+        .mockRejectedValue(new TransactionNotFoundError(CHAIN_ID_SEPOLIA, randomHash))
 
       await supertest(app.getHttpServer())
         .post(`/tx/simulate/${CHAIN_ID_SEPOLIA}`)
-        .send(makePendingMultisigTx('0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'))
-        .expect(HttpStatus.OK)
-        .expect({
-          hasError: false,
-          hasPending: false,
-          results: []
+        .send({
+          safe: SAFE_ADDR,
+          safeTxHash: randomHash
         })
+        .expect(HttpStatus.NOT_FOUND)
     })
 
-    it('should return a succesful safenet tx simulation result with guarantees enabled', async () => {
+    it('should return an error if the safe does not exist', async () => {
+      const safeTx = makePendingMultisigTx()
+
+      jest.spyOn(safeTransactionService, 'getMultisigTransaction').mockResolvedValue(safeTx)
+      jest
+        .spyOn(safeTransactionService, 'loadSafe')
+        .mockRejectedValue(new SafeNotDeployedError(CHAIN_ID_SEPOLIA, SAFE_ADDR))
+
+      await supertest(app.getHttpServer())
+        .post(`/tx/simulate/${CHAIN_ID_SEPOLIA}`)
+        .send({
+          safe: SAFE_ADDR,
+          safeTxHash: safeTx.safeTxHash
+        })
+        .expect(HttpStatus.NOT_FOUND)
+    })
+
+    it('should return a succesful safenet tx simulation result', async () => {
+      const owners = [generateAccount<Address>().address, generateAccount<Address>().address] as Address[]
+      const safeTx = makePendingMultisigTx()
+
+      jest.spyOn(safeTransactionService, 'getMultisigTransaction').mockResolvedValue(safeTx)
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue({
+        owners,
+        address: SAFE_ADDR,
+        chainId: CHAIN_ID_SEPOLIA,
+        fallbackHandler: generateAccount().address,
+        guard: GUARD_ADDR,
+        modules: [generateAccount().address],
+        nonce: 0,
+        singleton: generateAccount().address,
+        threshold: 1,
+        version: SAFE_VERSION
+      })
+
+      // We do not want to test the actual simulation, therefore we can return some wrong data here
+      const mockSimulation = {
+        contracts: [],
+        generated_access_list: [],
+        simulation: {
+          id: '0000-1234-5678-0000',
+          access_list: null,
+          block_number: 1000,
+          gas_price: '0',
+          created_at: new Date(Date.now()),
+          from: zeroAddress,
+          gas: 0,
+          input: randomHex(),
+          method: 'executeSafenetAction',
+          network_id: CHAIN_ID_SEPOLIA.toString(),
+          owner_id: '123',
+          project_id: '234',
+          queue_origin: '',
+          status: true,
+          to: zeroAddress,
+          transaction_index: 0,
+          value: '0'
+        },
+        transaction: {
+          call_trace: [
+            {
+              input: randomHex()
+            }
+          ]
+        } as unknown as TenderlySimulation['transaction']
+      }
+      const simulationSpy = jest.spyOn(simulationService, 'simulateTransaction').mockResolvedValue(mockSimulation)
       jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
         handle: SAFE_ADDR,
         guarantees: [
@@ -198,50 +264,44 @@ describe('TransactionController', () => {
 
       jest.spyOn(ethereumService, 'getCode').mockResolvedValueOnce(undefined)
 
-      const { address, privateKey } = generateAccount()
-      const request = makePendingMultisigTx(address)
-
-      const recipientSignature = await signMessage({
-        message: { raw: request.safeTxHash as Hex },
-        privateKey: privateKey as Hex
-      })
-
       const response = await supertest(app.getHttpServer())
-        .post(`/tx/simulate/${CHAIN_ID_BASE_SEPOLIA}`)
+        .post(`/tx/simulate/${CHAIN_ID_SEPOLIA}`)
         .send({
-          ...request,
-          confirmations: [
-            ...(request.confirmations || []),
-            {
-              owner: address,
-              signature: recipientSignature,
-              signatureType: 'ETH_SIGN'
-            }
-          ]
+          safe: SAFE_ADDR,
+          safeTxHash: safeTx.safeTxHash
         })
         .expect(HttpStatus.OK)
 
       expect(response.body).toMatchObject({
-        hasError: false,
-        hasPending: true,
-        results: [
-          {
-            guarantee: 'no_delegatecall',
-            status: SimulationResultStatus.success
-          },
-          {
-            guarantee: 'recipient_signature',
-            status: SimulationResultStatus.pending,
-            metadata: {
-              id: expect.any(String),
-              link: expect.any(String)
-            }
-          },
-          {
-            guarantee: 'no_contract_recipient',
-            status: SimulationResultStatus.success
+        simulation: mapSimulationResult(mockSimulation).simulation,
+        transaction: {
+          call_trace: mockSimulation.transaction.call_trace
+        }
+      })
+
+      expect(simulationSpy).toHaveBeenCalledWith({
+        to: entrypoints[CHAIN_ID_SEPOLIA].address,
+        input: expect.any(String),
+        from: processorSafes[CHAIN_ID_SEPOLIA],
+        gas: 30_000_000,
+        gas_price: '0',
+        network_id: CHAIN_ID_SEPOLIA.toString(),
+        state_objects: {
+          [SAFE_ADDR]: {
+            storage: generateOverrides({
+              nonce: safeTx.nonce,
+              threshold: 1,
+              approvedHashes: [
+                {
+                  owner: owners[0],
+                  safeTxHash: safeTx.safeTxHash as Hex
+                }
+              ]
+            })
           }
-        ]
+        },
+        save: true,
+        save_if_fails: true
       })
     })
   })

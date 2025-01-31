@@ -79,7 +79,12 @@ export const ConfigSchema = z
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
     txs_services: z.record(z.coerce.number(), z.string().url()),
     tokens: z.record(z.string(), z.record(z.coerce.number(), zc.address())),
-    events_listener: z.record(z.coerce.number(), EventsListenerConfigSchema).optional()
+    events_listener: z.record(z.coerce.number(), EventsListenerConfigSchema).optional(),
+    tenderly_config: z.object({
+      accountName: z.string().default('safe'),
+      projectName: z.string().default('safe-apps'),
+      accessKey: z.string()
+    })
   })
   .superRefine((data, ctx) => {
     // We should also validate that everything is correctly configured for a particular chain

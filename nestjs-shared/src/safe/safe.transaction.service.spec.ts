@@ -2,18 +2,20 @@ import { HttpStatus } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
 import nock from 'nock'
-import { checksumAddress } from 'viem'
+import { checksumAddress, Hex, padHex } from 'viem'
 import { z } from 'zod'
 
 import { load } from '../config/config.loader'
 import { CHAINS } from '../constants'
 import { randomHex } from '../test/test.utils'
-import { SafeNotDeployedError } from './safe.error'
+import { SafeNotDeployedError, TransactionNotFoundError } from './safe.error'
 import { SafeTransactionService } from './safe.transaction.service'
 
 const CHAIN_ID = CHAINS.BASE_SEPOLIA
 const SAFE_ADDR = '0x407dfFacD9b582cd3867695f16F32615dD82A9F5'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
+const UNKNOWN_SAFE_TX_HASH = padHex('0x01')
+
 const SAFE_INFO_RESPONSE = {
   address: SAFE_ADDR,
   nonce: '5',
@@ -219,10 +221,20 @@ describe('SafeTransactionService', () => {
       nock('https://safe-transaction-base-sepolia.safe.global/')
         .get(`/api/v1/multisig-transactions/${SAFE_TX_HASH}/`)
         .reply(HttpStatus.OK, PENDING_MULTISIG_TXS_RESPONSE.results[0])
+
+      nock('https://safe-transaction-base-sepolia.safe.global/')
+        .get(`/api/v1/multisig-transactions/${UNKNOWN_SAFE_TX_HASH}/`)
+        .reply(HttpStatus.NOT_FOUND)
     })
     it('should load a Safe Multisig transaction', async () => {
       const tx = await safeTransactionService.getMultisigTransaction(CHAIN_ID, SAFE_TX_HASH)
       expect(tx).toEqual(PENDING_MULTISIG_TXS_RESPONSE.results[0])
+    })
+
+    it('should return custom error if tx is not found', async () => {
+      await expect(
+        safeTransactionService.getMultisigTransaction(CHAIN_ID, UNKNOWN_SAFE_TX_HASH as Hex)
+      ).rejects.toThrow(TransactionNotFoundError)
     })
   })
 

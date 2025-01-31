@@ -6,6 +6,7 @@ import { AccountModule } from '../account/account.module'
 import { BalanceModule } from '../balance/balance.module'
 import { PersistenceModule } from '../persistence/persistence.module'
 import { RelayerModule } from '../relayer/relayer.module'
+import { SimulationModule } from '../simulation/simulation.module'
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
 import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
@@ -24,7 +25,8 @@ import { TransactionService } from './transaction.service'
     BalanceModule,
     RelayerModule,
     QueueModule,
-    TypeOrmModule.forFeature([RecipientSignatureRequestEntity])
+    TypeOrmModule.forFeature([RecipientSignatureRequestEntity]),
+    SimulationModule
   ],
   providers: [
     TransactionService,
