@@ -70,7 +70,7 @@ contract CCIPMessageSender is IMessageSender {
         bytes memory dataWithMsgSender = abi.encode(data, msg.sender);
         if (chainId == block.chainid) {
             // current chain id
-            IMessageReceiver(to).receiveMessage(chainId, to, dataWithMsgSender);
+            IMessageReceiver(to).receiveMessage(chainId, msg.sender, dataWithMsgSender);
             emit LocalMessageSent(abi.encode(to));
         } else {
             uint64 destinationChainSelector = CHAIN_SELECTORS[chainId];

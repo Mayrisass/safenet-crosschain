@@ -9,27 +9,27 @@ import {IMessageProcessor} from "../interfaces/IMessageProcessor.sol";
  * @notice Send messages to a contract on the same chain.
  */
 contract LocalMessageReceiver is IMessageReceiver {
-    address messageSender;
+    address public immutable MESSAGE_SENDER;
 
     constructor(address messageSender_) {
-        messageSender = messageSender_;
+        MESSAGE_SENDER = messageSender_;
     }
 
     /**
      * @inheritdoc IMessageReceiver
      */
-    function isTrustedSender(uint256 chainId) public view returns (bool) {
-        return messageSender == msg.sender;
+    function isTrustedSender(uint256 /* chainId */) public view returns (bool) {
+        return MESSAGE_SENDER == msg.sender;
     }
 
     /**
      * @inheritdoc IMessageReceiver
      */
-    function receiveMessage(uint256 chainId, address from, bytes memory data) external {
+    function receiveMessage(uint256 chainId, address /* from */, bytes memory data) external {
         require(isTrustedSender(chainId), InvalidSender());
-        (bytes memory toAndHash, address from) = abi.decode(data, (bytes, address));
-        (address to, bytes memory hash) = abi.decode(toAndHash, (address, bytes));
+        (bytes memory messageProcessorAndHash, address messageSender) = abi.decode(data, (bytes, address));
+        (address messageProcessor, bytes memory hash) = abi.decode(messageProcessorAndHash, (address, bytes));
 
-        IMessageProcessor(to).processMessageFromReceiver(chainId, from, hash);
+        IMessageProcessor(messageProcessor).processMessageFromReceiver(chainId, messageSender, hash);
     }
 }

@@ -6,30 +6,30 @@ import {IMessageReceiver} from "../interfaces/IMessageReceiver.sol";
 import {IMessageProcessor} from "../interfaces/IMessageProcessor.sol";
 
 contract TestMessageReceiver is IMessageReceiver {
-    address messageSender;
+    address public immutable MESSAGE_SENDER;
 
     event MessageProcessed(address to, uint256 chainId, address from, bytes hash);
 
     constructor(address messageSender_) {
-        messageSender = messageSender_;
+        MESSAGE_SENDER = messageSender_;
     }
 
     /**
      * @inheritdoc IMessageReceiver
      */
-    function isTrustedSender(uint256 chainId) public view returns (bool) {
-        return messageSender == msg.sender;
+    function isTrustedSender(uint256 /* chainId */) public view returns (bool) {
+        return MESSAGE_SENDER == msg.sender;
     }
 
     /**
      * @inheritdoc IMessageReceiver
      */
-    function receiveMessage(uint256 chainId, address from, bytes memory data) external {
+    function receiveMessage(uint256 chainId, address /* from */, bytes memory data) external {
         require(isTrustedSender(chainId), InvalidSender());
-        (bytes memory toAndHash, address from) = abi.decode(data, (bytes, address));
-        (address to, bytes memory hash) = abi.decode(toAndHash, (address, bytes));
+        (bytes memory messageProcessorAndHash, address messageSender) = abi.decode(data, (bytes, address));
+        (address messageProcessor, bytes memory hash) = abi.decode(messageProcessorAndHash, (address, bytes));
 
-        IMessageProcessor(to).processMessageFromReceiver(chainId, from, hash);
-        emit MessageProcessed(to, chainId, from, hash);
+        IMessageProcessor(messageProcessor).processMessageFromReceiver(chainId, messageSender, hash);
+        emit MessageProcessed(messageProcessor, chainId, messageSender, hash);
     }
 }

@@ -74,11 +74,11 @@ describe('SafenetAttestationHandler', function () {
     await setBalance(messageReceiverAddress, ethers.parseEther('100'))
     const messageReceiverImpersonator = await ethers.getSigner(messageReceiverAddress)
 
-    const TestReceiverFactory = await ethers.getContractFactory('TestReceiver')
-    const testReceiver = await TestReceiverFactory.deploy(messageReceiver)
+    const TestMessageProcessorFactory = await ethers.getContractFactory('TestMessageProcessor')
+    const testMessageProcessor = await TestMessageProcessorFactory.deploy(messageSender)
     const settlementChannel = {
       messageReceiver: await messageReceiver.getAddress(),
-      settlementContract: await testReceiver.getAddress()
+      settlementContract: await testMessageProcessor.getAddress()
     }
     const settlementChannelHash = ethers.keccak256(
       ethers.AbiCoder.defaultAbiCoder().encode(
@@ -895,20 +895,20 @@ describe('SafenetAttestationHandler', function () {
       } = await loadFixture(fixture)
 
       const CrossChainMessageReceiverFactory = await ethers.getContractFactory('TestMessageReceiver')
-      const TestReceiverFactory = await ethers.getContractFactory('TestReceiver')
+      const TestMessageProcessorFactory = await ethers.getContractFactory('TestMessageProcessor')
 
       const crossChainMessageReceiver1 = await CrossChainMessageReceiverFactory.deploy(messageSender)
-      const testReceiver1 = await TestReceiverFactory.deploy(crossChainMessageReceiver1)
+      const testMessageProcessor1 = await TestMessageProcessorFactory.deploy(crossChainMessageReceiver1)
       const settlementChannel1 = {
         messageReceiver: await crossChainMessageReceiver1.getAddress(),
-        settlementContract: await testReceiver1.getAddress()
+        settlementContract: await testMessageProcessor1.getAddress()
       }
 
       const crossChainMessageReceiver2 = await CrossChainMessageReceiverFactory.deploy(messageSender)
-      const testReceiver2 = await TestReceiverFactory.deploy(crossChainMessageReceiver2)
+      const testMessageProcessor2 = await TestMessageProcessorFactory.deploy(crossChainMessageReceiver2)
       const settlementChannel2 = {
         messageReceiver: await crossChainMessageReceiver2.getAddress(),
-        settlementContract: await testReceiver2.getAddress()
+        settlementContract: await testMessageProcessor2.getAddress()
       }
 
       const homeChainDomainSeparator = await attestation.getDomainSeparator(chainId, attestationHandler)
@@ -954,10 +954,18 @@ describe('SafenetAttestationHandler', function () {
       await protocolGuarantees.connect(manager).prove(attestationHandleV1, ethers.toUtf8Bytes('PROOF'))
 
       await attestationHandler.bridgeVerificationReceipt(attestationV1)
-      const indexHash1 = await testReceiver1.calculateIndexHash(attestationV1.debits[0].chainId, attestationHandler, 1)
-      const indexHash2 = await testReceiver1.calculateIndexHash(attestationV1.debits[1].chainId, attestationHandler, 1)
-      expect(await testReceiver1.hashes(indexHash1)).to.equal(settlementHash1)
-      expect(await testReceiver2.hashes(indexHash2)).to.equal(settlementHash2)
+      const indexHash1 = await testMessageProcessor1.calculateIndexHash(
+        attestationV1.debits[0].chainId,
+        attestationHandler,
+        1
+      )
+      const indexHash2 = await testMessageProcessor1.calculateIndexHash(
+        attestationV1.debits[1].chainId,
+        attestationHandler,
+        1
+      )
+      expect(await testMessageProcessor1.hashes(indexHash1)).to.equal(settlementHash1)
+      expect(await testMessageProcessor2.hashes(indexHash2)).to.equal(settlementHash2)
     })
 
     it('Should not bridge a verification receipt if attestation from spend chain not received', async function () {

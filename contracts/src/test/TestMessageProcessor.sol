@@ -4,11 +4,11 @@ pragma solidity 0.8.28;
 import {IMessageProcessor} from "../interfaces/IMessageProcessor.sol";
 
 /**
- * @title Local Receiver
+ * @title Test Message Processor
  * @notice Accepts local message from IMessageReceiver implemented contract.
  */
-contract TestReceiver is IMessageProcessor {
-    address public immutable messageReceiverContract;
+contract TestMessageProcessor is IMessageProcessor {
+    address public immutable MESSAGE_RECEIVER_CONTRACT;
 
     mapping(uint256 chainId => mapping(address from => uint256 index)) public indexes;
     mapping(bytes32 indexHash => bytes32 hash) public hashes;
@@ -16,7 +16,7 @@ contract TestReceiver is IMessageProcessor {
     event MessageProcessed(bytes32 hash);
 
     constructor(address messageReceiverContract_) {
-        messageReceiverContract = messageReceiverContract_;
+        MESSAGE_RECEIVER_CONTRACT = messageReceiverContract_;
     }
 
     function calculateIndexHash(uint256 chainId, address from, uint256 index) public pure returns (bytes32) {
@@ -27,7 +27,7 @@ contract TestReceiver is IMessageProcessor {
      * @inheritdoc IMessageProcessor
      */
     function processMessageFromReceiver(uint256 chainId, address from, bytes memory data) external {
-        require(msg.sender == messageReceiverContract, UntrustedReceiver());
+        require(msg.sender == MESSAGE_RECEIVER_CONTRACT, UntrustedReceiver());
         uint256 index = ++indexes[chainId][from]; // Index starts from 1
         bytes32 indexHash = calculateIndexHash(chainId, from, index);
         bytes32 hash = abi.decode(data, (bytes32));

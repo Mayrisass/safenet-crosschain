@@ -21,8 +21,8 @@ contract TestCCIPRouter is IRouterClient, Ownable {
     function isChainSupported(uint64 destChainSelector) external view returns (bool supported) {}
 
     function getFee(
-        uint64 destinationChainSelector,
-        Client.EVM2AnyMessage memory message
+        uint64 /* destinationChainSelector */,
+        Client.EVM2AnyMessage memory /* message */
     ) external view returns (uint256 fee) {
         return messageFee;
     }
@@ -32,7 +32,7 @@ contract TestCCIPRouter is IRouterClient, Ownable {
         Client.EVM2AnyMessage calldata message
     ) external payable returns (bytes32 messageId) {
         messageId = keccak256(abi.encode(destinationChainSelector));
-        Client.Any2EVMMessage memory msg = Client.Any2EVMMessage({
+        Client.Any2EVMMessage memory messageToSend = Client.Any2EVMMessage({
             messageId: messageId,
             sourceChainSelector: destinationChainSelector,
             sender: abi.encode(msg.sender),
@@ -40,6 +40,6 @@ contract TestCCIPRouter is IRouterClient, Ownable {
             destTokenAmounts: new Client.EVMTokenAmount[](0)
         });
 
-        CCIPMessageReceiver(abi.decode(message.receiver, (address))).ccipReceive(msg);
+        CCIPMessageReceiver(abi.decode(message.receiver, (address))).ccipReceive(messageToSend);
     }
 }

@@ -77,9 +77,13 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
 
     /**
      * @inheritdoc IMessageReceiver
+     * @dev The `from` address is not used in this implementation, as msg.sender is checked using modifier.
      */
-    function receiveMessage(uint256 chainId, address from, bytes memory data) external onlyTrustedSender(chainId) {
-        require(from == address(this), InvalidFromAddress(from));
+    function receiveMessage(
+        uint256 chainId,
+        address /* from */,
+        bytes memory data
+    ) external onlyTrustedSender(chainId) {
         processReceivedMessage(
             Client.Any2EVMMessage({
                 messageId: bytes32(0),

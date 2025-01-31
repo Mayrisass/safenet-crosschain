@@ -40,8 +40,8 @@ describe('CCIPMessageSender', function () {
     await setBalance(ccipMessageSenderAddress, ethers.parseEther('100'))
     const ccipMessageSenderAddressImpersonator = await ethers.getSigner(ccipMessageSenderAddress)
 
-    const TestReceiverFactory = await ethers.getContractFactory('TestReceiver')
-    const testReceiver = await TestReceiverFactory.deploy(ccipMessageReceiver)
+    const TestMessageProcessorFactory = await ethers.getContractFactory('TestMessageProcessor')
+    const testMessageProcessor = await TestMessageProcessorFactory.deploy(ccipMessageReceiver)
 
     return {
       chainId,
@@ -55,7 +55,7 @@ describe('CCIPMessageSender', function () {
       ccipMessageSender,
       ccipMessageSenderAddressImpersonator,
       ccipMessageReceiver,
-      testReceiver
+      testMessageProcessor
     }
   }
 
@@ -143,47 +143,48 @@ describe('CCIPMessageSender', function () {
 
   describe('CCIP Send & Receive', function () {
     it('Should send the hash correctly', async function () {
-      const { other, debitChains, ccipMessageSender, ccipMessageReceiver, testReceiver } = await loadFixture(fixture)
-      const testReceiverAddr = await testReceiver.getAddress()
+      const { other, debitChains, ccipMessageSender, ccipMessageReceiver, testMessageProcessor } =
+        await loadFixture(fixture)
+      const testMessageProcessorAddr = await testMessageProcessor.getAddress()
       const hashA = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [ethers.hexlify(ethers.randomBytes(32))])
-      const dataA = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testReceiverAddr, hashA])
+      const dataA = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testMessageProcessorAddr, hashA])
       const hashB = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [ethers.hexlify(ethers.randomBytes(32))])
-      const dataB = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testReceiverAddr, hashB])
+      const dataB = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testMessageProcessorAddr, hashB])
       const to = await ccipMessageReceiver.getAddress()
 
       // Local Message
       await ccipMessageSender.connect(other).sendMessage(debitChains[0], to, dataA)
-      let indexHash = await testReceiver.calculateIndexHash(debitChains[0], other, 1)
-      expect(await testReceiver.hashes(indexHash)).to.equal(hashA)
+      let indexHash = await testMessageProcessor.calculateIndexHash(debitChains[0], other, 1)
+      expect(await testMessageProcessor.hashes(indexHash)).to.equal(hashA)
 
       // Cross Chain Message
       await ccipMessageSender.connect(other).sendMessage(debitChains[1], to, dataB)
-      indexHash = await testReceiver.calculateIndexHash(debitChains[1], other, 1)
-      expect(await testReceiver.hashes(indexHash)).to.equal(hashB)
+      indexHash = await testMessageProcessor.calculateIndexHash(debitChains[1], other, 1)
+      expect(await testMessageProcessor.hashes(indexHash)).to.equal(hashB)
     })
 
     it('Should emit all required events', async function () {
-      const { other, debitChains, debitChainSelectors, ccipMessageSender, ccipMessageReceiver, testReceiver } =
+      const { other, debitChains, debitChainSelectors, ccipMessageSender, ccipMessageReceiver, testMessageProcessor } =
         await loadFixture(fixture)
-      const testReceiverAddr = await testReceiver.getAddress()
+      const testMessageProcessorAddr = await testMessageProcessor.getAddress()
       const hashA = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [ethers.hexlify(ethers.randomBytes(32))])
-      const dataA = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testReceiverAddr, hashA])
+      const dataA = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testMessageProcessorAddr, hashA])
       const hashB = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [ethers.hexlify(ethers.randomBytes(32))])
-      const dataB = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testReceiverAddr, hashB])
+      const dataB = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testMessageProcessorAddr, hashB])
       const to = await ccipMessageReceiver.getAddress()
 
       // Local Message
       await expect(ccipMessageSender.connect(other).sendMessage(debitChains[0], to, dataA))
         .to.emit(ccipMessageSender, 'LocalMessageSent')
         .withArgs(ethers.AbiCoder.defaultAbiCoder().encode(['address'], [to]))
-        .to.emit(testReceiver, 'MessageProcessed')
+        .to.emit(testMessageProcessor, 'MessageProcessed')
         .withArgs(hashA)
 
       // Cross Chain Message
       await expect(ccipMessageSender.connect(other).sendMessage(debitChains[1], to, dataB))
         .to.emit(ccipMessageSender, 'CrossChainMessageSent')
         .withArgs(keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint64'], [debitChainSelectors[1]])))
-        .to.emit(testReceiver, 'MessageProcessed')
+        .to.emit(testMessageProcessor, 'MessageProcessed')
         .withArgs(hashB)
     })
 
@@ -197,24 +198,12 @@ describe('CCIPMessageSender', function () {
       ).to.be.revertedWithCustomError(ccipMessageReceiver, 'InvalidSender')
     })
 
-    it('Should only accept messages supposed to be received by the receiver when called locally', async function () {
-      const { debitChains, ccipMessageSenderAddressImpersonator, ccipMessageReceiver } = await loadFixture(fixture)
-      const data = '0x'
-      const to = await ethers.resolveAddress(await ethers.hexlify(ethers.randomBytes(20)))
-
-      await expect(
-        ccipMessageReceiver.connect(ccipMessageSenderAddressImpersonator).receiveMessage(debitChains[0], to, data)
-      )
-        .to.be.revertedWithCustomError(ccipMessageReceiver, 'InvalidFromAddress')
-        .withArgs(to)
-    })
-
     it('Should only accept messages from trusted sender when called cross chain through CCIP Router', async function () {
-      const { other, debitChainSelectors, ccipRouterImpersonator, ccipMessageReceiver, testReceiver } =
+      const { other, debitChainSelectors, ccipRouterImpersonator, ccipMessageReceiver, testMessageProcessor } =
         await loadFixture(fixture)
-      const testReceiverAddr = await testReceiver.getAddress()
+      const testMessageProcessorAddr = await testMessageProcessor.getAddress()
       const hash = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [ethers.hexlify(ethers.randomBytes(32))])
-      const toAndHash = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testReceiverAddr, hash])
+      const toAndHash = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testMessageProcessorAddr, hash])
       const data = ethers.AbiCoder.defaultAbiCoder().encode(['bytes', 'address'], [toAndHash, other.address])
 
       const ccipMessage = {
