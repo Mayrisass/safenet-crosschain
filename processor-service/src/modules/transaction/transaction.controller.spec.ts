@@ -1,18 +1,27 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
-import { CHAINS, generateAccount, EthereumERC20Service, EthereumService } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  generateAccount,
+  EthereumERC20Service,
+  EthereumService,
+  randomHex
+} from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import supertest from 'supertest'
-import { Hex } from 'viem'
+import { Hex, zeroAddress } from 'viem'
 import { Address } from 'viem'
 import { signMessage } from 'viem/accounts'
 
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
+import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SimulationResultStatus } from './dto/simulation.dto'
 import { TransactionModule } from './transaction.module'
+import { FEE_BENEFICIARY } from './transaction.multisigtx.parser'
 
 const CHAIN_ID_BASE_SEPOLIA = CHAINS.BASE_SEPOLIA
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
@@ -76,6 +85,9 @@ describe('TransactionController', () => {
   let accountService: AccountService
   let balanceService: BalanceService
   let app: INestApplication
+  let transactionPersistence: TransactionPersistence
+  let configService: ConfigService
+  let tokens: Record<string, Record<number, Address>>
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -91,6 +103,9 @@ describe('TransactionController', () => {
     ethereumService = app.get(EthereumService)
     accountService = app.get<AccountService>(AccountService)
     balanceService = app.get<BalanceService>(BalanceService)
+    transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    configService = app.get<ConfigService>(ConfigService)
+    tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   })
 
   afterEach(async () => {
@@ -225,6 +240,103 @@ describe('TransactionController', () => {
           {
             guarantee: 'no_contract_recipient',
             status: SimulationResultStatus.success
+          }
+        ]
+      })
+    })
+  })
+
+  describe('/tx/details', () => {
+    it('should return 404 if no transaction found', () => {
+      supertest(app.getHttpServer())
+        .get(`/tx/details/${CHAIN_ID_BASE_SEPOLIA}/${randomHex({ size: 32 })}`)
+        .expect(HttpStatus.NOT_FOUND)
+    })
+
+    it('should return mapped transaction details for existing hashes', async () => {
+      // Create fake account and transaction
+      jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
+
+      await accountService.registerSafe({
+        chainId: CHAINS.SEPOLIA,
+        safeAddress: SAFE_ADDR
+      })
+      await accountService.registerSafe({
+        chainId: CHAINS.BASE_SEPOLIA,
+        safeAddress: SAFE_ADDR
+      })
+
+      const mockSafeTxHash = randomHex({ size: 32 })
+
+      await transactionPersistence.store({
+        status: 'SUBMITTED',
+        fulfillmentTxHash: randomHex({ size: 32 }),
+        chainId: CHAINS.SEPOLIA,
+        debits: [
+          {
+            chainId: CHAINS.BASE_SEPOLIA,
+            amount: 420n,
+            feeAmount: 0n,
+            feeBeneficiary: FEE_BENEFICIARY,
+            index: 0,
+            safe: SAFE_ADDR,
+            token: 'USDC'
+          }
+        ],
+        spends: [
+          {
+            amount: 420n,
+            token: 'USDC'
+          }
+        ],
+
+        liquidityProvider: generateAccount().address,
+        records: [],
+        safe: SAFE_ADDR,
+        safeTx: {
+          baseGas: 0n,
+          gasPrice: 0n,
+          gasToken: zeroAddress,
+          data: '0x',
+          operation: '0',
+          refundReceiver: zeroAddress,
+          safe: SAFE_ADDR,
+          safeTxGas: 0n,
+          safeTxHash: mockSafeTxHash,
+          signatures: randomHex({ size: 65 }),
+          to: randomHex({ size: 20 }),
+          value: 0n,
+          chainId: CHAINS.SEPOLIA
+        }
+      })
+
+      const result = await supertest(app.getHttpServer())
+        .get(`/tx/details/${CHAINS.SEPOLIA}/${mockSafeTxHash}`)
+        .expect(HttpStatus.OK)
+
+      expect(result.body).toEqual({
+        status: 'SUBMITTED',
+        fulfillmentTxHash: expect.any(String),
+        fulfilledAt: null,
+        debits: [
+          {
+            chainId: CHAINS.BASE_SEPOLIA,
+            amount: '420',
+            feeAmount: '0',
+            feeBeneficiary: FEE_BENEFICIARY,
+            safe: SAFE_ADDR,
+            status: 'PENDING',
+            token: tokens['USDC'][CHAINS.BASE_SEPOLIA],
+            executedAt: null,
+            executionTxHash: null,
+            initAt: null,
+            initTxHash: null
+          }
+        ],
+        spends: [
+          {
+            token: tokens['USDC'][CHAINS.SEPOLIA],
+            amount: '420'
           }
         ]
       })

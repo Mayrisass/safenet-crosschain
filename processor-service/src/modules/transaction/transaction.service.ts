@@ -22,6 +22,7 @@ import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { SimulationResultDTO, SimulationResultStatus } from './dto/simulation.dto'
+import { mapTransactionDetails, TransactionDetailsDTO } from './dto/transaction-details.dto'
 import { GuaranteeCheck } from './guarantee/guarantee.check'
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
@@ -452,5 +453,10 @@ export class TransactionService implements OnModuleInit {
     })
 
     return tx
+  }
+
+  async getTransactionByHash(chainId: number, safeTxHash: Hash): Promise<TransactionDetailsDTO> {
+    const transaction = await this.transactionPersistence.getBySafeTxHash(chainId, safeTxHash)
+    return mapTransactionDetails(transaction, this.tokens)
   }
 }

@@ -1,12 +1,13 @@
-import { Body, Controller, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
-import { ChainIdPipe } from '@safe-global/safenet-nestjs-shared'
-import { zodToOpenAPI } from 'nestjs-zod'
-import { zeroAddress } from 'viem'
+import { ChainIdPipe, zc } from '@safe-global/safenet-nestjs-shared'
+import { zodToOpenAPI, ZodValidationPipe } from 'nestjs-zod'
+import { Hash, zeroAddress } from 'viem'
 import { z } from 'zod'
 
 import { SimulationResultDTO, simulationResultDTOSchema, SimulationResultStatus } from './dto/simulation.dto'
+import { TransactionDetailsDTO, transactionDetailsSchema } from './dto/transaction-details.dto'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionScheduler } from './transaction.scheduler'
 import { TransactionService } from './transaction.service'
@@ -121,6 +122,20 @@ export class TransactionController {
     body: any /* change me */
   ): Promise<SimulationResultDTO> {
     return this.transactionService.runGuaranteeChecks(body.safe, chainId, body)
+  }
+
+  @Get('/details/:chainId/:safeTxHash')
+  @ApiResponse({
+    schema: zodToOpenAPI(transactionDetailsSchema),
+    description:
+      'Safenet processor transaction details. Contains infos on the transaction execution and settlement status.'
+  })
+  @ApiOperation({ summary: 'Returns Safenet Processor transaction details' })
+  async getTransactionByHash(
+    @Param('chainId', ChainIdPipe) chainId: number,
+    @Param('safeTxHash', new ZodValidationPipe(zc.hash())) safeTxHash: Hash
+  ): Promise<TransactionDetailsDTO> {
+    return this.transactionService.getTransactionByHash(chainId, safeTxHash)
   }
 
   /**
