@@ -101,7 +101,8 @@ describe('SafenetEntryPoint', function () {
 
   describe('constructor', function () {
     it('Should configure the entry point', async function () {
-      const { attestationHandler, messageSender, entryPoint } = await loadFixture(fixture)
+      const { relayer, attestationHandler, messageSender, entryPoint } = await loadFixture(fixture)
+      expect(await entryPoint.RELAYER()).to.equal(await relayer.getAddress())
       expect(await entryPoint.ATTESTATION_HANDLER()).to.equal(await attestationHandler.getAddress())
       expect(await entryPoint.ATTESTATION_DOMAIN()).to.equal(
         ethers.TypedDataEncoder.hashDomain({
@@ -110,6 +111,14 @@ describe('SafenetEntryPoint', function () {
         })
       )
       expect(await entryPoint.MESSAGE_SENDER()).to.equal(await messageSender.getAddress())
+    })
+
+    it('Should revert on invalid relayer address', async function () {
+      const { attestationHandler, messageSender } = await loadFixture(fixture)
+      const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
+      await expect(
+        SafenetEntryPoint.deploy(ethers.ZeroAddress, attestationHandler, messageSender)
+      ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidRelayer')
     })
 
     it('Should revert on invalid attestation handler address', async function () {
@@ -184,7 +193,7 @@ describe('SafenetEntryPoint', function () {
       const { safeTx } = await hashAndSign({})
 
       await expect(entryPoint.connect(other).executeSafenetAction(safeTx, [], [], [], liquidityProvider))
-        .to.be.revertedWithCustomError(entryPoint, 'OwnableUnauthorizedAccount')
+        .to.be.revertedWithCustomError(entryPoint, 'UnauthorizedCaller')
         .withArgs(other.address)
     })
 

@@ -48,6 +48,11 @@ interface ISafenetEntryPoint {
     event SafenetAttestation(bytes32 indexed attestationHash, Attestation.V1 attestation);
 
     /**
+     * @notice Error indicating that the relayer address is zero.
+     */
+    error InvalidRelayer();
+
+    /**
      * @notice Error indicating that the attestation does not exist.
      */
     error AttestationNotFound();
@@ -62,6 +67,12 @@ interface ISafenetEntryPoint {
      * @notice Error indicating that the attestation handler address on the home chain is zero.
      */
     error InvalidAttestationHandler();
+
+    /**
+     * @notice Error indicating that the caller is not authorized to relay the Safenet action.
+     * @param caller The address of the caller.
+     */
+    error UnauthorizedCaller(address caller);
 
     /**
      * @notice Executes a Safenet action.

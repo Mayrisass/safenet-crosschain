@@ -3,14 +3,7 @@ import { expect } from 'chai'
 import type { BaseContract } from 'ethers'
 import { ethers } from 'hardhat'
 
-import {
-  deployAttestationHandler,
-  deployEntryPoint,
-  deployUserGuaranteesHandler,
-  deployGuard,
-  deployLocalMessageSender,
-  deployProtocolGuarantees
-} from '../deploy'
+import { deployAttestationHandler, deployUserGuaranteesHandler, deployGuard, deployProtocolGuarantees } from '../deploy'
 
 describe('Ownable', function () {
   async function fixture() {
@@ -32,19 +25,12 @@ describe('Ownable', function () {
       userGuaranteesHandler: SafenetUserGuaranteesHandler
     })
 
-    const { entryPoint: SafenetEntryPoint } = await deployEntryPoint({
-      ...(await deployLocalMessageSender()),
-      relayer: owner,
-      attestationHandler: SafenetAttestationHandler
-    })
-
     return {
       owner,
       other,
       SafenetUserGuaranteesHandler,
       SafenetGuard,
       SafenetAttestationHandler,
-      SafenetEntryPoint,
       SafenetProtocolGuarantees
     }
   }
@@ -102,6 +88,5 @@ describe('Ownable', function () {
   suite('SafenetUserGuaranteesHandler')
   suite('SafenetGuard')
   suite('SafenetAttestationHandler')
-  suite('SafenetEntryPoint')
   suite('SafenetProtocolGuarantees')
 })

@@ -6,14 +6,18 @@ import {IMessageSender} from "./interfaces/IMessageSender.sol";
 import {IRecorder} from "./interfaces/IRecorder.sol";
 import {ISafe} from "./interfaces/ISafe.sol";
 import {Attestation} from "./libraries/Attestation.sol";
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {IERC20} from "@openzeppelin/contracts/interfaces/IERC20.sol";
 
 /**
  * @title Safenet Entry Point
  * @notice An entry point contract for executing Safenet actions.
  */
-contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
+contract SafenetEntryPoint is ISafenetEntryPoint {
+    /**
+     * @notice The address of the relayer of the entry point.
+     */
+    address public immutable RELAYER;
+
     /**
      * @notice The address of the attestation handler on the home chain.
      */
@@ -42,9 +46,11 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
      * @param attestationHandler The address of the verifying contract in Home Chain (Guarantee Engine).
      * @param messageSender The address of the home chain message sender to use.
      */
-    constructor(address relayer, address attestationHandler, address messageSender) Ownable(relayer) {
+    constructor(address relayer, address attestationHandler, address messageSender) {
+        require(relayer != address(0), InvalidRelayer());
         require(attestationHandler != address(0), InvalidAttestationHandler());
 
+        RELAYER = relayer;
         ATTESTATION_HANDLER = attestationHandler;
         ATTESTATION_DOMAIN = Attestation.getDomainSeparator(
             IMessageSender(messageSender).destinationChain(),
@@ -71,7 +77,9 @@ contract SafenetEntryPoint is ISafenetEntryPoint, Ownable {
         Attestation.Debit[] memory debits,
         Attestation.Record[] memory records,
         address liquidityProvider
-    ) external onlyOwner {
+    ) external {
+        require(msg.sender == RELAYER, UnauthorizedCaller(msg.sender));
+
         bytes32 safeTxHash = _getSafeTxHash(safeTx);
 
         _record(records, Attestation.RecordKind.PRE);
