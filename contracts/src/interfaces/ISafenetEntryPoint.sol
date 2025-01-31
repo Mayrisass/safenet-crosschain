@@ -69,6 +69,26 @@ interface ISafenetEntryPoint {
     error InvalidAttestationHandler();
 
     /**
+     * @notice Error indicating invalid home chain ID.
+     */
+    error InvalidHomeChainId();
+
+    /**
+     * @notice Error indicating invalid message receiver.
+     */
+    error InvalidMessageReceiver();
+
+    /**
+     * @notice Error indicating invalid message sender.
+     */
+    error InvalidMessageSender();
+
+    /**
+     * @notice Error indicating insufficient message fee.
+     */
+    error InsufficientMessageFee(uint256 messageFee);
+
+    /**
      * @notice Error indicating that the caller is not authorized to relay the Safenet action.
      * @param caller The address of the caller.
      */
@@ -96,5 +116,5 @@ interface ISafenetEntryPoint {
      * @notice Sends the attestation to the home chain.
      * @param attestationHash The hash of the attestation to send.
      */
-    function sendAttestation(bytes32 attestationHash) external;
+    function sendAttestation(bytes32 attestationHash) external payable;
 }

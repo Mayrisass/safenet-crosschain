@@ -2,18 +2,16 @@
 pragma solidity ^0.8.20;
 
 import {ISettlementEngine} from "./interfaces/ISettlementEngine.sol";
-import {IMessageReceiver} from "./interfaces/IMessageReceiver.sol";
+import {IMessageProcessor} from "./interfaces/IMessageProcessor.sol";
 import {Settlement} from "./libraries/Settlement.sol";
 import {ISafe} from "./interfaces/ISafe.sol";
 import {Enum} from "@safe-global/safe-contracts/contracts/common/Enum.sol";
-import {CCIPReceiver} from "@chainlink/contracts-ccip/src/v0.8/ccip/applications/CCIPReceiver.sol";
-import {Client} from "@chainlink/contracts-ccip/src/v0.8/ccip/libraries/Client.sol";
 
 /**
  * @title Safenet Settlement Engine
  * @notice A contract that manages the Safenet settlement process.
  */
-contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
+contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
     /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
     /*                          STRUCTS                           */
     /*.•°:°.´+˚.*°.˚:*.´•*.+°.•°:´*.´•*.•°.•°:°.´:•˚°.*°.˚:*.´+°.•*/
@@ -76,9 +74,15 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
     address public immutable ATTESTATION_HANDLER;
 
     /**
-     * @notice The home chain selector for CCIP.
+     * @notice The home chain ID.
      */
-    uint64 public immutable HOME_CHAIN_SELECTOR;
+    uint256 public immutable HOME_CHAIN_ID;
+
+    /**
+     * @notice ISafenetAttestationHandler
+     * @dev We are using address instead of IMessageReceiver to avoid casting.
+     */
+    address public immutable MESSAGE_RECEIVER;
 
     /**
      * @notice Mapping of settlements to their state.
@@ -93,18 +97,18 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
      * @notice Constructor for the Safenet Settlement Engine.
      * @param _settlementEngineParams The parameters for the settlement engine.
      * @param _attestationHandler The address of the attestation handler.
-     * @param _router The address of the router.
-     * @param _homeChainSelector The home chain selector for CCIP.
+     * @param _homeChainId The home chain Id.
      */
     constructor(
         SettlementEngineParams memory _settlementEngineParams,
         address _attestationHandler,
-        address _router,
-        uint64 _homeChainSelector
-    ) CCIPReceiver(_router) {
+        uint256 _homeChainId,
+        address _messageReceiver
+    ) {
         settlementEngineParams = _settlementEngineParams;
         ATTESTATION_HANDLER = _attestationHandler;
-        HOME_CHAIN_SELECTOR = _homeChainSelector;
+        HOME_CHAIN_ID = _homeChainId;
+        MESSAGE_RECEIVER = _messageReceiver;
     }
 
     /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
@@ -113,6 +117,11 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
 
     modifier onlyWithCollateral() {
         if (msg.value != settlementEngineParams.collateral) revert InvalidCollateral();
+        _;
+    }
+
+    modifier onlyTrustedReceiver() {
+        require(msg.sender == MESSAGE_RECEIVER, UntrustedReceiver());
         _;
     }
 
@@ -291,18 +300,6 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
     }
 
     /**
-     * @notice Marks a settlement. Used on the home chain when the attestation handler can directly verify the settlement.
-     * @dev Reverts if the sender is not the attestation handler
-     * @param settlementHash The hash of the settlement
-     */
-    function proveHomeChainSettlement(bytes32 settlementHash) external {
-        // TODO: Shall we also check the chain id?
-        require(msg.sender == ATTESTATION_HANDLER, InvalidSender());
-
-        _proveSettlement(settlementHash);
-    }
-
-    /**
      * @notice Marks a settlement as proven
      * @dev Reverts if the state is invalid for proof or the proof period has not passed
      * @param settlementHash The hash of the settlement
@@ -322,17 +319,13 @@ contract SafenetSettlementEngine is ISettlementEngine, CCIPReceiver {
     }
 
     /**
-     * @inheritdoc CCIPReceiver
+     * @inheritdoc IMessageProcessor
      */
-    function _ccipReceive(Client.Any2EVMMessage memory message) internal override {
-        // CCIP supports non-evm chains, so we need ensure the source chain selector is the home chain selector
-        // before decoding the sender
-        require(message.sourceChainSelector == HOME_CHAIN_SELECTOR, InvalidSourceChainSelectorForCrossChainMessage());
-        // Verify the sender is the Attestation Handler contract
-        require(abi.decode(message.sender, (address)) == ATTESTATION_HANDLER, InvalidSender());
-        require(message.data.length == 32, InvalidCrossChainMessageDataLength());
-
-        bytes32 settlementHash = abi.decode(message.data, (bytes32));
+    function processMessageFromReceiver(uint256 chainId, address from, bytes memory data) external onlyTrustedReceiver {
+        require(chainId == HOME_CHAIN_ID, InvalidSourceChainIdForCrossChainMessage());
+        require(from == ATTESTATION_HANDLER, InvalidSender(from));
+        require(data.length == 32, InvalidCrossChainMessageDataLength());
+        bytes32 settlementHash = abi.decode(data, (bytes32));
         _proveSettlement(settlementHash);
     }
 

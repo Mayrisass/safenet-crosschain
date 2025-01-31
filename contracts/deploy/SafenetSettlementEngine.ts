@@ -1,43 +1,44 @@
-import type { AddressLike } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { SafenetSettlementEngine } from '../typechain-types'
+import { HOME_CHAIN_ID, ONE_DAY } from './util/constants'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
   settlementEngineParams?: SafenetSettlementEngine.SettlementEngineParamsStruct
-  attestationHandler: AddressLike
-  ccipRouter: AddressLike
-  homeChainSelector?: bigint
+  attestationHandler: string
+  homeChainId?: bigint
+  messageReceiver: string
 }
 
 const DEFAULT_PARAMS: SafenetSettlementEngine.SettlementEngineParamsStruct = {
-  proofPeriod: 86400, // 1 day
-  initPeriod: 86400, // 1 day
-  challengePeriod: 86400, // 1 day
-  executionPeriod: 86400, // 1 day
+  proofPeriod: ONE_DAY,
+  initPeriod: ONE_DAY,
+  challengePeriod: ONE_DAY,
+  executionPeriod: ONE_DAY,
   collateral: ethers.parseEther('0.1')
 }
 
 export async function deploy({
   settlementEngineParams = DEFAULT_PARAMS,
   attestationHandler,
-  ccipRouter,
-  homeChainSelector = 5009297550715157269n // mainnet: https://docs.chain.link/ccip/directory/mainnet/chain/mainnet
+  homeChainId,
+  messageReceiver
 }: DeployOptions) {
   attestationHandler = await ethers.resolveAddress(attestationHandler)
-  ccipRouter = await ethers.resolveAddress(ccipRouter)
+  homeChainId = homeChainId ?? HOME_CHAIN_ID
+  messageReceiver = await ethers.resolveAddress(messageReceiver)
 
   const SafenetSettlementEngine = await ethers.getContractFactory('SafenetSettlementEngine')
   const settlementEngine = (await deterministicDeployment(SafenetSettlementEngine, [
     settlementEngineParams,
     attestationHandler,
-    ccipRouter,
-    homeChainSelector
+    homeChainId,
+    messageReceiver
   ])) as unknown as SafenetSettlementEngine
 
   return {
-    options: { settlementEngineParams, attestationHandler, ccipRouter, homeChainSelector },
+    options: { settlementEngineParams, attestationHandler, homeChainId, messageReceiver },
     settlementEngine
   }
 }

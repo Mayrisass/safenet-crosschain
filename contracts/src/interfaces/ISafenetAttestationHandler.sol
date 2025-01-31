@@ -12,11 +12,11 @@ import {ISafenetUserGuaranteesHandler} from "./ISafenetUserGuaranteesHandler.sol
 interface ISafenetAttestationHandler {
     /**
      * @notice Settlement channel for sending messages to settlement contracts in different chains.
-     * @custom:member messageSender The address of the message sender in home chain.
+     * @custom:member messageReceiver The address of the message receiver in debit chain.
      * @custom:member settlementContract The address of the settlement contract in debit chain.
      */
     struct SettlementChannel {
-        address messageSender;
+        address messageReceiver;
         address settlementContract;
     }
 
@@ -27,6 +27,26 @@ interface ISafenetAttestationHandler {
      */
     struct ProtocolGuaranteesConfig {
         address protocolGuarantees;
+        uint256 timestamp;
+    }
+
+    /**
+     * @notice Message Sender configuration for updating the message sender.
+     * @custom:member messageSender The address of the new message sender.
+     * @custom:member timestamp The timestamp after which the update can be executed.
+     */
+    struct MessageSenderUpdateConfig {
+        address messageSender;
+        uint256 timestamp;
+    }
+
+    /**
+     * @notice Message Receiver configuration for updating the message receiver.
+     * @custom:member messageReceiver The address of the new message receiver.
+     * @custom:member timestamp The timestamp after which the update can be executed.
+     */
+    struct MessageReceiverUpdateConfig {
+        address messageReceiver;
         uint256 timestamp;
     }
 
@@ -48,14 +68,6 @@ interface ISafenetAttestationHandler {
      * @param settlementChannel The trusted settlement channel.
      */
     event SettlementChannelAdded(uint256 chainId, SettlementChannel settlementChannel);
-
-    /**
-     * @notice Event emitted when a new message channel is trusted.
-     * @param chainId The ID of the originating attestations.
-     * @param entryPoint The address of the entry point of the originating attestations.
-     * @param messageChannel The trusted message channel.
-     */
-    event MessageChannelTrusted(uint256 chainId, address entryPoint, address messageChannel);
 
     /**
      * @notice Event for a recorded attestation.
@@ -84,6 +96,47 @@ interface ISafenetAttestationHandler {
      * @param timestamp The timestamp after which the update can be executed.
      */
     event UserGuaranteesHandlerUpdateScheduled(address userGuaranteesHandler, uint256 timestamp);
+
+    /**
+     * @notice Event for the update of the entry point.
+     * @param chainSelector The chain selector.
+     * @param entryPoint The address of the entry point.
+     * @param timestamp The timestamp after which the update can be executed.
+     */
+    event EntryPointUpdateScheduled(uint256 chainSelector, address entryPoint, uint256 timestamp);
+
+    /**
+     * @notice Event emitted when a new entry point is updated.
+     * @param chainSelector The chain selector.
+     * @param entryPoint The address of the entry point.
+     */
+    event EntryPointUpdated(uint256 chainSelector, address entryPoint);
+
+    /**
+     * @notice Event for the update of the message sender.
+     * @param messageSender The address of the message sender.
+     * @param timestamp The timestamp after which the update can be executed.
+     */
+    event MessageSenderUpdateScheduled(address messageSender, uint256 timestamp);
+
+    /**
+     * @notice Event emitted when the message sender is updated.
+     * @param messageSender The address of the new message sender.
+     */
+    event MessageSenderUpdated(address messageSender);
+
+    /**
+     * @notice Event for the update of the message receiver.
+     * @param messageReceiver The address of the message receiver.
+     * @param timestamp The timestamp after which the update can be executed.
+     */
+    event MessageReceiverUpdateScheduled(address messageReceiver, uint256 timestamp);
+
+    /**
+     * @notice Event emitted when the message receiver is updated.
+     * @param messageReceiver The address of the new message receiver.
+     */
+    event MessageReceiverUpdated(address messageReceiver);
 
     /**
      * @notice Received a message from an untrusted source.
@@ -118,6 +171,11 @@ interface ISafenetAttestationHandler {
     error InvalidUserGuaranteesHandler();
 
     /**
+     * @notice Attempt to register an invalid entry point.
+     */
+    error InvalidEntryPoint();
+
+    /**
      * @notice Attempt to debit a user account with an invalid debits root.
      * @param expectedDebitsRoot The expected debits root.
      * @param calculatedDebitsRoot The calculated debits root.
@@ -141,9 +199,39 @@ interface ISafenetAttestationHandler {
     error UserGuaranteeNotProven();
 
     /**
+     * @notice Attempt to add an invalid message sender.
+     */
+    error InvalidMessageSender();
+
+    /**
+     * @notice Attempt to add an invalid message receiver.
+     */
+    error InvalidMessageReceiver();
+
+    /**
+     * @notice Attempt to send a message from an invalid sender (Entrypoint).
+     */
+    error InvalidSender(address from);
+
+    /**
+     * @notice Error indicating that the message data length is invalid.
+     */
+    error InvalidCrossChainMessageDataLength();
+
+    /**
+     * @notice Error indicating insufficient message fee.
+     */
+    error InsufficientMessageFee(uint256 messageFee);
+
+    /**
+     * @notice Error indicating that the update has already been scheduled.
+     */
+    error UpdateAlreadyScheduled();
+
+    /**
      * @notice Gets the delay for the protocol guarantees & settlement channel update.
      */
-    function delay() external view returns (uint256);
+    function DELAY() external view returns (uint256);
 
     /**
      * @notice Gets the address of the protocol guarantee.
@@ -183,14 +271,20 @@ interface ISafenetAttestationHandler {
     function updateUserGuaranteesHandler(address newUserGuaranteesHandler) external;
 
     /**
-     * @notice Trusts a message channel for receiving recorded attestations from a specific entry point and chain.
-     * @dev Note that only one channel can be trusted for a particular entry point and chain. In order to disable all
-     *      messages for an entry point and chain, the message channel can be set to `address(0)`.
-     * @param chainId The ID of the originating attestations.
-     * @param entryPoint The address of the entry point of the originating attestations.
-     * @param messageChannel The address of the message channel to trust.
+     * @notice Schedules the update of the EntryPoint.
+     * @param chainId The ID of the chain where the entrypoint is deployed.
+     * @param entryPoint The address of the entry point.
      */
-    function trustMessageChannel(uint256 chainId, address entryPoint, address messageChannel) external;
+    function scheduleEntryPointUpdate(uint256 chainId, address entryPoint) external;
+
+    /**
+     * @notice Updates the entry point.
+     * @param chainId The ID of the chain where the entrypoint is deployed.
+     * @param entryPoint The address of the entry point.
+     * @dev You should call `scheduleEntryPointUpdate(...)` before calling this function.
+     *      This function can be called by anyone, but only after the delay has passed.
+     */
+    function updateEntryPoint(uint256 chainId, address entryPoint) external;
 
     /**
      * @notice Schedules the update of the settlement channel.
@@ -209,6 +303,32 @@ interface ISafenetAttestationHandler {
     function addSettlementChannel(uint256 chainId, SettlementChannel memory settlementChannel) external;
 
     /**
+     * @notice Schedules the update of the message sender.
+     * @param newMessageSender The address of the new message sender.
+     */
+    function scheduleMessageSenderUpdate(address newMessageSender) external;
+
+    /**
+     * @notice Updates the message sender.
+     * @dev You should call `scheduleMessageSenderUpdate(...)` before calling this function.
+     *      This function can be called by anyone, but only after the delay has passed.
+     */
+    function updateMessageSender() external;
+
+    /**
+     * @notice Schedules the update of the message receiver.
+     * @param newMessageReceiver The address of the new message receiver.
+     */
+    function scheduleMessageReceiverUpdate(address newMessageReceiver) external;
+
+    /**
+     * @notice Updates the message receiver.
+     * @dev You should call `scheduleMessageReceiverUpdate(...)` before calling this function.
+     *      This function can be called by anyone, but only after the delay has passed.
+     */
+    function updateMessageReceiver() external;
+
+    /**
      * @notice Initiates proving in a protocol guarantee.
      * @param attestationHandle The attestation details.
      * @param data The data to prove. This contains the attestation header, spend and debit structs.
@@ -219,7 +339,7 @@ interface ISafenetAttestationHandler {
      * @notice Bridges the verification receipt to debit chains.
      * @param attestation The partial attestation.
      */
-    function bridgeVerificationReceipt(Attestation.V1 memory attestation) external;
+    function bridgeVerificationReceipt(Attestation.V1 memory attestation) external payable;
 
     /**
      * @notice Returns whether or not an attestation has been executed in the spend chain.

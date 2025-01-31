@@ -20,7 +20,7 @@ describe('Guard', function () {
     const {
       guard,
       options: { delay }
-    } = await deployGuard({ manager })
+    } = await deployGuard({ manager: manager.address })
 
     await guard.connect(manager).setGuarantor(guarantor)
 

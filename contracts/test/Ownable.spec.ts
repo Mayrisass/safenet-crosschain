@@ -3,26 +3,36 @@ import { expect } from 'chai'
 import type { BaseContract } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployAttestationHandler, deployUserGuaranteesHandler, deployGuard, deployProtocolGuarantees } from '../deploy'
+import {
+  deployAttestationHandler,
+  deployUserGuaranteesHandler,
+  deployGuard,
+  deployProtocolGuarantees,
+  deployLocalMessageSender
+} from '../deploy'
 
 describe('Ownable', function () {
   async function fixture() {
     const [_deployer, owner, other] = await ethers.getSigners()
 
-    const { guard: SafenetGuard } = await deployGuard({ manager: owner })
+    const { guard: SafenetGuard } = await deployGuard({ manager: owner.address })
 
     const { protocolGuarantees: SafenetProtocolGuarantees } = await deployProtocolGuarantees({
-      DAO: owner
+      DAO: owner.address
     })
 
     const { userGuaranteesHandler: SafenetUserGuaranteesHandler } = await deployUserGuaranteesHandler({
-      manager: owner
+      manager: owner.address
     })
 
+    const { messageSender: LocalMessageSender } = await deployLocalMessageSender({})
+
     const { attestationHandler: SafenetAttestationHandler } = await deployAttestationHandler({
-      manager: owner,
-      protocolGuarantees: SafenetProtocolGuarantees,
-      userGuaranteesHandler: SafenetUserGuaranteesHandler
+      manager: owner.address,
+      protocolGuarantees: await SafenetProtocolGuarantees.getAddress(),
+      userGuaranteesHandler: await SafenetUserGuaranteesHandler.getAddress(),
+      messageSender: await LocalMessageSender.getAddress(),
+      messageReceiver: other.address
     })
 
     return {

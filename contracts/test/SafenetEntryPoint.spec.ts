@@ -6,6 +6,7 @@ import { ethers } from 'hardhat'
 import {
   deployAttestationHandler,
   deployEntryPoint,
+  deployLocalMessageReceiver,
   deployLocalMessageSender,
   deployMintableERC20,
   deployUserGuaranteesHandler
@@ -21,24 +22,37 @@ describe('SafenetEntryPoint', function () {
     const protocolGuarantees = await TestProtocolGuarantee.deploy()
 
     const { userGuaranteesHandler } = await deployUserGuaranteesHandler({
-      manager: manager
+      manager: manager.address
     })
 
-    const { attestationHandler } = await deployAttestationHandler({
-      manager: manager,
-      protocolGuarantees: protocolGuarantees,
-      userGuaranteesHandler: userGuaranteesHandler
-    })
+    const { messageSender } = await deployLocalMessageSender({})
+    const { messageReceiver } = await deployLocalMessageReceiver({ messageSender: await messageSender.getAddress() })
 
-    const { messageSender } = await deployLocalMessageSender()
-    const { entryPoint } = await deployEntryPoint({
-      relayer,
+    const {
       attestationHandler,
-      messageSender
+      options: { delay }
+    } = await deployAttestationHandler({
+      manager: manager.address,
+      protocolGuarantees: await protocolGuarantees.getAddress(),
+      userGuaranteesHandler: await userGuaranteesHandler.getAddress(),
+      messageSender: await messageSender.getAddress(),
+      messageReceiver: await messageReceiver.getAddress()
     })
 
     const { chainId } = await ethers.provider.getNetwork()
-    attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+    const { entryPoint } = await deployEntryPoint({
+      relayer: relayer.address,
+      attestationHandler: await attestationHandler.getAddress(),
+      homeChainId: chainId,
+      messageSender: await messageSender.getAddress(),
+      messageReceiver: await messageReceiver.getAddress()
+    })
+
+    await attestationHandler.connect(manager).scheduleMessageReceiverUpdate(messageReceiver)
+    await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+    await time.increase(delay)
+    await attestationHandler.updateMessageReceiver()
+    await attestationHandler.updateEntryPoint(chainId, entryPoint)
 
     const domain = { homeChainId: chainId, attestationHandler }
 
@@ -83,12 +97,15 @@ describe('SafenetEntryPoint', function () {
     }
 
     return {
+      chainId,
+      deployer,
       relayer,
       liquidityProvider,
       safeOwner,
       other,
       attestationHandler,
       messageSender,
+      messageReceiver,
       entryPoint,
       domain,
       tokens,
@@ -101,39 +118,58 @@ describe('SafenetEntryPoint', function () {
 
   describe('constructor', function () {
     it('Should configure the entry point', async function () {
-      const { relayer, attestationHandler, messageSender, entryPoint } = await loadFixture(fixture)
+      const { chainId, relayer, attestationHandler, messageReceiver, messageSender, entryPoint } =
+        await loadFixture(fixture)
       expect(await entryPoint.RELAYER()).to.equal(await relayer.getAddress())
       expect(await entryPoint.ATTESTATION_HANDLER()).to.equal(await attestationHandler.getAddress())
       expect(await entryPoint.ATTESTATION_DOMAIN()).to.equal(
         ethers.TypedDataEncoder.hashDomain({
-          chainId: await messageSender.destinationChain(),
+          chainId: chainId,
           verifyingContract: await attestationHandler.getAddress()
         })
       )
       expect(await entryPoint.MESSAGE_SENDER()).to.equal(await messageSender.getAddress())
+      expect(await entryPoint.MESSAGE_RECEIVER()).to.equal(await messageReceiver.getAddress())
     })
 
     it('Should revert on invalid relayer address', async function () {
-      const { attestationHandler, messageSender } = await loadFixture(fixture)
+      const { chainId, attestationHandler, messageSender, messageReceiver } = await loadFixture(fixture)
       const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
       await expect(
-        SafenetEntryPoint.deploy(ethers.ZeroAddress, attestationHandler, messageSender)
+        SafenetEntryPoint.deploy(ethers.ZeroAddress, attestationHandler, chainId, messageSender, messageReceiver)
       ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidRelayer')
     })
 
     it('Should revert on invalid attestation handler address', async function () {
-      const { relayer, messageSender } = await loadFixture(fixture)
+      const { chainId, relayer, messageReceiver, messageSender } = await loadFixture(fixture)
       const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
-      await expect(SafenetEntryPoint.deploy(relayer, ethers.ZeroAddress, messageSender)).to.be.revertedWithCustomError(
-        SafenetEntryPoint,
-        'InvalidAttestationHandler'
-      )
+      await expect(
+        SafenetEntryPoint.deploy(relayer, ethers.ZeroAddress, chainId, messageSender, messageReceiver)
+      ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidAttestationHandler')
     })
 
-    it('Should revert on invalid messenger address', async function () {
-      const { relayer, attestationHandler } = await loadFixture(fixture)
+    it('Should revert on invalid home chain id', async function () {
+      const { relayer, attestationHandler, messageReceiver, messageSender } = await loadFixture(fixture)
       const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
-      await expect(SafenetEntryPoint.deploy(relayer, attestationHandler, ethers.ZeroAddress)).to.be.reverted
+      await expect(
+        SafenetEntryPoint.deploy(relayer, attestationHandler, 0, messageSender, messageReceiver)
+      ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidHomeChainId')
+    })
+
+    it('Should revert on invalid messenger sender address', async function () {
+      const { chainId, relayer, attestationHandler, messageReceiver } = await loadFixture(fixture)
+      const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
+      await expect(
+        SafenetEntryPoint.deploy(relayer, attestationHandler, chainId, ethers.ZeroAddress, messageReceiver)
+      ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidMessageSender')
+    })
+
+    it('Should revert on invalid messenger receiver address', async function () {
+      const { chainId, relayer, attestationHandler, messageSender } = await loadFixture(fixture)
+      const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
+      await expect(
+        SafenetEntryPoint.deploy(relayer, attestationHandler, chainId, messageSender, ethers.ZeroAddress)
+      ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidMessageReceiver')
     })
   })
 
@@ -252,6 +288,29 @@ describe('SafenetEntryPoint', function () {
         entryPoint,
         'AttestationNotFound'
       )
+    })
+
+    it('Should revert for insufficient message fee', async function () {
+      const {
+        deployer,
+        relayer,
+        liquidityProvider,
+        messageSender,
+        entryPoint,
+        hashAndSign,
+        attestationHashForTransaction
+      } = await loadFixture(fixture)
+
+      const { safeTx } = await hashAndSign({})
+
+      const execution = await entryPoint.connect(relayer).executeSafenetAction(safeTx, [], [], [], liquidityProvider)
+      const attestationHash = await attestationHashForTransaction(execution)
+
+      await messageSender.connect(deployer).setMessageFee(1)
+
+      await expect(entryPoint.sendAttestation(attestationHash))
+        .to.be.revertedWithCustomError(entryPoint, 'InsufficientMessageFee')
+        .withArgs(1)
     })
   })
 })

@@ -1,24 +1,33 @@
-import type { AddressLike, BigNumberish } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { SafenetAttestationHandler } from '../typechain-types'
+import { ONE_DAY } from './util/constants'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  manager?: AddressLike
-  protocolGuarantees: AddressLike
-  userGuaranteesHandler: AddressLike
-  delay?: BigNumberish
+  manager?: string
+  protocolGuarantees: string
+  userGuaranteesHandler: string
+  messageSender: string
+  messageReceiver: string
+  delay?: bigint
 }
 
-const ONE_DAY = 1 * 24 * 60 * 60
-
-export async function deploy({ manager, protocolGuarantees, userGuaranteesHandler, delay }: DeployOptions) {
+export async function deploy({
+  manager,
+  protocolGuarantees,
+  userGuaranteesHandler,
+  messageSender,
+  messageReceiver,
+  delay
+}: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
   manager = await ethers.resolveAddress(manager ?? deployer)
   protocolGuarantees = await ethers.resolveAddress(protocolGuarantees)
   userGuaranteesHandler = await ethers.resolveAddress(userGuaranteesHandler)
+  messageSender = await ethers.resolveAddress(messageSender)
+  messageReceiver = await ethers.resolveAddress(messageReceiver)
   delay = delay ?? ONE_DAY
 
   const SafenetAttestationHandler = await ethers.getContractFactory('SafenetAttestationHandler')
@@ -26,11 +35,13 @@ export async function deploy({ manager, protocolGuarantees, userGuaranteesHandle
     manager,
     protocolGuarantees,
     userGuaranteesHandler,
+    messageSender,
+    messageReceiver,
     delay
   ])) as unknown as SafenetAttestationHandler
 
   return {
-    options: { manager, protocolGuarantees, userGuaranteesHandler, delay },
+    options: { manager, protocolGuarantees, userGuaranteesHandler, messageSender, messageReceiver, delay },
     attestationHandler
   }
 }

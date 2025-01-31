@@ -2,7 +2,7 @@ import { loadFixture, time, impersonateAccount, setBalance } from '@nomicfoundat
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
-import { deploySettlementEngine } from '../deploy'
+import { deployLocalMessageReceiver, deployLocalMessageSender, deploySettlementEngine } from '../deploy'
 import {
   TestERC20,
   TestERC20WithReturnData,
@@ -10,7 +10,7 @@ import {
   TestERC20WithGibberishReturnData,
   TestRevertingERC20
 } from '../typechain-types'
-import { Client, Settlement } from '../typechain-types/src/SafenetSettlementEngine'
+import { Settlement } from '../typechain-types/src/SafenetSettlementEngine'
 import { TestSettlement } from '../typechain-types/src/test/TestSettlement'
 import { createSafe } from './utils/safe'
 import {
@@ -23,7 +23,7 @@ import {
 describe('SafenetSettlementEngine', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
-    const [_deployer, manager, ccipRouter, attestationHandler, initiator, other] = await ethers.getSigners()
+    const [_deployer, manager, attestationHandler, initiator, other] = await ethers.getSigners()
     const TestSettlementFactory = await ethers.getContractFactory('TestSettlement')
     const testSettlement = (await TestSettlementFactory.deploy()) as unknown as TestSettlement
     const TestERC20Factory = await ethers.getContractFactory('TestERC20')
@@ -36,15 +36,21 @@ describe('SafenetSettlementEngine', function () {
     const TestERC20WithGibberishReturnDataFactory = await ethers.getContractFactory('TestERC20WithGibberishReturnData')
     const testERC20WithGibberishReturnData =
       (await TestERC20WithGibberishReturnDataFactory.deploy()) as unknown as TestERC20WithGibberishReturnData
-    const homeChainSelector = 73
+
+    const { messageSender } = await deployLocalMessageSender({})
+    const { messageReceiver } = await deployLocalMessageReceiver({ messageSender: await messageSender.getAddress() })
+
+    const messageReceiverAddress = await messageReceiver.getAddress()
+    await impersonateAccount(messageReceiverAddress)
+    await setBalance(messageReceiverAddress, ethers.parseEther('100'))
+    const messageReceiverImpersonator = await ethers.getSigner(messageReceiverAddress)
 
     const {
       settlementEngine,
-      options: { settlementEngineParams }
+      options: { settlementEngineParams, homeChainId }
     } = await deploySettlementEngine({
-      ccipRouter,
-      attestationHandler,
-      homeChainSelector
+      attestationHandler: await attestationHandler.getAddress(),
+      messageReceiver: messageReceiverAddress
     })
 
     const safe = await createSafe({ owner: manager, safeModule: await settlementEngine.getAddress() })
@@ -52,14 +58,16 @@ describe('SafenetSettlementEngine', function () {
 
     return {
       attestationHandler,
-      ccipRouter,
       chainId,
-      homeChainSelector,
+      homeChainId,
       manager,
       other,
       initiator,
       settlementEngine,
       settlementEngineParams,
+      messageSender,
+      messageReceiver,
+      messageReceiverImpersonator,
       testSettlement,
       testERC20,
       testRevertingERC20,
@@ -82,14 +90,9 @@ describe('SafenetSettlementEngine', function () {
       expect(await settlementEngine.ATTESTATION_HANDLER()).to.equal(attestationHandler)
     })
 
-    it('Should set the ccip router', async function () {
-      const { settlementEngine, ccipRouter } = await loadFixture(fixture)
-      expect(await settlementEngine.getRouter()).to.equal(ccipRouter)
-    })
-
     it('Should set the home chain selector', async function () {
-      const { settlementEngine, homeChainSelector } = await loadFixture(fixture)
-      expect(await settlementEngine.HOME_CHAIN_SELECTOR()).to.equal(homeChainSelector)
+      const { settlementEngine, homeChainId } = await loadFixture(fixture)
+      expect(await settlementEngine.HOME_CHAIN_ID()).to.equal(homeChainId)
     })
   })
 
@@ -392,10 +395,10 @@ describe('SafenetSettlementEngine', function () {
         settlementEngine,
         settlementEngineParams,
         testSettlement,
-        homeChainSelector,
+        homeChainId,
         attestationHandler,
         other,
-        ccipRouter
+        messageReceiverImpersonator
       } = await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
@@ -418,15 +421,10 @@ describe('SafenetSettlementEngine', function () {
         value: settlementEngineParams.collateral
       })
 
-      const ccipMessage: Client.Any2EVMMessageStruct = {
-        messageId: ethers.hexlify(ethers.randomBytes(32)),
-        sourceChainSelector: homeChainSelector,
-        sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-        data: settlementHash,
-        destTokenAmounts: []
-      }
-
-      await settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await settlementEngine
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
 
       await expect(
         settlementEngine.connect(other).challenge(settlementHash, {
@@ -743,459 +741,63 @@ describe('SafenetSettlementEngine', function () {
   })
 
   describe('proof process', function () {
-    describe('proveHomeChainSettlement', function () {
-      it('should prove a home chain settlement', async function () {
-        const { chainId, settlementEngine, settlementEngineParams, testSettlement, attestationHandler, initiator } =
-          await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
+    it('should prove a settlement', async function () {
+      const {
+        chainId,
+        settlementEngine,
+        settlementEngineParams,
+        testSettlement,
+        homeChainId,
+        attestationHandler,
+        messageReceiverImpersonator,
+        initiator
+      } = await loadFixture(fixture)
+      const block = await ethers.provider.getBlock('latest')
+      if (!block) {
+        throw new Error('Failed to get block timestamp')
+      }
+      const timestamp = block.timestamp
 
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
+      const settlement: Settlement.V1HeaderStruct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
+        debitIndex: 0,
+        debitRootHash: ethers.hexlify(ethers.randomBytes(32))
+      }
 
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
+      const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
 
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.connect(initiator).init(settlement, {
-          value: settlementEngineParams.collateral
-        })
-
-        await settlementEngine.connect(attestationHandler).proveHomeChainSettlement(settlementHash)
-
-        expect(await settlementEngine.getSettlementState(settlementHash)).to.deep.equal(
-          await getSettlementStateAsStructOutput({
-            finalizedAt: BigInt(timestamp) + 2n,
-            status: SettlementState.PROVEN,
-            challenger: ethers.ZeroAddress,
-            initiator
-          })
-        )
+      await time.setNextBlockTimestamp(timestamp + 1)
+      await settlementEngine.connect(initiator).init(settlement, {
+        value: settlementEngineParams.collateral
       })
 
-      it('should emit an event', async function () {
-        const { chainId, settlementEngine, settlementEngineParams, testSettlement, attestationHandler } =
-          await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await settlementEngine
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
 
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
-          value: settlementEngineParams.collateral
-        })
-
-        await expect(settlementEngine.connect(attestationHandler).proveHomeChainSettlement(settlementHash))
-          .to.emit(settlementEngine, 'SettlementProven')
-          .withArgs(settlementHash)
-      })
-
-      it('should not allow proving a settlement that has been finalized', async function () {
-        const { chainId, settlementEngine, settlementEngineParams, testSettlement, other, attestationHandler } =
-          await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
-
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
-          value: settlementEngineParams.collateral
-        })
-
-        await settlementEngine.connect(other).challenge(settlementHash, {
-          value: settlementEngineParams.collateral
-        })
-
-        const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
-        await time.setNextBlockTimestamp(finalizedAt)
-
-        await expect(
-          settlementEngine.connect(attestationHandler).proveHomeChainSettlement(settlementHash)
-        ).to.be.revertedWithCustomError(settlementEngine, 'InvalidProofPeriod')
-      })
-
-      it('should only be callable by the attestation handler', async function () {
-        const { chainId, settlementEngine, settlementEngineParams, testSettlement } = await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
-
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
-          value: settlementEngineParams.collateral
-        })
-
-        await expect(settlementEngine.proveHomeChainSettlement(settlementHash)).to.be.revertedWithCustomError(
-          settlementEngine,
-          'InvalidSender'
-        )
-      })
-    })
-
-    describe('proveSettlement through CCIP', function () {
-      it('should prove a settlement', async function () {
-        const {
-          chainId,
-          settlementEngine,
-          settlementEngineParams,
-          testSettlement,
-          homeChainSelector,
-          attestationHandler,
-          ccipRouter,
+      expect(await settlementEngine.getSettlementState(settlementHash)).to.deep.equal(
+        await getSettlementStateAsStructOutput({
+          finalizedAt: BigInt(timestamp) + 2n,
+          status: SettlementState.PROVEN,
+          challenger: ethers.ZeroAddress,
           initiator
-        } = await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
-
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.connect(initiator).init(settlement, {
-          value: settlementEngineParams.collateral
         })
-
-        const ccipMessage: Client.Any2EVMMessageStruct = {
-          messageId: ethers.hexlify(ethers.randomBytes(32)),
-          sourceChainSelector: homeChainSelector,
-          sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-          data: settlementHash,
-          destTokenAmounts: []
-        }
-
-        await settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)
-
-        expect(await settlementEngine.getSettlementState(settlementHash)).to.deep.equal(
-          await getSettlementStateAsStructOutput({
-            finalizedAt: BigInt(timestamp) + 2n,
-            status: SettlementState.PROVEN,
-            challenger: ethers.ZeroAddress,
-            initiator
-          })
-        )
-      })
-
-      it('should not allow proving a settlement that has been finalized', async function () {
-        const {
-          chainId,
-          settlementEngine,
-          settlementEngineParams,
-          testSettlement,
-          homeChainSelector,
-          attestationHandler,
-          ccipRouter
-        } = await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
-
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
-          value: settlementEngineParams.collateral
-        })
-
-        const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
-        await time.setNextBlockTimestamp(finalizedAt)
-
-        const ccipMessage: Client.Any2EVMMessageStruct = {
-          messageId: ethers.hexlify(ethers.randomBytes(32)),
-          sourceChainSelector: homeChainSelector,
-          sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-          data: settlementHash,
-          destTokenAmounts: []
-        }
-
-        await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-          settlementEngine,
-          'InvalidProofPeriod'
-        )
-      })
-
-      it('should not allow proving a settled settlement', async function () {
-        const {
-          chainId,
-          settlementEngine,
-          settlementEngineParams,
-          testSettlement,
-          homeChainSelector,
-          attestationHandler,
-          ccipRouter,
-          safe
-        } = await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
-
-        const debit = {
-          chainId,
-          safe: await safe.getAddress(),
-          token: ethers.hexlify(ethers.randomBytes(20)),
-          amount: ethers.hexlify(ethers.randomBytes(32)),
-          feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
-          feeAmount: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementStruct: Settlement.V1Struct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp,
-          debitIndex: ethers.hexlify(ethers.randomBytes(8)),
-          debit,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
-        }
-
-        const settlementHeader: Settlement.V1HeaderStruct = {
-          attestationHash: settlementStruct.attestationHash,
-          attestationTimestamp: settlementStruct.attestationTimestamp,
-          liquidityProvider: settlementStruct.liquidityProvider,
-          debitIndex: settlementStruct.debitIndex,
-          debitRootHash: hashDebit(debit)
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlementHeader, {
-          value: settlementEngineParams.collateral
-        })
-
-        const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
-        await time.setNextBlockTimestamp(finalizedAt + 1n)
-        await settlementEngine.execute(settlementStruct)
-
-        const ccipMessage: Client.Any2EVMMessageStruct = {
-          messageId: ethers.hexlify(ethers.randomBytes(32)),
-          sourceChainSelector: homeChainSelector,
-          sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-          data: settlementHash,
-          destTokenAmounts: []
-        }
-
-        await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-          settlementEngine,
-          'InvalidStateForProof'
-        )
-      })
-
-      it('should not allow proving a proven settlement', async function () {
-        it('should prove a settlement', async function () {
-          const {
-            chainId,
-            settlementEngine,
-            settlementEngineParams,
-            testSettlement,
-            homeChainSelector,
-            attestationHandler,
-            ccipRouter
-          } = await loadFixture(fixture)
-          const block = await ethers.provider.getBlock('latest')
-          if (!block) {
-            throw new Error('Failed to get block timestamp')
-          }
-          const timestamp = block.timestamp
-
-          const settlement: Settlement.V1HeaderStruct = {
-            attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-            attestationTimestamp: timestamp - 1,
-            liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-            debitIndex: 0,
-            debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-          }
-
-          const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-          await time.setNextBlockTimestamp(timestamp + 1)
-          await settlementEngine.init(settlement, {
-            value: settlementEngineParams.collateral
-          })
-
-          const ccipMessage: Client.Any2EVMMessageStruct = {
-            messageId: ethers.hexlify(ethers.randomBytes(32)),
-            sourceChainSelector: homeChainSelector,
-            sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-            data: settlementHash,
-            destTokenAmounts: []
-          }
-
-          await settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)
-
-          await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-            settlementEngine,
-            'InvalidStateForProof'
-          )
-        })
-      })
-
-      it('should not allow proving a failed settlement', async function () {
-        const {
-          chainId,
-          settlementEngine,
-          settlementEngineParams,
-          ccipRouter,
-          homeChainSelector,
-          testSettlement,
-          attestationHandler,
-          other
-        } = await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
-
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
-          value: settlementEngineParams.collateral
-        })
-
-        await settlementEngine.connect(other).challenge(settlementHash, {
-          value: settlementEngineParams.collateral
-        })
-
-        const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
-        await time.setNextBlockTimestamp(finalizedAt)
-        await settlementEngine.finishChallenge(settlementHash)
-
-        const ccipMessage: Client.Any2EVMMessageStruct = {
-          messageId: ethers.hexlify(ethers.randomBytes(32)),
-          sourceChainSelector: homeChainSelector,
-          sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-          data: settlementHash,
-          destTokenAmounts: []
-        }
-
-        await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-          settlementEngine,
-          'InvalidStateForProof'
-        )
-      })
-
-      it('should emit an event', async function () {
-        const {
-          chainId,
-          settlementEngine,
-          settlementEngineParams,
-          testSettlement,
-          homeChainSelector,
-          attestationHandler,
-          ccipRouter
-        } = await loadFixture(fixture)
-        const block = await ethers.provider.getBlock('latest')
-        if (!block) {
-          throw new Error('Failed to get block timestamp')
-        }
-        const timestamp = block.timestamp
-
-        const settlement: Settlement.V1HeaderStruct = {
-          attestationHash: ethers.hexlify(ethers.randomBytes(32)),
-          attestationTimestamp: timestamp - 1,
-          liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
-          debitIndex: 0,
-          debitRootHash: ethers.hexlify(ethers.randomBytes(32))
-        }
-
-        const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
-
-        await time.setNextBlockTimestamp(timestamp + 1)
-        await settlementEngine.init(settlement, {
-          value: settlementEngineParams.collateral
-        })
-
-        const ccipMessage: Client.Any2EVMMessageStruct = {
-          messageId: ethers.hexlify(ethers.randomBytes(32)),
-          sourceChainSelector: homeChainSelector,
-          sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-          data: settlementHash,
-          destTokenAmounts: []
-        }
-
-        await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage))
-          .to.emit(settlementEngine, 'SettlementProven')
-          .withArgs(settlementHash)
-      })
+      )
     })
-  })
 
-  describe('ccipReceive', function () {
-    it('should only be callable by the attestation handler', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement, homeChainSelector, ccipRouter } =
-        await loadFixture(fixture)
+    it('should not allow proving a settlement that has been finalized', async function () {
+      const {
+        chainId,
+        settlementEngine,
+        settlementEngineParams,
+        testSettlement,
+        homeChainId,
+        attestationHandler,
+        messageReceiverImpersonator
+      } = await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -1217,27 +819,129 @@ describe('SafenetSettlementEngine', function () {
         value: settlementEngineParams.collateral
       })
 
-      const ccipMessage: Client.Any2EVMMessageStruct = {
-        messageId: ethers.hexlify(ethers.randomBytes(32)),
-        sourceChainSelector: homeChainSelector,
-        sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [ethers.hexlify(ethers.randomBytes(20))]),
-        data: settlementHash,
-        destTokenAmounts: []
-      }
+      const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
+      await time.setNextBlockTimestamp(finalizedAt)
 
-      await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-        settlementEngine,
-        'InvalidSender'
-      )
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'InvalidProofPeriod')
     })
 
-    it('should only be callable by the router contract', async function () {
+    it('should not allow proving a settled settlement', async function () {
       const {
         chainId,
         settlementEngine,
         settlementEngineParams,
         testSettlement,
-        homeChainSelector,
+        homeChainId,
+        attestationHandler,
+        messageReceiverImpersonator,
+        safe
+      } = await loadFixture(fixture)
+      const block = await ethers.provider.getBlock('latest')
+      if (!block) {
+        throw new Error('Failed to get block timestamp')
+      }
+      const timestamp = block.timestamp
+
+      const debit = {
+        chainId,
+        safe: await safe.getAddress(),
+        token: ethers.hexlify(ethers.randomBytes(20)),
+        amount: ethers.hexlify(ethers.randomBytes(32)),
+        feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
+        feeAmount: ethers.hexlify(ethers.randomBytes(32))
+      }
+
+      const settlementStruct: Settlement.V1Struct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: timestamp,
+        debitIndex: ethers.hexlify(ethers.randomBytes(8)),
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
+      }
+
+      const settlementHeader: Settlement.V1HeaderStruct = {
+        attestationHash: settlementStruct.attestationHash,
+        attestationTimestamp: settlementStruct.attestationTimestamp,
+        liquidityProvider: settlementStruct.liquidityProvider,
+        debitIndex: settlementStruct.debitIndex,
+        debitRootHash: hashDebit(debit)
+      }
+
+      const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
+
+      await time.setNextBlockTimestamp(timestamp + 1)
+      await settlementEngine.init(settlementHeader, {
+        value: settlementEngineParams.collateral
+      })
+
+      const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
+      await time.setNextBlockTimestamp(finalizedAt + 1n)
+      await settlementEngine.execute(settlementStruct)
+
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'InvalidStateForProof')
+    })
+
+    it('should not allow proving a proven settlement', async function () {
+      const {
+        chainId,
+        settlementEngine,
+        settlementEngineParams,
+        testSettlement,
+        homeChainId,
+        attestationHandler,
+        messageReceiverImpersonator
+      } = await loadFixture(fixture)
+      const block = await ethers.provider.getBlock('latest')
+      if (!block) {
+        throw new Error('Failed to get block timestamp')
+      }
+      const timestamp = block.timestamp
+
+      const settlement: Settlement.V1HeaderStruct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
+        debitIndex: 0,
+        debitRootHash: ethers.hexlify(ethers.randomBytes(32))
+      }
+
+      const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
+
+      await time.setNextBlockTimestamp(timestamp + 1)
+      await settlementEngine.init(settlement, {
+        value: settlementEngineParams.collateral
+      })
+
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await settlementEngine
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'InvalidStateForProof')
+    })
+
+    it('should not allow proving a failed settlement', async function () {
+      const {
+        chainId,
+        settlementEngine,
+        settlementEngineParams,
+        messageReceiverImpersonator,
+        homeChainId,
+        testSettlement,
         attestationHandler,
         other
       } = await loadFixture(fixture)
@@ -1262,23 +966,32 @@ describe('SafenetSettlementEngine', function () {
         value: settlementEngineParams.collateral
       })
 
-      const ccipMessage: Client.Any2EVMMessageStruct = {
-        messageId: ethers.hexlify(ethers.randomBytes(32)),
-        sourceChainSelector: homeChainSelector,
-        sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-        data: settlementHash,
-        destTokenAmounts: []
-      }
+      await settlementEngine.connect(other).challenge(settlementHash, {
+        value: settlementEngineParams.collateral
+      })
 
-      await expect(settlementEngine.connect(other).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-        settlementEngine,
-        'InvalidRouter'
-      )
+      const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
+      await time.setNextBlockTimestamp(finalizedAt)
+      await settlementEngine.finishChallenge(settlementHash)
+
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'InvalidStateForProof')
     })
 
-    it('should only be callable by the home chain', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement, ccipRouter } =
-        await loadFixture(fixture)
+    it('should emit an event', async function () {
+      const {
+        chainId,
+        settlementEngine,
+        settlementEngineParams,
+        testSettlement,
+        homeChainId,
+        attestationHandler,
+        messageReceiverImpersonator
+      } = await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -1300,22 +1013,135 @@ describe('SafenetSettlementEngine', function () {
         value: settlementEngineParams.collateral
       })
 
-      const ccipMessage: Client.Any2EVMMessageStruct = {
-        messageId: ethers.hexlify(ethers.randomBytes(32)),
-        sourceChainSelector: ethers.hexlify(ethers.randomBytes(8)),
-        sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [ethers.hexlify(ethers.randomBytes(20))]),
-        data: settlementHash,
-        destTokenAmounts: []
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      )
+        .to.emit(settlementEngine, 'SettlementProven')
+        .withArgs(settlementHash)
+    })
+  })
+
+  describe('processMessageFromReceiver', function () {
+    it('should only be callable by the attestation handler', async function () {
+      const {
+        chainId,
+        settlementEngine,
+        settlementEngineParams,
+        testSettlement,
+        homeChainId,
+        messageReceiverImpersonator,
+        other
+      } = await loadFixture(fixture)
+      const block = await ethers.provider.getBlock('latest')
+      if (!block) {
+        throw new Error('Failed to get block timestamp')
+      }
+      const timestamp = block.timestamp
+
+      const settlement: Settlement.V1HeaderStruct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
+        debitIndex: 0,
+        debitRootHash: ethers.hexlify(ethers.randomBytes(32))
       }
 
-      await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-        settlementEngine,
-        'InvalidSourceChainSelectorForCrossChainMessage'
+      const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
+
+      await time.setNextBlockTimestamp(timestamp + 1)
+      await settlementEngine.init(settlement, {
+        value: settlementEngineParams.collateral
+      })
+
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await expect(
+        settlementEngine.connect(messageReceiverImpersonator).processMessageFromReceiver(homeChainId, other, dataBytes)
       )
+        .to.be.revertedWithCustomError(settlementEngine, 'InvalidSender')
+        .withArgs(other.address)
+    })
+
+    it('should only be callable by the receiver contract', async function () {
+      const {
+        chainId,
+        settlementEngine,
+        settlementEngineParams,
+        testSettlement,
+        homeChainId,
+        attestationHandler,
+        other
+      } = await loadFixture(fixture)
+      const block = await ethers.provider.getBlock('latest')
+      if (!block) {
+        throw new Error('Failed to get block timestamp')
+      }
+      const timestamp = block.timestamp
+
+      const settlement: Settlement.V1HeaderStruct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
+        debitIndex: 0,
+        debitRootHash: ethers.hexlify(ethers.randomBytes(32))
+      }
+
+      const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
+
+      await time.setNextBlockTimestamp(timestamp + 1)
+      await settlementEngine.init(settlement, {
+        value: settlementEngineParams.collateral
+      })
+
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await expect(
+        settlementEngine.connect(other).processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'UntrustedReceiver')
+    })
+
+    it('should only be callable by the home chain', async function () {
+      const {
+        chainId,
+        homeChainId,
+        settlementEngine,
+        settlementEngineParams,
+        testSettlement,
+        messageReceiverImpersonator,
+        attestationHandler
+      } = await loadFixture(fixture)
+      const block = await ethers.provider.getBlock('latest')
+      if (!block) {
+        throw new Error('Failed to get block timestamp')
+      }
+      const timestamp = block.timestamp
+
+      const settlement: Settlement.V1HeaderStruct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: timestamp - 1,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
+        debitIndex: 0,
+        debitRootHash: ethers.hexlify(ethers.randomBytes(32))
+      }
+
+      const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlement)
+
+      await time.setNextBlockTimestamp(timestamp + 1)
+      await settlementEngine.init(settlement, {
+        value: settlementEngineParams.collateral
+      })
+
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId + 1n, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'InvalidSourceChainIdForCrossChainMessage')
     })
 
     it('should fail if the data length is not 32', async function () {
-      const { settlementEngine, settlementEngineParams, homeChainSelector, ccipRouter, attestationHandler } =
+      const { settlementEngine, settlementEngineParams, homeChainId, messageReceiverImpersonator, attestationHandler } =
         await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
@@ -1336,24 +1162,19 @@ describe('SafenetSettlementEngine', function () {
         value: settlementEngineParams.collateral
       })
 
-      const ccipMessage: Client.Any2EVMMessageStruct = {
-        messageId: ethers.hexlify(ethers.randomBytes(32)),
-        sourceChainSelector: homeChainSelector,
-        sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [await attestationHandler.getAddress()]),
-        data: ethers.hexlify(ethers.randomBytes(64)),
-        destTokenAmounts: []
-      }
+      let dataBytes = ethers.hexlify(ethers.randomBytes(64))
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'InvalidCrossChainMessageDataLength')
 
-      await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-        settlementEngine,
-        'InvalidCrossChainMessageDataLength'
-      )
-
-      ccipMessage.data = '0x'
-      await expect(settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)).to.be.revertedWithCustomError(
-        settlementEngine,
-        'InvalidCrossChainMessageDataLength'
-      )
+      dataBytes = '0x'
+      await expect(
+        settlementEngine
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
+      ).to.be.revertedWithCustomError(settlementEngine, 'InvalidCrossChainMessageDataLength')
     })
   })
 
@@ -1474,9 +1295,9 @@ describe('SafenetSettlementEngine', function () {
         settlementEngineParams,
         testSettlement,
         safe,
-        homeChainSelector,
+        homeChainId,
         attestationHandler,
-        ccipRouter,
+        messageReceiverImpersonator,
         initiator
       } = await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
@@ -1519,14 +1340,10 @@ describe('SafenetSettlementEngine', function () {
       await settlementEngine.challenge(settlementHash, {
         value: settlementEngineParams.collateral
       })
-      const ccipMessage: Client.Any2EVMMessageStruct = {
-        messageId: ethers.hexlify(ethers.randomBytes(32)),
-        sourceChainSelector: homeChainSelector,
-        sender: ethers.AbiCoder.defaultAbiCoder().encode(['address'], [attestationHandler.address]),
-        data: settlementHash,
-        destTokenAmounts: []
-      }
-      await settlementEngine.connect(ccipRouter).ccipReceive(ccipMessage)
+      const dataBytes = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [settlementHash])
+      await settlementEngine
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(homeChainId, attestationHandler, dataBytes)
 
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt + 1n)
@@ -1546,9 +1363,9 @@ describe('SafenetSettlementEngine', function () {
         chainId,
         settlementEngineParams,
         attestationHandler,
-        ccipRouter,
-        homeChainSelector,
+        homeChainId,
         safe,
+        messageReceiver,
         testSettlement
       } = await loadFixture(fixture)
       const TestNativeTokenReverter = await ethers.getContractFactory('TestNativeTokenReceiverReverter')
@@ -1562,8 +1379,8 @@ describe('SafenetSettlementEngine', function () {
       const { settlementEngine } = await deploySettlementEngine({
         settlementEngineParams,
         attestationHandler: attestationHandler.address,
-        ccipRouter: ccipRouter.address,
-        homeChainSelector
+        homeChainId,
+        messageReceiver: await messageReceiver.getAddress()
       })
 
       const block = await ethers.provider.getBlock('latest')

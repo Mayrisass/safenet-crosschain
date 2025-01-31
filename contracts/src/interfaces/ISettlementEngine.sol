@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import {Settlement} from "../libraries/Settlement.sol";
 
 /**
- * @title SettlementEngine Interface
+ * @title Settlement Engine Interface
  * @notice A contract that defines the interface for the settlement engine.
  * @dev This contract is responsible for managing the Safenet settlement process.
  */
@@ -104,8 +104,9 @@ interface ISettlementEngine {
 
     /**
      * @notice Error indicating that the sender is invalid.
+     * @param from The address of the sender.
      */
-    error InvalidSender();
+    error InvalidSender(address from);
 
     /**
      * @notice Error indicating that the proof period is invalid.
@@ -118,12 +119,12 @@ interface ISettlementEngine {
     error InvalidStateForProof();
 
     /**
-     * @notice Error indicating that the cross chain message source chain selector is invalid.
+     * @notice Error indicating that the cross chain message source chain ID is invalid.
      */
-    error InvalidSourceChainSelectorForCrossChainMessage();
+    error InvalidSourceChainIdForCrossChainMessage();
 
     /**
-     * @notice Error indicating that the cross chain message data length is invalid.
+     * @notice Error indicating that the message data length is invalid.
      */
     error InvalidCrossChainMessageDataLength();
 
@@ -171,11 +172,4 @@ interface ISettlementEngine {
      *      Changes the status of the settlement to INVALIDATED.
      */
     function finishChallenge(bytes32 settlementHash) external;
-
-    /**
-     * @notice Proves the settlement on the home chain. Can only be called by the attestation handler.
-     * @param settlementHash The hash of the settlement.
-     * @dev This function allows the attestation handler to prove the settlement on the home chain.
-     */
-    function proveHomeChainSettlement(bytes32 settlementHash) external;
 }

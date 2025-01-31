@@ -1,15 +1,13 @@
-import type { AddressLike, BigNumberish } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { SafenetGuard } from '../typechain-types'
+import { SEVEN_DAYS } from './util/constants'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  manager?: AddressLike
-  delay?: BigNumberish
+  manager?: string
+  delay?: bigint
 }
-
-const SEVEN_DAYS = 7 * 24 * 60 * 60
 
 export async function deploy({ manager, delay }: DeployOptions) {
   const [deployer] = await ethers.getSigners()

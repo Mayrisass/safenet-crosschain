@@ -7,7 +7,8 @@ import {
   deployEntryPoint,
   deployLocalMessageSender,
   deployUserGuaranteesHandler,
-  deployProtocolGuarantees
+  deployProtocolGuarantees,
+  deployLocalMessageReceiver
 } from '../deploy'
 import { Attestation } from '../typechain-types/src/test/TestAttestation'
 import { RecordKind } from './utils/attestation'
@@ -18,27 +19,44 @@ describe('SafenetProtocolGuarantees', function () {
     const [_deployer, manager, other, safe] = await ethers.getSigners()
 
     const { protocolGuarantees, options: protocolGuaranteesOptions } = await deployProtocolGuarantees({
-      DAO: manager
+      DAO: manager.address
     })
 
     const { userGuaranteesHandler } = await deployUserGuaranteesHandler({
-      manager: manager
+      manager: manager.address
     })
 
-    const { attestationHandler } = await deployAttestationHandler({
-      manager: manager,
-      protocolGuarantees: protocolGuarantees,
-      userGuaranteesHandler: userGuaranteesHandler
+    const { messageSender } = await deployLocalMessageSender({})
+    const { messageReceiver } = await deployLocalMessageReceiver({ messageSender: await messageSender.getAddress() })
+
+    const {
+      attestationHandler,
+      options: { delay }
+    } = await deployAttestationHandler({
+      manager: manager.address,
+      protocolGuarantees: await protocolGuarantees.getAddress(),
+      userGuaranteesHandler: await userGuaranteesHandler.getAddress(),
+      messageSender: await messageSender.getAddress(),
+      messageReceiver: await messageReceiver.getAddress()
     })
     await protocolGuarantees.connect(manager).updateAttestationHandler(attestationHandler)
 
-    const { messageSender } = await deployLocalMessageSender()
-    const { entryPoint } = await deployEntryPoint({ attestationHandler, messageSender })
+    const { entryPoint } = await deployEntryPoint({
+      attestationHandler: await attestationHandler.getAddress(),
+      messageSender: await messageSender.getAddress(),
+      messageReceiver: await messageReceiver.getAddress()
+    })
 
-    const messageSenderAddress = await messageSender.getAddress()
-    await impersonateAccount(messageSenderAddress)
-    await setBalance(messageSenderAddress, ethers.parseEther('100'))
-    const messageSenderImpersonator = await ethers.getSigner(messageSenderAddress)
+    await attestationHandler.connect(manager).scheduleMessageSenderUpdate(messageSender)
+    await attestationHandler.connect(manager).scheduleMessageReceiverUpdate(messageReceiver)
+    await time.increase(delay)
+    await attestationHandler.updateMessageSender()
+    await attestationHandler.updateMessageReceiver()
+
+    const messageReceiverAddress = await messageReceiver.getAddress()
+    await impersonateAccount(messageReceiverAddress)
+    await setBalance(messageReceiverAddress, ethers.parseEther('100'))
+    const messageReceiverImpersonator = await ethers.getSigner(messageReceiverAddress)
 
     const Attestation = await ethers.getContractFactory('TestAttestation')
     const attestation = await Attestation.deploy()
@@ -129,8 +147,9 @@ describe('SafenetProtocolGuarantees', function () {
       manager,
       other,
       attestationHandler,
+      delay,
       messageSender,
-      messageSenderImpersonator,
+      messageReceiverImpersonator,
       attestation,
       entryPoint,
       protocolGuarantees,
@@ -284,8 +303,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestationV1,
@@ -302,10 +321,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       expect(await protocolGuarantees.isAttestationProvenNow(attestationHandleV1)).to.be.false
       await attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)
@@ -317,8 +338,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestationV1,
@@ -335,10 +356,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
         .to.emit(protocolGuarantees, 'ProtocolGuaranteeProven')
@@ -350,8 +373,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestationV1,
@@ -368,10 +391,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)).to.be.revertedWithCustomError(
@@ -404,8 +429,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestation,
@@ -425,10 +450,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, corruptSpends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidSpendsRoot')
@@ -440,8 +467,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestation,
@@ -461,10 +488,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, corruptDebits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidDebitsRoot')
@@ -476,8 +505,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestation,
@@ -498,10 +527,12 @@ describe('SafenetProtocolGuarantees', function () {
         [corruptAttestation, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidAttestationHash')
@@ -513,8 +544,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestationV1,
@@ -537,10 +568,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, wrongSafeInAttestationHandle.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await expect(attestationHandler.proveProtocolGuarantee(wrongSafeInAttestationHandle, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'SafeAddressMismatch')
@@ -552,8 +585,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         attestation,
         entryPoint,
         protocolGuarantees,
@@ -588,10 +621,12 @@ describe('SafenetProtocolGuarantees', function () {
         [newAttestationHeaderV1, newAttestationV1.spends, newAttestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, newAttestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, newAttestationHandleV1.attestationHash)
 
       await expect(attestationHandler.proveProtocolGuarantee(newAttestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'SafeAddressMismatch')
@@ -603,8 +638,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestationV1,
@@ -622,10 +657,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await protocolGuarantees
         .connect(manager)
@@ -650,8 +687,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         entryPoint,
         protocolGuarantees,
         attestationV1,
@@ -668,10 +705,12 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, attestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       const feeConfig = {
         beneficiary: ethers.resolveAddress(ethers.hexlify(ethers.randomBytes(20))),
@@ -702,8 +741,8 @@ describe('SafenetProtocolGuarantees', function () {
         chainId,
         manager,
         attestationHandler,
-        messageSender,
-        messageSenderImpersonator,
+        delay,
+        messageReceiverImpersonator,
         attestation,
         entryPoint,
         protocolGuarantees,
@@ -735,10 +774,12 @@ describe('SafenetProtocolGuarantees', function () {
         [newAttestationHeaderV1, newAttestationV1.spends, newAttestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).trustMessageChannel(chainId, entryPoint, messageSender)
+      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
-        .connect(messageSenderImpersonator)
-        .receiveMessage(chainId, entryPoint, newAttestationHandleV1.attestationHash)
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, newAttestationHandleV1.attestationHash)
 
       await expect(attestationHandler.proveProtocolGuarantee(newAttestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidSpendSum')

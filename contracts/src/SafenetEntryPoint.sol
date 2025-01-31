@@ -32,9 +32,19 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
     bytes32 public immutable ATTESTATION_DOMAIN;
 
     /**
+     * @notice The chain ID of the home chain.
+     */
+    uint256 public immutable HOME_CHAIN_ID;
+
+    /**
      * @notice The {IMessageSender} used to send recorded attestations to the attestation handler on the home chain.
      */
     address public immutable MESSAGE_SENDER;
+
+    /**
+     * @notice The address of the message receiver on the home chain.
+     */
+    address public immutable MESSAGE_RECEIVER;
 
     /**
      * @notice Mapping from an attestation hash and the timestamp when it was recorded.
@@ -44,19 +54,27 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
     /**
      * @param relayer The address of the account that relays Safenet actions.
      * @param attestationHandler The address of the verifying contract in Home Chain (Guarantee Engine).
-     * @param messageSender The address of the home chain message sender to use.
+     * @param homeChainId The chain ID of the home chain.
      */
-    constructor(address relayer, address attestationHandler, address messageSender) {
+    constructor(
+        address relayer,
+        address attestationHandler,
+        uint256 homeChainId,
+        address messageSender,
+        address messageReceiver
+    ) {
         require(relayer != address(0), InvalidRelayer());
         require(attestationHandler != address(0), InvalidAttestationHandler());
+        require(homeChainId != 0, InvalidHomeChainId());
+        require(messageReceiver != address(0), InvalidMessageReceiver());
+        require(messageSender != address(0), InvalidMessageSender());
 
         RELAYER = relayer;
         ATTESTATION_HANDLER = attestationHandler;
-        ATTESTATION_DOMAIN = Attestation.getDomainSeparator(
-            IMessageSender(messageSender).destinationChain(),
-            attestationHandler
-        );
+        ATTESTATION_DOMAIN = Attestation.getDomainSeparator(homeChainId, attestationHandler);
+        HOME_CHAIN_ID = homeChainId;
         MESSAGE_SENDER = messageSender;
+        MESSAGE_RECEIVER = messageReceiver;
     }
 
     /**
@@ -115,8 +133,13 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
     /**
      * @inheritdoc ISafenetEntryPoint
      */
-    function sendAttestation(bytes32 attestationHash) external onlyRecordedAttestation(attestationHash) {
-        IMessageSender(MESSAGE_SENDER).send(ATTESTATION_HANDLER, abi.encode(attestationHash));
+    function sendAttestation(bytes32 attestationHash) external payable onlyRecordedAttestation(attestationHash) {
+        bytes memory data = abi.encode(ATTESTATION_HANDLER, abi.encode(attestationHash));
+
+        uint256 messageFee = IMessageSender(MESSAGE_SENDER).getMessageFee(HOME_CHAIN_ID, MESSAGE_RECEIVER, data);
+        require(msg.value >= messageFee, InsufficientMessageFee(messageFee));
+
+        IMessageSender(MESSAGE_SENDER).sendMessage{value: messageFee}(HOME_CHAIN_ID, MESSAGE_RECEIVER, data);
     }
 
     /**

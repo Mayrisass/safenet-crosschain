@@ -1,11 +1,10 @@
-import type { AddressLike } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { SafenetUserGuaranteesHandler } from '../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  manager?: AddressLike
+  manager?: string
 }
 
 export async function deploy({ manager }: DeployOptions) {
