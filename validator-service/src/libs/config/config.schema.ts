@@ -57,7 +57,9 @@ export const ConfigSchema = z
         delay: z.coerce.number()
       })
     ),
+    safenet_protocol_guarantees: SmartContractConfigSchema,
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),
+    tokens: z.record(z.string(), z.record(z.coerce.number(), zc.address())),
     events_listener: z.record(z.coerce.number(), EventsListenerConfigSchema).optional()
   })
   .superRefine((data, ctx) => {

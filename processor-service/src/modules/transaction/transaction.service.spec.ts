@@ -143,6 +143,8 @@ const makeSafenetAttestationEvent = (chainId: number, safeTxHash: Hash, attestat
         entryPoint: '0x0000000000000000000000000000000000000000',
         timestamp: BigInt(ATTESTATION_TIMESTAMP),
         safeTxHash: safeTxHash,
+        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        safe: SAFE_ADDR,
         spends: SPENDS_AND_DEBITS.spends.map((spend) => ({
           token: spend.token,
           amount: spend.amount

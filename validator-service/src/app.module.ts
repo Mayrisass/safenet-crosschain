@@ -12,6 +12,8 @@ import pino from 'pino'
 
 import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
+import { AttestationModule } from './modules/attestation/attestation.module'
+import { PersistenceModule } from './modules/persistence/persistence.module'
 import { StatusModule } from './modules/status/status.module'
 
 @Module({
@@ -49,8 +51,9 @@ import { StatusModule } from './modules/status/status.module'
 
     // Business modules
     StatusModule,
-    EthereumModule,
-    SafeModule
+    SafeModule,
+    PersistenceModule,
+    AttestationModule
   ]
 })
 export class AppModule {}

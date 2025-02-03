@@ -5,6 +5,8 @@ import {
   Address,
   Block,
   BlockTag,
+  ContractFunctionArgs,
+  ContractFunctionName,
   createPublicClient,
   Hash,
   Hex,
@@ -12,7 +14,8 @@ import {
   Log,
   MaybeAbiEventName,
   MaybeExtractEventArgsFromAbi,
-  PublicClient
+  PublicClient,
+  ReadContractReturnType
 } from 'viem'
 
 import { Maybe } from '../types/common'
@@ -159,5 +162,35 @@ export class EthereumService {
       blockNumber: nonNullBlockNumber
     })
     return storageProof.storageHash
+  }
+
+  /**
+   * Call a read-only contract function
+   * @param chainId - The chain ID
+   * @param address - The address
+   * @param abi - The ABI
+   * @param method - The method name
+   * @param args - The arguments
+   * @returns The result of the contract function
+   */
+  async readContract<
+    TAbi extends Abi | readonly unknown[],
+    TFunctionName extends ContractFunctionName<TAbi, 'pure' | 'view'>,
+    TArgs extends ContractFunctionArgs<TAbi, 'pure' | 'view', TFunctionName>
+  >({
+    chainId,
+    address,
+    abi,
+    method,
+    args
+  }: {
+    chainId: number
+    address: Address
+    abi: TAbi
+    method: TFunctionName
+    args?: TArgs
+  }): Promise<ReadContractReturnType<TAbi, TFunctionName, TArgs>> {
+    const client = this.getClient(chainId)
+    return client.readContract({ address, abi, functionName: method, args })
   }
 }
