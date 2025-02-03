@@ -73,7 +73,10 @@ export const DeploySafenetAccountResponseSchema = z.object({
     payment: z.number().optional(),
     paymentReceiver: z.string().optional()
   }),
-  saltNonce: z.string()
+  saltNonce: z.string(),
+  masterCopy: zc.address(),
+  factoryAddress: zc.address(),
+  safeVersion: z.enum(['1.4.1', '1.3.0'])
 })
 
 export type DeploySafenetAccountResponseDTO = z.infer<typeof DeploySafenetAccountResponseSchema>

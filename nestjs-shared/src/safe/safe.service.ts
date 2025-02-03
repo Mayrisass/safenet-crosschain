@@ -57,7 +57,8 @@ export class SafeService {
             safeVersion: SAFE_VERSION,
             saltNonce
           }
-        }
+        },
+        isL1SafeSingleton: true
       })
     } catch (_error) {
       throw new AccountDeploymentError(chainId)

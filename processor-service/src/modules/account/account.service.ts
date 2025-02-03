@@ -20,7 +20,7 @@ import {
 import { OperationType } from '@safe-global/types-kit'
 import { Job, Queue } from 'bullmq'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
-import { Address, encodeFunctionData, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
+import { Address, decodeFunctionData, encodeFunctionData, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
 
 import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
@@ -38,6 +38,10 @@ export const GuaranteeEngineAbi = parseAbi([
   'event GuaranteeInstalled(address indexed account, address guarantee)',
   'event GuaranteeUninstalled(address indexed account, address guarantee)',
   'event GuaranteeUnregistered(address guarantee, uint256 unregisteredFrom)'
+])
+
+export const SafeProxyFactoryAbi = parseAbi([
+  'function createProxyWithNonce(address _singleton, bytes memory initializer, uint256 saltNonce)'
 ])
 
 export const SafenetSetupAbi = parseAbi(['function optin()'])
@@ -436,6 +440,19 @@ export class AccountService implements OnModuleInit {
       saltNonce: request.saltNonce
     })
 
+    // We need the deploymentTx to extract the used factoryAddress and masterCopy
+    const deploymentTx = await this.safeService.createDeploySafeTransaction({
+      chainId: this.homeChainId,
+      safeAccountConfig,
+      saltNonce: request.saltNonce
+    })
+
+    const factoryAddress = deploymentTx.to
+    const masterCopy = decodeFunctionData({
+      abi: SafeProxyFactoryAbi,
+      data: deploymentTx.data as Hex
+    }).args[0]
+
     // Enqueue a job for each chain that deploys the Safe
     const jobs: Job[] = []
     for (const chainId of this.chainIds) {
@@ -448,7 +465,15 @@ export class AccountService implements OnModuleInit {
       )
     }
 
-    return { safeAddress, safeAccountConfig, saltNonce: request.saltNonce, jobs }
+    return {
+      safeAddress,
+      safeAccountConfig,
+      saltNonce: request.saltNonce,
+      jobs,
+      factoryAddress,
+      masterCopy,
+      safeVersion: SAFE_VERSION
+    }
   }
 
   /**

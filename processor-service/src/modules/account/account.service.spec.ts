@@ -9,6 +9,7 @@ import {
   getMultiSendDeployments,
   getProxyFactoryDeployments,
   getSafeL2SingletonDeployments,
+  getSafeSingletonDeployments,
   getSafeToL2SetupDeployments
 } from '@safe-global/safe-deployments'
 import {
@@ -42,7 +43,8 @@ import {
   AccountService,
   DEFAULT_GUARANTEE_DISABLED_AFTER,
   GuaranteeEngineAbi,
-  SafenetSetupAbi
+  SafenetSetupAbi,
+  SafeProxyFactoryAbi
 } from './account.service'
 import { makeGuaranteeInstalledEvent } from './account.test.utils'
 
@@ -440,9 +442,15 @@ describe('AccountService', () => {
       // TODO: As long as we have no actual deployed contract and RPC to test with, we can't test the actual transaction data and need to mock
       const mockPredictedSafeAddress = generateAccount().address
 
+      const masterCopyAddress = getSafeSingletonDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address
+
       jest.spyOn(safeService, 'predictSafeAddress').mockResolvedValue(mockPredictedSafeAddress)
 
-      const mockDeploymentTxData = randomHex({ size: 64 })
+      const mockDeploymentTxData = encodeFunctionData({
+        abi: SafeProxyFactoryAbi,
+        functionName: 'createProxyWithNonce',
+        args: [masterCopyAddress, randomHex({ size: 32 }), BigInt(saltNonce)]
+      })
       const proxyFactoryAddress = getProxyFactoryDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address
       jest.spyOn(safeService, 'createDeploySafeTransaction').mockResolvedValue({
         to: proxyFactoryAddress,
@@ -452,13 +460,16 @@ describe('AccountService', () => {
 
       jest.spyOn(relayerService, 'relayEthTx').mockResolvedValue(randomHex({ size: 64 }))
 
-      const { safeAddress, jobs } = await accountService.addSafeToDeploymentQueue({
+      const { safeAddress, masterCopy, factoryAddress, jobs } = await accountService.addSafeToDeploymentQueue({
         account: {
           owners: [owner],
           threshold: 1
         },
         saltNonce
       })
+
+      expect(masterCopy).toEqual(masterCopyAddress)
+      expect(factoryAddress).toEqual(proxyFactoryAddress)
 
       expect(safeAddress).toEqual(mockPredictedSafeAddress)
 

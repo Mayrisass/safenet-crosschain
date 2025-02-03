@@ -80,7 +80,9 @@ export class AccountController {
         payment: 0,
         paymentReceiver: '0x0000000000000000000000000000000000000000'
       },
-      saltNonce: '0'
+      saltNonce: '0',
+      factoryAddress: '0x0000000000000000000000000000000000000005',
+      masterCopy: '0x0000000000000000000000000000000000000006'
     }
   })
   @Post('/deploy')
@@ -91,7 +93,10 @@ export class AccountController {
     return {
       safeAccountConfig: result.safeAccountConfig,
       safeAddress: result.safeAddress,
-      saltNonce: result.saltNonce
+      saltNonce: result.saltNonce,
+      factoryAddress: result.factoryAddress,
+      masterCopy: result.masterCopy,
+      safeVersion: result.safeVersion
     }
   }
 }
