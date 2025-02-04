@@ -496,7 +496,7 @@ describe('AccountService', () => {
           operation: OperationType.DelegateCall,
           data: encodeFunctionData({
             abi: SafenetSetupAbi,
-            functionName: 'optin',
+            functionName: 'optIn',
             args: []
           })
         }

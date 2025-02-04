@@ -44,7 +44,7 @@ export const SafeProxyFactoryAbi = parseAbi([
   'function createProxyWithNonce(address _singleton, bytes memory initializer, uint256 saltNonce)'
 ])
 
-export const SafenetSetupAbi = parseAbi(['function optin()'])
+export const SafenetSetupAbi = parseAbi(['function optIn()'])
 
 export const DEFAULT_GUARANTEE_DISABLED_AFTER = new Date('2200-01-01')
 
@@ -415,7 +415,7 @@ export class AccountService implements OnModuleInit {
         to: this.safenetSetup,
         data: encodeFunctionData({
           abi: SafenetSetupAbi,
-          functionName: 'optin',
+          functionName: 'optIn',
           args: []
         }),
         value: '0',
