@@ -49,8 +49,8 @@ describe('SafenetProtocolGuarantees', function () {
     await attestationHandler.connect(owner).scheduleMessageSenderUpdate(messageSender)
     await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(messageReceiver)
     await time.increase(delay)
-    await attestationHandler.updateMessageSender()
-    await attestationHandler.updateMessageReceiver()
+    await attestationHandler.finalizeMessageSenderUpdate()
+    await attestationHandler.finalizeMessageReceiverUpdate()
 
     const messageReceiverAddress = await messageReceiver.getAddress()
     await impersonateAccount(messageReceiverAddress)
@@ -296,7 +296,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -331,7 +331,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -366,7 +366,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -406,7 +406,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -444,7 +444,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -483,7 +483,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -524,7 +524,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -577,7 +577,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, newAttestationHandleV1.attestationHash)
@@ -613,7 +613,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -661,7 +661,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
@@ -730,7 +730,7 @@ describe('SafenetProtocolGuarantees', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, newAttestationHandleV1.attestationHash)

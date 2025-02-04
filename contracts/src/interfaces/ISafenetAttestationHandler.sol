@@ -25,7 +25,7 @@ interface ISafenetAttestationHandler {
      * @custom:member protocolGuarantees The address of the new protocol guarantees.
      * @custom:member timestamp The timestamp after which the update can be executed.
      */
-    struct ProtocolGuaranteesConfig {
+    struct ProtocolGuaranteesUpdateConfig {
         address protocolGuarantees;
         uint256 timestamp;
     }
@@ -256,7 +256,7 @@ interface ISafenetAttestationHandler {
      * @dev You should call `scheduleProtocolGuaranteesUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function updateProtocolGuarantees() external;
+    function finalizeProtocolGuaranteesUpdate() external;
 
     /**
      * @notice Schedules the update of the User Guarantees Handler.
@@ -270,7 +270,7 @@ interface ISafenetAttestationHandler {
      * @dev You should call `scheduleUserGuaranteesHandlerUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function updateUserGuaranteesHandler(address newUserGuaranteesHandler) external;
+    function finalizeUserGuaranteesHandlerUpdate(address newUserGuaranteesHandler) external;
 
     /**
      * @notice Schedules the update of the EntryPoint.
@@ -286,23 +286,26 @@ interface ISafenetAttestationHandler {
      * @dev You should call `scheduleEntryPointUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function updateEntryPoint(uint256 chainId, address entryPoint) external;
+    function finalizeEntryPointUpdate(uint256 chainId, address entryPoint) external;
 
     /**
      * @notice Schedules the update of the settlement channel.
      * @param chainId The ID of the chain where the message has to be sent.
      * @param settlementChannel The trusted settlement channel.
      */
-    function scheduleAddingSettlementChannel(uint256 chainId, SettlementChannel memory settlementChannel) external;
+    function scheduleAddingSettlementChannelUpdate(
+        uint256 chainId,
+        SettlementChannel memory settlementChannel
+    ) external;
 
     /**
      * @notice Adds a message sender for sending messages to settlement contracts in different chains.
      * @param chainId The ID of the chain where the message has to be sent.
      * @param settlementChannel The trusted settlement channel.
-     * @dev You should call `scheduleAddingSettlementChannel(...)` before calling this function.
+     * @dev You should call `scheduleAddingSettlementChannelUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function addSettlementChannel(uint256 chainId, SettlementChannel memory settlementChannel) external;
+    function finalizeSettlementChannelUpdate(uint256 chainId, SettlementChannel memory settlementChannel) external;
 
     /**
      * @notice Schedules the update of the message sender.
@@ -315,7 +318,7 @@ interface ISafenetAttestationHandler {
      * @dev You should call `scheduleMessageSenderUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function updateMessageSender() external;
+    function finalizeMessageSenderUpdate() external;
 
     /**
      * @notice Schedules the update of the message receiver.
@@ -328,7 +331,7 @@ interface ISafenetAttestationHandler {
      * @dev You should call `scheduleMessageReceiverUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function updateMessageReceiver() external;
+    function finalizeMessageReceiverUpdate() external;
 
     /**
      * @notice Initiates proving in a protocol guarantee.

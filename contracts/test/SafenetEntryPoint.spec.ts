@@ -51,8 +51,8 @@ describe('SafenetEntryPoint', function () {
     await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(messageReceiver)
     await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
     await time.increase(delay)
-    await attestationHandler.updateMessageReceiver()
-    await attestationHandler.updateEntryPoint(chainId, entryPoint)
+    await attestationHandler.finalizeMessageReceiverUpdate()
+    await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
 
     const domain = { homeChainId: chainId, attestationHandler }
 

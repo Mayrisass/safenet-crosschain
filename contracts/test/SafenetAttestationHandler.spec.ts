@@ -66,8 +66,8 @@ describe('SafenetAttestationHandler', function () {
     await attestationHandler.connect(owner).scheduleMessageSenderUpdate(messageSender)
     await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(messageReceiver)
     await time.increase(delay)
-    await attestationHandler.updateMessageSender()
-    await attestationHandler.updateMessageReceiver()
+    await attestationHandler.finalizeMessageSenderUpdate()
+    await attestationHandler.finalizeMessageReceiverUpdate()
 
     const messageReceiverAddress = await messageReceiver.getAddress()
     await impersonateAccount(messageReceiverAddress)
@@ -183,12 +183,12 @@ describe('SafenetAttestationHandler', function () {
     }
   }
 
-  describe('scheduleProtocolGuaranteesUpdate & updateProtocolGuarantees', function () {
+  describe('scheduleProtocolGuaranteesUpdate & finalizeProtocolGuaranteesUpdate', function () {
     it('Should initiate updating a protocol guarantee', async function () {
       const { owner, attestationHandler, delay, newProtocolGuarantees } = await loadFixture(fixture)
 
       expect(
-        getProtocolChangeStructFromContractOutput(await attestationHandler.changeProtocolGuarantees())
+        getProtocolChangeStructFromContractOutput(await attestationHandler.scheduledProtocolGuaranteesUpdate())
       ).to.deep.equal({
         protocolGuarantees: ethers.ZeroAddress,
         timestamp: 0n
@@ -198,7 +198,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
 
       expect(
-        getProtocolChangeStructFromContractOutput(await attestationHandler.changeProtocolGuarantees())
+        getProtocolChangeStructFromContractOutput(await attestationHandler.scheduledProtocolGuaranteesUpdate())
       ).to.deep.equal({
         protocolGuarantees: await newProtocolGuarantees.getAddress(),
         timestamp: nextBlockTimestampWithDelay
@@ -222,9 +222,9 @@ describe('SafenetAttestationHandler', function () {
 
       await time.increase(delay)
 
-      await attestationHandler.updateProtocolGuarantees()
+      await attestationHandler.finalizeProtocolGuaranteesUpdate()
       expect(
-        getProtocolChangeStructFromContractOutput(await attestationHandler.changeProtocolGuarantees())
+        getProtocolChangeStructFromContractOutput(await attestationHandler.scheduledProtocolGuaranteesUpdate())
       ).to.deep.equal({
         protocolGuarantees: ethers.ZeroAddress,
         timestamp: 0n
@@ -238,7 +238,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
       await time.increase(delay)
 
-      await expect(attestationHandler.updateProtocolGuarantees())
+      await expect(attestationHandler.finalizeProtocolGuaranteesUpdate())
         .to.emit(attestationHandler, 'ProtocolGuaranteesUpdated')
         .withArgs(newProtocolGuarantees)
     })
@@ -250,7 +250,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
 
       expect(
-        getProtocolChangeStructFromContractOutput(await attestationHandler.changeProtocolGuarantees())
+        getProtocolChangeStructFromContractOutput(await attestationHandler.scheduledProtocolGuaranteesUpdate())
       ).to.deep.equal({
         protocolGuarantees: await newProtocolGuarantees.getAddress(),
         timestamp: nextBlockTimestampWithDelay
@@ -263,7 +263,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(anotherProtocolGuarantees)
 
       expect(
-        getProtocolChangeStructFromContractOutput(await attestationHandler.changeProtocolGuarantees())
+        getProtocolChangeStructFromContractOutput(await attestationHandler.scheduledProtocolGuaranteesUpdate())
       ).to.deep.equal({
         protocolGuarantees: await anotherProtocolGuarantees.getAddress(),
         timestamp: nextBlockTimestampWithDelay
@@ -278,7 +278,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
 
       expect(
-        getProtocolChangeStructFromContractOutput(await attestationHandler.changeProtocolGuarantees())
+        getProtocolChangeStructFromContractOutput(await attestationHandler.scheduledProtocolGuaranteesUpdate())
       ).to.deep.equal({
         protocolGuarantees: await newProtocolGuarantees.getAddress(),
         timestamp: nextBlockTimestampWithDelay
@@ -287,7 +287,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
 
       expect(
-        getProtocolChangeStructFromContractOutput(await attestationHandler.changeProtocolGuarantees())
+        getProtocolChangeStructFromContractOutput(await attestationHandler.scheduledProtocolGuaranteesUpdate())
       ).to.deep.equal({
         protocolGuarantees: await newProtocolGuarantees.getAddress(),
         timestamp: nextBlockTimestampWithDelay
@@ -297,7 +297,7 @@ describe('SafenetAttestationHandler', function () {
     it('Should not finalize trusting a settlement channel before scheduling it', async function () {
       const { attestationHandler } = await loadFixture(fixture)
 
-      await expect(attestationHandler.updateProtocolGuarantees()).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeProtocolGuaranteesUpdate()).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotScheduled'
       )
@@ -308,9 +308,9 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
       expect(await attestationHandler.protocolGuarantees()).to.equal(protocolGuarantees)
-      expect(await attestationHandler.changeProtocolGuarantees()).to.not.equal(0)
+      expect(await attestationHandler.scheduledProtocolGuaranteesUpdate()).to.not.equal(0)
 
-      await expect(attestationHandler.updateProtocolGuarantees()).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeProtocolGuaranteesUpdate()).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotReadyYet'
       )
@@ -334,16 +334,16 @@ describe('SafenetAttestationHandler', function () {
     })
   })
 
-  describe('scheduleUserGuaranteesHandlerUpdate & updateUserGuaranteesHandler', function () {
+  describe('scheduleUserGuaranteesHandlerUpdate & finalizeUserGuaranteesHandlerUpdate', function () {
     it('Should initiate updating a user guarantees handler', async function () {
       const { owner, attestationHandler, delay, newUserGuaranteesHandler } = await loadFixture(fixture)
 
-      expect(await attestationHandler.changeUserGuaranteesHandler(newUserGuaranteesHandler)).to.equal(0n)
+      expect(await attestationHandler.scheduledUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)).to.equal(0n)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
 
-      expect(await attestationHandler.changeUserGuaranteesHandler(newUserGuaranteesHandler)).to.equal(
+      expect(await attestationHandler.scheduledUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)).to.equal(
         nextBlockTimestampWithDelay
       )
     })
@@ -366,8 +366,8 @@ describe('SafenetAttestationHandler', function () {
 
       await time.increase(delay)
 
-      await attestationHandler.updateUserGuaranteesHandler(newUserGuaranteesHandler)
-      expect(await attestationHandler.changeUserGuaranteesHandler(newUserGuaranteesHandler)).to.equal(0n)
+      await attestationHandler.finalizeUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
+      expect(await attestationHandler.scheduledUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)).to.equal(0n)
       expect(await attestationHandler.userGuaranteesHandler()).to.equal(newUserGuaranteesHandler)
     })
 
@@ -377,7 +377,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
       await time.increase(delay)
 
-      await expect(attestationHandler.updateUserGuaranteesHandler(newUserGuaranteesHandler))
+      await expect(attestationHandler.finalizeUserGuaranteesHandlerUpdate(newUserGuaranteesHandler))
         .to.emit(attestationHandler, 'UserGuaranteesHandlerUpdated')
         .withArgs(newUserGuaranteesHandler)
     })
@@ -390,8 +390,7 @@ describe('SafenetAttestationHandler', function () {
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
 
-      await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
-      expect(await attestationHandler.changeUserGuaranteesHandler(newUserGuaranteesHandler)).to.equal(
+      expect(await attestationHandler.scheduledUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)).to.equal(
         nextBlockTimestampWithDelay
       )
       expect(await attestationHandler.userGuaranteesHandler()).to.equal(userGuaranteesHandler)
@@ -401,7 +400,7 @@ describe('SafenetAttestationHandler', function () {
       const { attestationHandler, newUserGuaranteesHandler } = await loadFixture(fixture)
 
       await expect(
-        attestationHandler.updateUserGuaranteesHandler(newUserGuaranteesHandler)
+        attestationHandler.finalizeUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
       ).to.be.revertedWithCustomError(attestationHandler, 'UpdateNotScheduled')
     })
 
@@ -410,10 +409,10 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
       expect(await attestationHandler.userGuaranteesHandler()).to.equal(userGuaranteesHandler)
-      expect(await attestationHandler.changeUserGuaranteesHandler(newUserGuaranteesHandler)).to.not.equal(0)
+      expect(await attestationHandler.scheduledUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)).to.not.equal(0)
 
       await expect(
-        attestationHandler.updateUserGuaranteesHandler(newUserGuaranteesHandler)
+        attestationHandler.finalizeUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
       ).to.be.revertedWithCustomError(attestationHandler, 'UpdateNotReadyYet')
     })
 
@@ -434,16 +433,18 @@ describe('SafenetAttestationHandler', function () {
     })
   })
 
-  describe('scheduleEntryPointUpdate & updateEntryPoint', function () {
+  describe('scheduleEntryPointUpdate & finalizeEntryPointUpdate', function () {
     it('Should initiate updating a entry point', async function () {
       const { chainId, owner, attestationHandler, delay, entryPoint } = await loadFixture(fixture)
 
-      expect(await attestationHandler.changeEntryPoints(chainId, entryPoint)).to.equal(0n)
+      expect(await attestationHandler.scheduledEntryPointsUpdate(chainId, entryPoint)).to.equal(0n)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
 
-      expect(await attestationHandler.changeEntryPoints(chainId, entryPoint)).to.equal(nextBlockTimestampWithDelay)
+      expect(await attestationHandler.scheduledEntryPointsUpdate(chainId, entryPoint)).to.equal(
+        nextBlockTimestampWithDelay
+      )
     })
 
     it('Should emit event after initiatition of updating a entry point', async function () {
@@ -463,8 +464,8 @@ describe('SafenetAttestationHandler', function () {
 
       await time.increase(delay)
 
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
-      expect(await attestationHandler.changeEntryPoints(chainId, entryPoint)).to.equal(0n)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
+      expect(await attestationHandler.scheduledEntryPointsUpdate(chainId, entryPoint)).to.equal(0n)
       expect(await attestationHandler.entryPoints(chainId)).to.equal(entryPoint)
     })
 
@@ -474,7 +475,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
 
-      await expect(attestationHandler.updateEntryPoint(chainId, entryPoint))
+      await expect(attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint))
         .to.emit(attestationHandler, 'EntryPointUpdated')
         .withArgs(chainId, entryPoint)
     })
@@ -485,7 +486,9 @@ describe('SafenetAttestationHandler', function () {
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
 
-      expect(await attestationHandler.changeEntryPoints(chainId, entryPoint)).to.equal(nextBlockTimestampWithDelay)
+      expect(await attestationHandler.scheduledEntryPointsUpdate(chainId, entryPoint)).to.equal(
+        nextBlockTimestampWithDelay
+      )
 
       await expect(
         attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
@@ -495,7 +498,7 @@ describe('SafenetAttestationHandler', function () {
     it('Should not finalize updating a entry point without scheduling it', async function () {
       const { chainId, attestationHandler, entryPoint } = await loadFixture(fixture)
 
-      await expect(attestationHandler.updateEntryPoint(chainId, entryPoint)).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotScheduled'
       )
@@ -506,9 +509,9 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       expect(await attestationHandler.entryPoints(chainId)).to.equal(ethers.ZeroAddress)
-      expect(await attestationHandler.changeEntryPoints(chainId, entryPoint)).to.not.equal(0)
+      expect(await attestationHandler.scheduledEntryPointsUpdate(chainId, entryPoint)).to.not.equal(0)
 
-      await expect(attestationHandler.updateEntryPoint(chainId, entryPoint)).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotReadyYet'
       )
@@ -531,17 +534,17 @@ describe('SafenetAttestationHandler', function () {
     })
   })
 
-  describe('scheduleAddingSettlementChannel & addSettlementChannel', function () {
+  describe('scheduleAddingSettlementChannelUpdate & finalizeSettlementChannelUpdate', function () {
     it('Should schedule trusting a settlement channel', async function () {
       const { chainId, owner, attestationHandler, delay, settlementChannel, settlementChannelHash } =
         await loadFixture(fixture)
 
-      expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.equal(0n)
+      expect(await attestationHandler.scheduledSettlementChannelsUpdate(chainId, settlementChannelHash)).to.equal(0n)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
-      await attestationHandler.connect(owner).scheduleAddingSettlementChannel(chainId, settlementChannel)
+      await attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
 
-      expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.equal(
+      expect(await attestationHandler.scheduledSettlementChannelsUpdate(chainId, settlementChannelHash)).to.equal(
         nextBlockTimestampWithDelay
       )
     })
@@ -550,7 +553,7 @@ describe('SafenetAttestationHandler', function () {
       const { chainId, owner, attestationHandler, delay, settlementChannel } = await loadFixture(fixture)
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
 
-      await expect(attestationHandler.connect(owner).scheduleAddingSettlementChannel(chainId, settlementChannel))
+      await expect(attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel))
         .to.emit(attestationHandler, 'SettlementChannelUpdateScheduled')
         .withArgs(
           chainId,
@@ -563,14 +566,15 @@ describe('SafenetAttestationHandler', function () {
       const { chainId, owner, attestationHandler, delay, settlementChannel, settlementChannelHash } =
         await loadFixture(fixture)
 
-      await attestationHandler.connect(owner).scheduleAddingSettlementChannel(chainId, settlementChannel)
+      await attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
+
       expect((await attestationHandler.settlementChannels(chainId)).messageReceiver).to.equal(ethers.ZeroAddress)
       expect((await attestationHandler.settlementChannels(chainId)).settlementContract).to.equal(ethers.ZeroAddress)
 
       await time.increase(delay)
 
-      await attestationHandler.addSettlementChannel(chainId, settlementChannel)
-      expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.equal(0n)
+      await attestationHandler.finalizeSettlementChannelUpdate(chainId, settlementChannel)
+      expect(await attestationHandler.scheduledSettlementChannelsUpdate(chainId, settlementChannelHash)).to.equal(0n)
       expect((await attestationHandler.settlementChannels(chainId)).messageReceiver).to.equal(
         settlementChannel.messageReceiver
       )
@@ -582,10 +586,11 @@ describe('SafenetAttestationHandler', function () {
     it('Should emit event after finalizing trusting a settlement channel', async function () {
       const { chainId, owner, attestationHandler, delay, settlementChannel } = await loadFixture(fixture)
 
-      await attestationHandler.connect(owner).scheduleAddingSettlementChannel(chainId, settlementChannel)
+      await attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
+
       await time.increase(delay)
 
-      await expect(attestationHandler.addSettlementChannel(chainId, settlementChannel))
+      await expect(attestationHandler.finalizeSettlementChannelUpdate(chainId, settlementChannel))
         .to.emit(attestationHandler, 'SettlementChannelAdded')
         .withArgs(chainId, [settlementChannel.messageReceiver, settlementChannel.settlementContract])
     })
@@ -593,25 +598,24 @@ describe('SafenetAttestationHandler', function () {
     it('Should not finalize trusting a settlement channel before scheduling it', async function () {
       const { chainId, attestationHandler, settlementChannel } = await loadFixture(fixture)
 
-      await expect(attestationHandler.addSettlementChannel(chainId, settlementChannel)).to.be.revertedWithCustomError(
-        attestationHandler,
-        'UpdateNotScheduled'
-      )
+      await expect(
+        attestationHandler.finalizeSettlementChannelUpdate(chainId, settlementChannel)
+      ).to.be.revertedWithCustomError(attestationHandler, 'UpdateNotScheduled')
     })
 
     it('Should not finalize trusting a settlement channel before timestamp', async function () {
       const { chainId, owner, attestationHandler, settlementChannel, settlementChannelHash } =
         await loadFixture(fixture)
 
-      await attestationHandler.connect(owner).scheduleAddingSettlementChannel(chainId, settlementChannel)
+      await attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
+
       expect((await attestationHandler.settlementChannels(chainId)).messageReceiver).to.equal(ethers.ZeroAddress)
       expect((await attestationHandler.settlementChannels(chainId)).settlementContract).to.equal(ethers.ZeroAddress)
-      expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.not.equal(0)
+      expect(await attestationHandler.scheduledSettlementChannelsUpdate(chainId, settlementChannelHash)).to.not.equal(0)
 
-      await expect(attestationHandler.addSettlementChannel(chainId, settlementChannel)).to.be.revertedWithCustomError(
-        attestationHandler,
-        'UpdateNotReadyYet'
-      )
+      await expect(
+        attestationHandler.finalizeSettlementChannelUpdate(chainId, settlementChannel)
+      ).to.be.revertedWithCustomError(attestationHandler, 'UpdateNotReadyYet')
     })
 
     // As this is potentially called by the DAO, no revert possibilities are kept
@@ -620,17 +624,19 @@ describe('SafenetAttestationHandler', function () {
         await loadFixture(fixture)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
-      await attestationHandler.connect(owner).scheduleAddingSettlementChannel(chainId, settlementChannel)
+      await attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
+
       expect((await attestationHandler.settlementChannels(chainId)).messageReceiver).to.equal(ethers.ZeroAddress)
       expect((await attestationHandler.settlementChannels(chainId)).settlementContract).to.equal(ethers.ZeroAddress)
-      expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.equal(
+      expect(await attestationHandler.scheduledSettlementChannelsUpdate(chainId, settlementChannelHash)).to.equal(
         nextBlockTimestampWithDelay
       )
 
-      await attestationHandler.connect(owner).scheduleAddingSettlementChannel(chainId, settlementChannel)
+      await attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
+
       expect((await attestationHandler.settlementChannels(chainId)).messageReceiver).to.equal(ethers.ZeroAddress)
       expect((await attestationHandler.settlementChannels(chainId)).settlementContract).to.equal(ethers.ZeroAddress)
-      expect(await attestationHandler.changeSettlementChannels(chainId, settlementChannelHash)).to.equal(
+      expect(await attestationHandler.scheduledSettlementChannelsUpdate(chainId, settlementChannelHash)).to.equal(
         nextBlockTimestampWithDelay
       )
     })
@@ -638,39 +644,39 @@ describe('SafenetAttestationHandler', function () {
     it('Should not be possible to schedule a trust in settlement channel without owner', async function () {
       const { chainId, other, attestationHandler, settlementChannel } = await loadFixture(fixture)
 
-      await expect(attestationHandler.connect(other).scheduleAddingSettlementChannel(chainId, settlementChannel))
+      await expect(attestationHandler.connect(other).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel))
         .to.be.revertedWithCustomError(attestationHandler, 'OwnableUnauthorizedAccount')
         .withArgs(other.address)
     })
   })
 
-  describe('scheduleMessageSenderUpdate & updateMessageSender', function () {
+  describe('scheduleMessageSenderUpdate & finalizeMessageSenderUpdate', function () {
     it('Should initiate updating a message sender', async function () {
       const { owner, attestationHandler, delay, newMessageSender } = await loadFixture(fixture)
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.equal(0n)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.equal(0n)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleMessageSenderUpdate(newMessageSender)
 
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.equal(nextBlockTimestampWithDelay)
-      expect((await attestationHandler.changeMessageSender()).messageSender).to.equal(newMessageSender)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.equal(nextBlockTimestampWithDelay)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).messageSender).to.equal(newMessageSender)
     })
 
     it('Should be possible to initiate updating a message sender one after the other, overwriting the previous one', async function () {
       const { owner, attestationHandler, delay, newMessageSender, other } = await loadFixture(fixture)
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.equal(0n)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.equal(0n)
 
       let nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleMessageSenderUpdate(other)
 
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.equal(nextBlockTimestampWithDelay)
-      expect((await attestationHandler.changeMessageSender()).messageSender).to.equal(other)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.equal(nextBlockTimestampWithDelay)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).messageSender).to.equal(other)
 
       nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay)
       await attestationHandler.connect(owner).scheduleMessageSenderUpdate(newMessageSender)
 
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.equal(nextBlockTimestampWithDelay)
-      expect((await attestationHandler.changeMessageSender()).messageSender).to.equal(newMessageSender)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.equal(nextBlockTimestampWithDelay)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).messageSender).to.equal(newMessageSender)
     })
 
     it('Should emit event after initiatition of updating a message sender', async function () {
@@ -690,8 +696,8 @@ describe('SafenetAttestationHandler', function () {
 
       await time.increase(delay)
 
-      await attestationHandler.updateMessageSender()
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.equal(0n)
+      await attestationHandler.finalizeMessageSenderUpdate()
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.equal(0n)
       expect(await attestationHandler.messageSender()).to.equal(newMessageSender)
     })
 
@@ -701,7 +707,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleMessageSenderUpdate(newMessageSender)
       await time.increase(delay)
 
-      await expect(attestationHandler.updateMessageSender())
+      await expect(attestationHandler.finalizeMessageSenderUpdate())
         .to.emit(attestationHandler, 'MessageSenderUpdated')
         .withArgs(newMessageSender)
     })
@@ -712,7 +718,7 @@ describe('SafenetAttestationHandler', function () {
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleMessageSenderUpdate(newMessageSender)
 
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.equal(nextBlockTimestampWithDelay)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.equal(nextBlockTimestampWithDelay)
 
       await expect(
         attestationHandler.connect(owner).scheduleMessageSenderUpdate(newMessageSender)
@@ -722,7 +728,7 @@ describe('SafenetAttestationHandler', function () {
     it('Should not finalize updating a message sender without scheduling it', async function () {
       const { attestationHandler } = await loadFixture(fixture)
 
-      await expect(attestationHandler.updateMessageSender()).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeMessageSenderUpdate()).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotScheduled'
       )
@@ -733,9 +739,9 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleMessageSenderUpdate(newMessageSender)
       expect(await attestationHandler.messageSender()).to.equal(messageSender)
-      expect((await attestationHandler.changeMessageSender()).timestamp).to.not.equal(0)
+      expect((await attestationHandler.scheduledMessageSenderUpdate()).timestamp).to.not.equal(0)
 
-      await expect(attestationHandler.updateMessageSender()).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeMessageSenderUpdate()).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotReadyYet'
       )
@@ -758,33 +764,39 @@ describe('SafenetAttestationHandler', function () {
     })
   })
 
-  describe('scheduleMessageReceiverUpdate & updateMessageReceiver', function () {
+  describe('scheduleMessageReceiverUpdate & finalizeMessageReceiverUpdate', function () {
     it('Should initiate updating a message receiver', async function () {
       const { owner, attestationHandler, delay, newMessageReceiver } = await loadFixture(fixture)
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.equal(0n)
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.equal(0n)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(newMessageReceiver)
 
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.equal(nextBlockTimestampWithDelay)
-      expect((await attestationHandler.changeMessageReceiver()).messageReceiver).to.equal(newMessageReceiver)
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.equal(
+        nextBlockTimestampWithDelay
+      )
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).messageReceiver).to.equal(newMessageReceiver)
     })
 
     it('Should be possible to initiate updating a message receiver one after the other, overwriting the previous one', async function () {
       const { owner, attestationHandler, delay, newMessageReceiver, other } = await loadFixture(fixture)
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.equal(0n)
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.equal(0n)
 
       let nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(other)
 
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.equal(nextBlockTimestampWithDelay)
-      expect((await attestationHandler.changeMessageReceiver()).messageReceiver).to.equal(other)
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.equal(
+        nextBlockTimestampWithDelay
+      )
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).messageReceiver).to.equal(other)
 
       nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay)
       await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(newMessageReceiver)
 
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.equal(nextBlockTimestampWithDelay)
-      expect((await attestationHandler.changeMessageReceiver()).messageReceiver).to.equal(newMessageReceiver)
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.equal(
+        nextBlockTimestampWithDelay
+      )
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).messageReceiver).to.equal(newMessageReceiver)
     })
 
     it('Should emit event after initiatition of updating a message receiver', async function () {
@@ -804,8 +816,8 @@ describe('SafenetAttestationHandler', function () {
 
       await time.increase(delay)
 
-      await attestationHandler.updateMessageReceiver()
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.equal(0n)
+      await attestationHandler.finalizeMessageReceiverUpdate()
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.equal(0n)
       expect(await attestationHandler.messageReceiver()).to.equal(newMessageReceiver)
     })
 
@@ -815,7 +827,7 @@ describe('SafenetAttestationHandler', function () {
       await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(newMessageReceiver)
       await time.increase(delay)
 
-      await expect(attestationHandler.updateMessageReceiver())
+      await expect(attestationHandler.finalizeMessageReceiverUpdate())
         .to.emit(attestationHandler, 'MessageReceiverUpdated')
         .withArgs(newMessageReceiver)
     })
@@ -827,7 +839,9 @@ describe('SafenetAttestationHandler', function () {
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(newMessageReceiver)
 
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.equal(nextBlockTimestampWithDelay)
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.equal(
+        nextBlockTimestampWithDelay
+      )
 
       await expect(
         attestationHandler.connect(owner).scheduleMessageReceiverUpdate(newMessageReceiver)
@@ -837,7 +851,7 @@ describe('SafenetAttestationHandler', function () {
     it('Should not finalize updating a message receiver without scheduling it', async function () {
       const { attestationHandler } = await loadFixture(fixture)
 
-      await expect(attestationHandler.updateMessageReceiver()).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeMessageReceiverUpdate()).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotScheduled'
       )
@@ -848,9 +862,9 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(newMessageReceiver)
       expect(await attestationHandler.messageReceiver()).to.equal(messageReceiver)
-      expect((await attestationHandler.changeMessageReceiver()).timestamp).to.not.equal(0)
+      expect((await attestationHandler.scheduledMessageReceiverUpdate()).timestamp).to.not.equal(0)
 
-      await expect(attestationHandler.updateMessageReceiver()).to.be.revertedWithCustomError(
+      await expect(attestationHandler.finalizeMessageReceiverUpdate()).to.be.revertedWithCustomError(
         attestationHandler,
         'UpdateNotReadyYet'
       )
@@ -932,17 +946,17 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler
         .connect(owner)
-        .scheduleAddingSettlementChannel(attestationV1.debits[0].chainId, settlementChannel1)
+        .scheduleAddingSettlementChannelUpdate(attestationV1.debits[0].chainId, settlementChannel1)
       await attestationHandler
         .connect(owner)
-        .scheduleAddingSettlementChannel(attestationV1.debits[1].chainId, settlementChannel2)
+        .scheduleAddingSettlementChannelUpdate(attestationV1.debits[1].chainId, settlementChannel2)
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
 
       await time.increase(delay)
 
-      await attestationHandler.addSettlementChannel(attestationV1.debits[0].chainId, settlementChannel1)
-      await attestationHandler.addSettlementChannel(attestationV1.debits[1].chainId, settlementChannel2)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeSettlementChannelUpdate(attestationV1.debits[0].chainId, settlementChannel1)
+      await attestationHandler.finalizeSettlementChannelUpdate(attestationV1.debits[1].chainId, settlementChannel2)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
 
       await attestationHandler
         .connect(messageReceiverImpersonator)
@@ -990,7 +1004,7 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
 
       await attestationHandler
         .connect(messageReceiverImpersonator)
@@ -1016,7 +1030,7 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
 
       await attestationHandler
         .connect(messageReceiverImpersonator)
@@ -1048,7 +1062,7 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
 
       await attestationHandler
         .connect(messageReceiverImpersonator)
@@ -1074,7 +1088,7 @@ describe('SafenetAttestationHandler', function () {
       const attestationHash = ethers.id('attestation')
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await attestationHandler
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHash)
@@ -1088,7 +1102,7 @@ describe('SafenetAttestationHandler', function () {
       const attestationHash = ethers.id('attestation')
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await expect(
         attestationHandler
           .connect(messageReceiverImpersonator)
@@ -1104,7 +1118,7 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await expect(
         attestationHandler
           .connect(messageReceiverImpersonator)
@@ -1126,7 +1140,7 @@ describe('SafenetAttestationHandler', function () {
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
-      await attestationHandler.updateEntryPoint(chainId, entryPoint)
+      await attestationHandler.finalizeEntryPointUpdate(chainId, entryPoint)
       await expect(
         attestationHandler.connect(other).processMessageFromReceiver(chainId, entryPoint, ethers.ZeroHash)
       ).to.be.revertedWithCustomError(attestationHandler, 'UntrustedReceiver')

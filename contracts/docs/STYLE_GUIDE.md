@@ -55,6 +55,7 @@ function updateState(uint256 newState) external {
 3. For contract state variables that are upgradeable behind a delay, follow the following conventions.
 
 - The state variable should be named `variableName`.
+- The struct with the update config `VariableNameUpdateConfig`.
 - The temporary variable that is used to store the new value should be named `scheduledVariableNameUpdate`.
 - The function that is used to schedule the update should be named `scheduleVariableNameUpdate`.
 - The function that is used to finalize the update should be named `finalizeVariableNameUpdate`.

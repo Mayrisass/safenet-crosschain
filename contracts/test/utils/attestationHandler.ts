@@ -1,7 +1,7 @@
 import { ISafenetAttestationHandler } from '../../typechain-types'
 
 function getProtocolChangeStructFromContractOutput(
-  protocolGuaranteesArray: ISafenetAttestationHandler.ProtocolGuaranteesConfigStructOutput
+  protocolGuaranteesArray: ISafenetAttestationHandler.ProtocolGuaranteesUpdateConfigStructOutput
 ): ISafenetAttestationHandler {
   return {
     protocolGuarantees: protocolGuaranteesArray[0],
