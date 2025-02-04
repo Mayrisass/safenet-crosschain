@@ -6,12 +6,12 @@ const AttestationV1Struct = [
 ] as const
 
 const SettlementStruct = [
-  'struct Settlement { bytes32 attestationHash; uint256 attestationTimestamp; uint256 debitIndex; Debit debit; }',
+  'struct Settlement { bytes32 attestationHash; uint256 attestationTimestamp; uint256 debitIndex; Debit debit; address liquidityProvider; }',
   'struct Debit { uint256 chainId; address safe; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }'
 ] as const
 
 const SettlementHeaderStruct = [
-  'struct SettlementHeader { bytes32 attestationHash; uint256 attestationTimestamp; uint256 debitIndex; bytes32 debitRootHash; }'
+  'struct SettlementHeader { bytes32 attestationHash; uint256 attestationTimestamp; uint256 debitIndex; bytes32 debitRootHash; address liquidityProvider; }'
 ] as const
 
 export { AttestationV1Struct, SettlementStruct, SettlementHeaderStruct }

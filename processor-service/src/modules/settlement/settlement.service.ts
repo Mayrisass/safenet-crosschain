@@ -222,7 +222,8 @@ export class SettlementService implements OnModuleInit {
                 attestationHash: debit.transaction.attestationHash,
                 attestationTimestamp: BigInt(debit.transaction.fulfilledAt.getTime() / 1000),
                 debitIndex: BigInt(debit.index),
-                debitRootHash
+                debitRootHash,
+                liquidityProvider: debit.transaction.liquidityProvider
               }
             ]
           })
@@ -327,7 +328,8 @@ export class SettlementService implements OnModuleInit {
                   amount: BigInt(debit.amount),
                   feeBeneficiary: debit.feeBeneficiary,
                   feeAmount: BigInt(debit.feeAmount)
-                }
+                },
+                liquidityProvider: debit.transaction.liquidityProvider
               }
             ]
           })
