@@ -16,14 +16,14 @@ import { RecordKind } from './utils/attestation'
 describe('SafenetProtocolGuarantees', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
-    const [_deployer, manager, other, safe] = await ethers.getSigners()
+    const [_deployer, owner, other, safe] = await ethers.getSigners()
 
     const { protocolGuarantees, options: protocolGuaranteesOptions } = await deployProtocolGuarantees({
-      DAO: manager.address
+      DAO: owner.address
     })
 
     const { userGuaranteesHandler } = await deployUserGuaranteesHandler({
-      manager: manager.address
+      owner: owner.address
     })
 
     const { messageSender } = await deployLocalMessageSender({})
@@ -33,7 +33,7 @@ describe('SafenetProtocolGuarantees', function () {
       attestationHandler,
       options: { delay }
     } = await deployAttestationHandler({
-      manager: manager.address,
+      owner: owner.address,
       protocolGuarantees: await protocolGuarantees.getAddress(),
       userGuaranteesHandler: await userGuaranteesHandler.getAddress(),
       messageSender: await messageSender.getAddress(),
@@ -46,8 +46,8 @@ describe('SafenetProtocolGuarantees', function () {
       messageReceiver: await messageReceiver.getAddress()
     })
 
-    await attestationHandler.connect(manager).scheduleMessageSenderUpdate(messageSender)
-    await attestationHandler.connect(manager).scheduleMessageReceiverUpdate(messageReceiver)
+    await attestationHandler.connect(owner).scheduleMessageSenderUpdate(messageSender)
+    await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(messageReceiver)
     await time.increase(delay)
     await attestationHandler.updateMessageSender()
     await attestationHandler.updateMessageReceiver()
@@ -143,7 +143,7 @@ describe('SafenetProtocolGuarantees', function () {
 
     return {
       chainId,
-      manager,
+      owner,
       other,
       attestationHandler,
       delay,
@@ -173,11 +173,11 @@ describe('SafenetProtocolGuarantees', function () {
 
   describe('scheduleFeeUpdate', function () {
     it('Should schedule the fee update', async function () {
-      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress, protocolGuaranteesOptions } =
+      const { chainId, owner, protocolGuarantees, feeConfig, tokenAddress, protocolGuaranteesOptions } =
         await loadFixture(fixture)
 
       expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal([ethers.ZeroAddress, 0, 0])
-      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      await protocolGuarantees.connect(owner).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
 
       const latestBlockTimestamp = BigInt(await time.latest())
       const updateValidAt = protocolGuaranteesOptions.delay + latestBlockTimestamp
@@ -187,12 +187,12 @@ describe('SafenetProtocolGuarantees', function () {
     })
 
     it('Should emit an event', async function () {
-      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress, protocolGuaranteesOptions } =
+      const { chainId, owner, protocolGuarantees, feeConfig, tokenAddress, protocolGuaranteesOptions } =
         await loadFixture(fixture)
 
       const latestBlockTimestamp = BigInt(await time.latest())
 
-      await expect(protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig))
+      await expect(protocolGuarantees.connect(owner).scheduleFeeUpdate(chainId, tokenAddress, feeConfig))
         .to.emit(protocolGuarantees, 'FeeUpdateScheduled')
         .withArgs(
           chainId,
@@ -202,7 +202,7 @@ describe('SafenetProtocolGuarantees', function () {
         )
     })
 
-    it('Should revert if the caller is not the manager', async function () {
+    it('Should revert if the caller is not the owner', async function () {
       const { chainId, other, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
 
       await expect(protocolGuarantees.connect(other).scheduleFeeUpdate(chainId, tokenAddress, feeConfig))
@@ -211,60 +211,60 @@ describe('SafenetProtocolGuarantees', function () {
     })
 
     it('Should revert if the fee update has already been scheduled', async function () {
-      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+      const { chainId, owner, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
 
-      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      await protocolGuarantees.connect(owner).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
       await expect(
-        protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+        protocolGuarantees.connect(owner).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
       ).to.be.revertedWithCustomError(protocolGuarantees, 'FeeUpdateAlreadyScheduled')
     })
   })
 
   describe('finalizeFeeUpdate', function () {
     it('Should finalize a fee update', async function () {
-      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+      const { chainId, owner, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
 
       expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal([ethers.ZeroAddress, 0, 0])
-      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      await protocolGuarantees.connect(owner).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
 
       const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
       await time.increaseTo(validAt)
 
-      await protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress)
+      await protocolGuarantees.connect(owner).finalizeFeeUpdate(chainId, tokenAddress)
       expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal(Object.values(feeConfig))
     })
 
     it('Should cleanup the scheduled fee update', async function () {
-      const { chainId, manager, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
+      const { chainId, owner, protocolGuarantees, feeConfig, tokenAddress } = await loadFixture(fixture)
 
-      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      await protocolGuarantees.connect(owner).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
       const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
       await time.increaseTo(validAt)
-      await protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress)
+      await protocolGuarantees.connect(owner).finalizeFeeUpdate(chainId, tokenAddress)
 
       const scheduledFeeUpdate = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
       expect(scheduledFeeUpdate).to.deep.equal([[ethers.ZeroAddress, 0, 0], 0])
     })
 
     it('Should revert if the fee update has not been scheduled', async function () {
-      const { chainId, manager, protocolGuarantees, tokenAddress } = await loadFixture(fixture)
+      const { chainId, owner, protocolGuarantees, tokenAddress } = await loadFixture(fixture)
 
       await expect(
-        protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress)
+        protocolGuarantees.connect(owner).finalizeFeeUpdate(chainId, tokenAddress)
       ).to.be.revertedWithCustomError(protocolGuarantees, 'FeeUpdateNotScheduled')
     })
 
     it('Should revert if the fee update is not ready yet', async function () {
-      const { chainId, manager, protocolGuarantees, tokenAddress, feeConfig } = await loadFixture(fixture)
+      const { chainId, owner, protocolGuarantees, tokenAddress, feeConfig } = await loadFixture(fixture)
 
       expect(await protocolGuarantees.fees(chainId, tokenAddress)).to.deep.equal([ethers.ZeroAddress, 0, 0])
-      await protocolGuarantees.connect(manager).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
+      await protocolGuarantees.connect(owner).scheduleFeeUpdate(chainId, tokenAddress, feeConfig)
 
       const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(chainId, tokenAddress)
 
       const nextBlockTimestamp = BigInt(await time.latest()) + 1n
 
-      await expect(protocolGuarantees.connect(manager).finalizeFeeUpdate(chainId, tokenAddress))
+      await expect(protocolGuarantees.connect(owner).finalizeFeeUpdate(chainId, tokenAddress))
         .to.be.revertedWithCustomError(protocolGuarantees, 'FeeUpdateNotReadyYet')
         .withArgs(nextBlockTimestamp, validAt)
     })
@@ -274,7 +274,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should prove an attestation correctly', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -294,7 +294,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -309,7 +309,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should emit an event when an attestation is proven', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -329,7 +329,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -344,7 +344,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation which is already proved', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -364,7 +364,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -381,7 +381,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with wrong spend data', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -404,7 +404,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, corruptSpends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -419,7 +419,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with wrong debit data', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -442,7 +442,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, corruptDebits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -457,7 +457,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with wrong attestation data', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -481,7 +481,7 @@ describe('SafenetProtocolGuarantees', function () {
         [corruptAttestation, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -496,7 +496,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with wrong safe address in attestation detail', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -522,7 +522,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -537,7 +537,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with wrong safe address in debit detail', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -575,7 +575,7 @@ describe('SafenetProtocolGuarantees', function () {
         [newAttestationHeaderV1, newAttestationV1.spends, newAttestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -590,7 +590,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with wrong fee amount', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -611,7 +611,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -619,7 +619,7 @@ describe('SafenetProtocolGuarantees', function () {
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await protocolGuarantees
-        .connect(manager)
+        .connect(owner)
         .scheduleFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token, { ...feeConfig, ratio: 0 })
 
       const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(
@@ -628,7 +628,7 @@ describe('SafenetProtocolGuarantees', function () {
       )
       await time.increaseTo(validAt)
       await protocolGuarantees
-        .connect(manager)
+        .connect(owner)
         .finalizeFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
@@ -639,7 +639,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with wrong fee beneficiary', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -659,7 +659,7 @@ describe('SafenetProtocolGuarantees', function () {
         [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler
@@ -673,7 +673,7 @@ describe('SafenetProtocolGuarantees', function () {
       }
 
       await protocolGuarantees
-        .connect(manager)
+        .connect(owner)
         .scheduleFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token, feeConfig)
 
       const [, validAt] = await protocolGuarantees.scheduledFeeUpdates(
@@ -682,7 +682,7 @@ describe('SafenetProtocolGuarantees', function () {
       )
       await time.increaseTo(validAt)
       await protocolGuarantees
-        .connect(manager)
+        .connect(owner)
         .finalizeFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token)
 
       await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
@@ -693,7 +693,7 @@ describe('SafenetProtocolGuarantees', function () {
     it('Should not be possible to prove an attestation with spend not equal to debit', async function () {
       const {
         chainId,
-        manager,
+        owner,
         attestationHandler,
         delay,
         messageReceiverImpersonator,
@@ -728,7 +728,7 @@ describe('SafenetProtocolGuarantees', function () {
         [newAttestationHeaderV1, newAttestationV1.spends, newAttestationV1.debits]
       )
 
-      await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
       await attestationHandler.updateEntryPoint(chainId, entryPoint)
       await attestationHandler

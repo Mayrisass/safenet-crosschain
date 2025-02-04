@@ -41,7 +41,7 @@ async function main() {
   console.log(`processor Safe deployed at ${processorSafeAddress}`)
 
   const { guard } = await deployGuard({
-    manager: processorSafe,
+    owner: processorSafe,
     delay: E2E_GUARD_DELAY
   })
   console.log(`Guard deployed at ${guard.target}`)

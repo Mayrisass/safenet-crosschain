@@ -15,16 +15,16 @@ import {
 
 describe('Guard', function () {
   async function fixture() {
-    const [deployer, manager, guarantor, entryPoint, owner, other] = await ethers.getSigners()
+    const [deployer, owner, guarantor, entryPoint, other] = await ethers.getSigners()
 
     const {
       guard,
       options: { delay }
-    } = await deployGuard({ manager: manager.address })
+    } = await deployGuard({ owner: owner.address })
 
-    await guard.connect(manager).setGuarantor(guarantor)
+    await guard.connect(owner).setGuarantor(guarantor)
 
-    await guard.connect(manager).setEntryPoint(entryPoint)
+    await guard.connect(owner).setEntryPoint(entryPoint)
 
     const safe = await createSafe({ owner, guard, saltNonce: 0xbeef })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })
@@ -35,7 +35,7 @@ describe('Guard', function () {
       value: ethers.parseEther('0.1')
     }
 
-    return { manager, guarantor, entryPoint, owner, other, guard, safe, delay, tx }
+    return { owner, guarantor, entryPoint, other, guard, safe, delay, tx }
   }
 
   describe('constructor', function () {
@@ -123,9 +123,9 @@ describe('Guard', function () {
     })
 
     it('Should allow all transaction when no guarantor is set', async function () {
-      const { manager, guard, owner, safe, tx } = await loadFixture(fixture)
+      const { owner, guard, safe, tx } = await loadFixture(fixture)
 
-      await guard.connect(manager).setGuarantor(ethers.ZeroAddress)
+      await guard.connect(owner).setGuarantor(ethers.ZeroAddress)
       await expect(
         safe.execTransaction(
           ...(await execTransactionParameters({ ...tx, signatures: await preApprovedSignature(owner) }))
@@ -173,17 +173,17 @@ describe('Guard', function () {
     })
 
     it('Should allow changing the guarantor', async function () {
-      const { guard, manager, other } = await loadFixture(fixture)
-      await guard.connect(manager).setGuarantor(other)
+      const { guard, owner, other } = await loadFixture(fixture)
+      await guard.connect(owner).setGuarantor(other)
       expect(await guard.guarantor()).to.equal(other.address)
     })
 
     it('Should emit an event indicated a new guarantor', async function () {
-      const { guard, manager, other } = await loadFixture(fixture)
-      await expect(guard.connect(manager).setGuarantor(other)).to.emit(guard, 'GuarantorSet').withArgs(other.address)
+      const { guard, owner, other } = await loadFixture(fixture)
+      await expect(guard.connect(owner).setGuarantor(other)).to.emit(guard, 'GuarantorSet').withArgs(other.address)
     })
 
-    it('Should revert if not called by the manager', async function () {
+    it('Should revert if not called by the owner', async function () {
       const { guard, other } = await loadFixture(fixture)
       await expect(guard.connect(other).setGuarantor(other)).to.be.revertedWithCustomError(
         guard,
@@ -199,17 +199,17 @@ describe('Guard', function () {
     })
 
     it('Should allow changing the entry point', async function () {
-      const { guard, manager, other } = await loadFixture(fixture)
-      await guard.connect(manager).setEntryPoint(other)
+      const { guard, owner, other } = await loadFixture(fixture)
+      await guard.connect(owner).setEntryPoint(other)
       expect(await guard.entryPoint()).to.equal(other)
     })
 
     it('Should emit an event indicated a new entry point', async function () {
-      const { guard, manager, other } = await loadFixture(fixture)
-      await expect(guard.connect(manager).setEntryPoint(other)).to.emit(guard, 'EntryPointSet').withArgs(other.address)
+      const { guard, owner, other } = await loadFixture(fixture)
+      await expect(guard.connect(owner).setEntryPoint(other)).to.emit(guard, 'EntryPointSet').withArgs(other.address)
     })
 
-    it('Should revert if not called by the manager', async function () {
+    it('Should revert if not called by the owner', async function () {
       const { guard, other } = await loadFixture(fixture)
       await expect(guard.connect(other).setEntryPoint(other)).to.be.revertedWithCustomError(
         guard,

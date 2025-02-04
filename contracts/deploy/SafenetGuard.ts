@@ -5,21 +5,21 @@ import { SEVEN_DAYS } from './util/constants'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  manager?: string
+  owner?: string
   delay?: bigint
 }
 
-export async function deploy({ manager, delay }: DeployOptions) {
+export async function deploy({ owner, delay }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
-  manager = await ethers.resolveAddress(manager ?? deployer)
+  owner = await ethers.resolveAddress(owner ?? deployer)
   delay = delay ?? SEVEN_DAYS
 
   const SafenetGuard = await ethers.getContractFactory('SafenetGuard')
-  const guard = (await deterministicDeployment(SafenetGuard, [manager, delay])) as unknown as SafenetGuard
+  const guard = (await deterministicDeployment(SafenetGuard, [owner, delay])) as unknown as SafenetGuard
 
   return {
-    options: { manager, delay },
+    options: { owner, delay },
     guard
   }
 }

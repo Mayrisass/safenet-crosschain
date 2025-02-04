@@ -14,13 +14,13 @@ async function main() {
   const { chainId } = await ethers.provider.getNetwork()
   if (chainId === BigInt(HOME_CHAIN ?? '1')) {
     const { guaranteeEngine } = await deployGuaranteeEngine({
-      manager: SAFE_DAO,
+      owner: SAFE_DAO,
       delay: GUARANTEE_ENGINE_DELAY
     })
     console.log(`Deployed Guarantee Engine at ${guaranteeEngine.target}`)
 
     const { attestationHandler } = await deployAttestationHandler({
-      manager: SAFE_DAO
+      owner: SAFE_DAO
     })
     console.log(`Deployed Attestation Handler at ${attestationHandler.target}`)
 
@@ -32,7 +32,7 @@ async function main() {
   }
 
   const { guard } = await deployGuard({
-    manager: GUARD_MANAGER_ADDRESS,
+    owner: GUARD_MANAGER_ADDRESS,
     delay: GUARD_DELAY
   })
   console.log(`Deployed Guard at ${guard.target}`)

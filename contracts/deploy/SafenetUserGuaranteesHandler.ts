@@ -4,21 +4,21 @@ import { SafenetUserGuaranteesHandler } from '../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  manager?: string
+  owner?: string
 }
 
-export async function deploy({ manager }: DeployOptions) {
+export async function deploy({ owner }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
-  manager = await ethers.resolveAddress(manager ?? deployer)
+  owner = await ethers.resolveAddress(owner ?? deployer)
 
   const SafenetUserGuaranteesHandler = await ethers.getContractFactory('SafenetUserGuaranteesHandler')
   const userGuaranteesHandler = (await deterministicDeployment(SafenetUserGuaranteesHandler, [
-    manager
+    owner
   ])) as unknown as SafenetUserGuaranteesHandler
 
   return {
-    options: { manager },
+    options: { owner },
     userGuaranteesHandler
   }
 }

@@ -23,7 +23,7 @@ import {
 describe('SafenetSettlementEngine', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
-    const [_deployer, manager, attestationHandler, initiator, other] = await ethers.getSigners()
+    const [_deployer, owner, attestationHandler, initiator, other] = await ethers.getSigners()
     const TestSettlementFactory = await ethers.getContractFactory('TestSettlement')
     const testSettlement = (await TestSettlementFactory.deploy()) as unknown as TestSettlement
     const TestERC20Factory = await ethers.getContractFactory('TestERC20')
@@ -53,14 +53,14 @@ describe('SafenetSettlementEngine', function () {
       messageReceiver: messageReceiverAddress
     })
 
-    const safe = await createSafe({ owner: manager, safeModule: await settlementEngine.getAddress() })
+    const safe = await createSafe({ owner: owner, safeModule: await settlementEngine.getAddress() })
     await testERC20.mint(safe.getAddress(), ethers.parseEther('100'))
 
     return {
       attestationHandler,
       chainId,
       homeChainId,
-      manager,
+      owner,
       other,
       initiator,
       settlementEngine,

@@ -17,16 +17,16 @@ import {
 
 describe('Guard [@bench]', function () {
   async function fixture() {
-    const [deployer, manager, guarantor, relayer, owner] = await ethers.getSigners()
+    const [deployer, owner, guarantor, relayer] = await ethers.getSigners()
 
     const {
       guard,
       options: { delay }
     } = await deployGuard({
-      manager: manager.address
+      owner: owner.address
     })
 
-    await guard.connect(manager).setGuarantor(guarantor)
+    await guard.connect(owner).setGuarantor(guarantor)
 
     const safe = await createSafe({ owner, guard })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })

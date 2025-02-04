@@ -90,24 +90,26 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         public changeSettlementChannels;
 
     /**
-     * @param manager_ The address of the manager that can configure the attestation handler.
-     * @param protocolGuarantees_ The protocol guarantees.
-     * @param userGuaranteesHandler_ The user guarantees handler.
-     * @param delay_ The delay after which the protocol guarantee & settlement channel can be updated.
+     * @param _owner The address of the owner that can configure the attestation handler.
+     * @param _protocolGuarantees The protocol guarantees.
+     * @param _userGuaranteesHandler The user guarantees handler.
+     * @param _messageSender The message sender.
+     * @param _messageReceiver The message receiver.
+     * @param _delay The delay after which the protocol guarantee & settlement channel can be updated.
      */
     constructor(
-        address manager_,
-        ISafenetGuarantee protocolGuarantees_,
-        ISafenetUserGuaranteesHandler userGuaranteesHandler_,
-        address messageSender_,
-        address messageReceiver_,
-        uint256 delay_
-    ) Ownable(manager_) {
-        DELAY = delay_;
-        _updateProtocolGuarantees(protocolGuarantees_);
-        _updateUserGuaranteesHandler(userGuaranteesHandler_);
-        _updateMessageSender(messageSender_);
-        _updateMessageReceiver(messageReceiver_);
+        address _owner,
+        ISafenetGuarantee _protocolGuarantees,
+        ISafenetUserGuaranteesHandler _userGuaranteesHandler,
+        address _messageSender,
+        address _messageReceiver,
+        uint256 _delay
+    ) Ownable(_owner) {
+        DELAY = _delay;
+        _updateProtocolGuarantees(_protocolGuarantees);
+        _updateUserGuaranteesHandler(_userGuaranteesHandler);
+        _updateMessageSender(_messageSender);
+        _updateMessageReceiver(_messageReceiver);
     }
 
     /**

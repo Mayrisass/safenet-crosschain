@@ -5,7 +5,7 @@ import { ONE_DAY } from './util/constants'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  manager?: string
+  owner?: string
   protocolGuarantees: string
   userGuaranteesHandler: string
   messageSender: string
@@ -14,7 +14,7 @@ export type DeployOptions = {
 }
 
 export async function deploy({
-  manager,
+  owner,
   protocolGuarantees,
   userGuaranteesHandler,
   messageSender,
@@ -23,7 +23,7 @@ export async function deploy({
 }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
-  manager = await ethers.resolveAddress(manager ?? deployer)
+  owner = await ethers.resolveAddress(owner ?? deployer)
   protocolGuarantees = await ethers.resolveAddress(protocolGuarantees)
   userGuaranteesHandler = await ethers.resolveAddress(userGuaranteesHandler)
   messageSender = await ethers.resolveAddress(messageSender)
@@ -32,7 +32,7 @@ export async function deploy({
 
   const SafenetAttestationHandler = await ethers.getContractFactory('SafenetAttestationHandler')
   const attestationHandler = (await deterministicDeployment(SafenetAttestationHandler, [
-    manager,
+    owner,
     protocolGuarantees,
     userGuaranteesHandler,
     messageSender,
@@ -41,7 +41,7 @@ export async function deploy({
   ])) as unknown as SafenetAttestationHandler
 
   return {
-    options: { manager, protocolGuarantees, userGuaranteesHandler, messageSender, messageReceiver, delay },
+    options: { owner, protocolGuarantees, userGuaranteesHandler, messageSender, messageReceiver, delay },
     attestationHandler
   }
 }

@@ -62,11 +62,11 @@ contract SafenetGuard is BaseGuard, Ownable {
 
     /**
      * @notice Constructor
-     * @param manager The address of the manager that can set guarantors.
-     * @param delay The delay period for executing transactions without a verifier signature.
+     * @param _owner The address of the owner that can set guarantors.
+     * @param _delay The delay period for executing transactions without a verifier signature.
      */
-    constructor(address manager, uint256 delay) Ownable(manager) {
-        DELAY = delay;
+    constructor(address _owner, uint256 _delay) Ownable(_owner) {
+        DELAY = _delay;
     }
 
     /**

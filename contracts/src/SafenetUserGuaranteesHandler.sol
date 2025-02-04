@@ -53,9 +53,9 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
         private _proofs;
 
     /**
-     * @param manager The manager for the Safenet guarantee engine. This is expected to be the Safe DAO.
+     * @param _owner The owner for the Safenet guarantee engine. This is expected to be the Safe DAO.
      */
-    constructor(address manager) Ownable(manager) {}
+    constructor(address _owner) Ownable(_owner) {}
 
     /**
      * @notice Ensure that a guarantee is registered.

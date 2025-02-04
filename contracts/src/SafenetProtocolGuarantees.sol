@@ -37,10 +37,10 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     mapping(uint256 chainId => mapping(address token => ScheduledFeeConfigUpdate)) public scheduledFeeUpdates;
 
     /**
-     * @param dao The address of the DAO that can configure the protocol guarantees.
+     * @param _owner The address of the owner that can configure the protocol guarantees.
      * @param _delay The delay for scheduled fee updates.
      */
-    constructor(address dao, uint256 _delay) Ownable(dao) {
+    constructor(address _owner, uint256 _delay) Ownable(_owner) {
         DELAY = _delay;
     }
 

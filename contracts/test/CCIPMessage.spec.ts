@@ -10,13 +10,13 @@ import { Client } from '../typechain-types/src/test/TestCCIPRouter'
 describe('CCIPMessageSender', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
-    const [_deployer, manager, other, safe] = await ethers.getSigners()
+    const [_deployer, owner, other, safe] = await ethers.getSigners()
 
     const debitChains = [chainId, 2n]
     const debitChainSelectors = debitChains.map((chainId) => chainId * 10n)
 
     const TestCCIPRouter = await ethers.getContractFactory('TestCCIPRouter')
-    const ccipRouter = (await TestCCIPRouter.deploy(manager, 1)) as unknown as TestCCIPRouter
+    const ccipRouter = (await TestCCIPRouter.deploy(owner, 1)) as unknown as TestCCIPRouter
 
     const ccipRouterAddress = await ccipRouter.getAddress()
     await impersonateAccount(ccipRouterAddress)
@@ -45,7 +45,7 @@ describe('CCIPMessageSender', function () {
 
     return {
       chainId,
-      manager,
+      owner,
       safe,
       other,
       debitChains,

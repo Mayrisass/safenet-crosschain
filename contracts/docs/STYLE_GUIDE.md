@@ -59,6 +59,10 @@ function updateState(uint256 newState) external {
 - The function that is used to schedule the update should be named `scheduleVariableNameUpdate`.
 - The function that is used to finalize the update should be named `finalizeVariableNameUpdate`.
 
+4. For contracts which have `Ownable` inherited, or has a role which plays as an `owner`, try to keep the same name instead of `manager`, `DAO`, or any other synonym.
+
+### Automated Check
+
 To test the code against the automated rules, run:
 
 ```

@@ -16,13 +16,13 @@ import { createSafe, EMPTY_SAFE_TX, getSafeTxHash, SafeTxParameters, signSafeTx 
 
 describe('SafenetEntryPoint', function () {
   async function fixture() {
-    const [deployer, manager, relayer, liquidityProvider, safeOwner, other] = await ethers.getSigners()
+    const [deployer, owner, relayer, liquidityProvider, safeOwner, other] = await ethers.getSigners()
 
     const TestProtocolGuarantee = await ethers.getContractFactory('TestProtocolGuarantee')
     const protocolGuarantees = await TestProtocolGuarantee.deploy()
 
     const { userGuaranteesHandler } = await deployUserGuaranteesHandler({
-      manager: manager.address
+      owner: owner.address
     })
 
     const { messageSender } = await deployLocalMessageSender({})
@@ -32,7 +32,7 @@ describe('SafenetEntryPoint', function () {
       attestationHandler,
       options: { delay }
     } = await deployAttestationHandler({
-      manager: manager.address,
+      owner: owner.address,
       protocolGuarantees: await protocolGuarantees.getAddress(),
       userGuaranteesHandler: await userGuaranteesHandler.getAddress(),
       messageSender: await messageSender.getAddress(),
@@ -48,8 +48,8 @@ describe('SafenetEntryPoint', function () {
       messageReceiver: await messageReceiver.getAddress()
     })
 
-    await attestationHandler.connect(manager).scheduleMessageReceiverUpdate(messageReceiver)
-    await attestationHandler.connect(manager).scheduleEntryPointUpdate(chainId, entryPoint)
+    await attestationHandler.connect(owner).scheduleMessageReceiverUpdate(messageReceiver)
+    await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
     await time.increase(delay)
     await attestationHandler.updateMessageReceiver()
     await attestationHandler.updateEntryPoint(chainId, entryPoint)
