@@ -90,7 +90,8 @@ describe('AttestationService', () => {
                 feeBeneficiary: debit.feeBeneficiary,
                 feeAmount: debit.feeAmount,
                 index
-              }
+              },
+              liquidityProvider: event.args.attestation.liquidityProvider
             }
           })
         })),

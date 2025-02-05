@@ -183,7 +183,8 @@ export class TransactionService implements OnModuleInit {
                   index: debit.index,
                   safe: safenetTx.safe,
                   token: this.tokens[debit.token][debit.chainId]
-                }
+                },
+                liquidityProvider: safenetTx.liquidityProvider
               }
             })
           )

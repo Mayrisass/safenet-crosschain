@@ -130,7 +130,8 @@ export class AttestationService implements OnModuleInit {
               attestationHash,
               attestationTimestamp,
               debitIndex: BigInt(index),
-              debit
+              debit,
+              liquidityProvider: event.args.attestation.liquidityProvider
             }
           })
         }

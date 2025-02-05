@@ -75,6 +75,7 @@ export type Settlement = {
   debit: Debit & {
     safe: string
   }
+  liquidityProvider: string
 }
 
 /**

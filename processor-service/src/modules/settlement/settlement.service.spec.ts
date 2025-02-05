@@ -286,7 +286,8 @@ describe('SettlementService', () => {
             index: debit.index,
             safe: tx.safe,
             token: tokens[debit.token][debit.chainId]
-          }
+          },
+          liquidityProvider: tx.liquidityProvider
         },
         settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
       })
@@ -330,7 +331,8 @@ describe('SettlementService', () => {
             index: debit.index,
             safe: tx.safe,
             token: tokens[debit.token][debit.chainId]
-          }
+          },
+          liquidityProvider: tx.liquidityProvider
         },
         settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
       })
@@ -368,7 +370,8 @@ describe('SettlementService', () => {
             index: debit.index,
             safe: tx.safe,
             token: tokens[debit.token][debit.chainId]
-          }
+          },
+          liquidityProvider: tx.liquidityProvider
         },
         settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
       })
@@ -453,7 +456,8 @@ describe('SettlementService', () => {
             index: debit.index,
             safe: tx.safe,
             token: tokens[debit.token][debit.chainId]
-          }
+          },
+          liquidityProvider: tx.liquidityProvider
         },
         settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
       })
@@ -504,7 +508,8 @@ describe('SettlementService', () => {
             index: debit.index,
             safe: tx.safe,
             token: tokens[debit.token][debit.chainId]
-          }
+          },
+          liquidityProvider: tx.liquidityProvider
         },
         settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
       })

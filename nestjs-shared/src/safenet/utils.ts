@@ -2,6 +2,7 @@ import { encodeAbiParameters, encodePacked, keccak256 } from 'viem'
 
 import type { Debit, Settlement } from './safenet.type'
 
+const DEBIT_TYPEHASH = '0xa3dce4ff531584d5f74f2cdf9c1f5ec8f18c36e3d998666969b8861a11ee8a39'
 /**
  * Hashes a `Debit` struct.
  * @param debit 'Debit' struct
@@ -41,7 +42,7 @@ export const hashDebit = (debit: Debit) => {
         }
       ],
       [
-        '0xa3dce4ff531584d5f74f2cdf9c1f5ec8f18c36e3d998666969b8861a11ee8a39',
+        DEBIT_TYPEHASH,
         BigInt(debit.chainId),
         debit.safe,
         debit.token,
@@ -69,7 +70,7 @@ export const hashSettlement = ({
   settlementEngineAddress: string
   settlement: Settlement
 }) => {
-  const SETTLEMENT_TYPEHASH = '0x6dcf06c2c3e8e0aa7e373048d957fa1b0ed70f6002136e8b7833981863778caa'
+  const SETTLEMENT_TYPEHASH = '0x9fd00f11eae5346c92e48f5fc80fbd99d8656d07a84d481f1a9f28cca795aafb'
   const DOMAIN_SEPARATOR_TYPEHASH = '0x47e79534a245952e8b16893a336b85a3d9ea9fa8c573f3d803afb92a79469218'
   const debitRootHash = hashDebit(settlement.debit)
 
@@ -115,6 +116,10 @@ export const hashSettlement = ({
         {
           name: 'debitRootHash',
           type: 'bytes32'
+        },
+        {
+          name: 'liquidityProvider',
+          type: 'address'
         }
       ],
       [
@@ -122,7 +127,8 @@ export const hashSettlement = ({
         settlement.attestationHash,
         settlement.attestationTimestamp,
         settlement.debitIndex,
-        debitRootHash
+        debitRootHash,
+        settlement.liquidityProvider
       ]
     )
   )

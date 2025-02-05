@@ -1,27 +1,31 @@
 import { hashDebit, hashSettlement } from './utils'
 
 describe('persistence util', () => {
+  /**
+   *  Values taken from example output of Settlement unit tests of the contracts.
+   */
   it('should compute the correct settlement hash', () => {
     const settlementHash = hashSettlement({
-      chainId: 11155111,
-      settlementEngineAddress: '0x850c9cec493a46aaefbe36a8c2db6729d8c99a30',
+      chainId: 2,
+      settlementEngineAddress: '0x2f0e1f5728dd1c7982ea95c832e60047af609b98',
       settlement: {
-        attestationHash: '0xa7e3105791d4acfb991cbc4630ddb2b6bc5793423073faab8ce3b12324db125b',
-        attestationTimestamp: 1737557412n,
-        debitIndex: 0n,
+        attestationHash: '0xbddfc1130f5cb63f2f98e8f5243ad451b1fb779db70bd4729efb6bc6ca3b66f2',
+        attestationTimestamp: 8660786072183758443480017493021190213062547549002581730354031563710372003229n,
+        debitIndex: 10124211174398191701n,
         debit: {
-          chainId: 11155111,
-          amount: 10000000n,
-          feeAmount: 0n,
-          feeBeneficiary: '0x0000000000000000000000000000000000000000',
+          chainId: 1,
+          amount: 65904526711139292202970085946886715464116488992700574624867834881372404427137n,
+          feeAmount: 91247728094639018102407725763322779103448833048044996856209345478813201018395n,
+          feeBeneficiary: '0xadf5b0a6ed42909fd02a1e07b0ddc7d256abb1d6',
           index: 0,
-          safe: '0xE2b37d418C029DFe7FE79718c9f4Ed3d39A10707',
-          token: '0x1c7d4b196cb0c7b01d743fbc6116a902379c7238'
-        }
+          safe: '0x1b63513751bf2f6ad742c6787940367d75a35bbc',
+          token: '0x41fcbf4953f70f82c26c342f86c08bd83f99f8cf'
+        },
+        liquidityProvider: '0xf87ef09301fcafead4785585729b02399ee6a5bf'
       }
     })
 
-    expect(settlementHash).toEqual('0xd352603f96408201e096a079fe5050454abcfa6c49acec6f8bd40d767d800740')
+    expect(settlementHash).toEqual('0x49edbeab85b0e543dd6d1d3f3da43bfb20a855630a6f35673e0a88d53228985d')
   })
 
   it('should compute the correct debit hash', () => {

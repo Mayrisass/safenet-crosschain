@@ -483,7 +483,8 @@ describe('TransactionService', () => {
                 index: debit.index,
                 safe: tx.safe,
                 token: tokens[debit.token][debit.chainId]
-              }
+              },
+              liquidityProvider: tx.liquidityProvider
             },
             settlementEngineAddress: settlementEngines[debit.chainId].address
           })
