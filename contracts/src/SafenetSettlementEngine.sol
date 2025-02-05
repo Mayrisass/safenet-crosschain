@@ -20,7 +20,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @notice The state of the settlement.
      * @custom:member finalizedAt The timestamp of the period when the settlement is finalized.
      *                            Finalized means that the settlement can no longer be proven or challenged.
-     *                            After this period, the settlement can be executed or the challenge can be finished.
+     *                            After this period, the settlement can be executed, or the challenge can be finished.
      *                            Timestamp is extended if the settlement is challenged by the proof period (engine's parameter).
      *                            By default, the settlement is finalized when the challenge period (engine's parameter) expires.
      * @custom:member initiator The address of the settlement initiator. The initiator is the address that will receive the
@@ -40,9 +40,9 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @notice The parameters for the settlement engine.
      * @dev It is packed into a single storage slot to save gas.
      * @custom:member collateral The collateral required for the challenge or settlement initiation.
-     * @custom:member initPeriod The period after attestation timestamp when the challenge can be initiated.
+     * @custom:member initPeriod The period after the attestation timestamp when the settlement can be initiated.
      * @custom:member challengePeriod The period after initiation when the challenge can be initiated.
-     * @custom:member proofPeriod The period after challenge when the proof can be verified.
+     * @custom:member proofPeriod The period after the challenge when the proof can be verified.
      * @custom:member executionPeriod The period after settlement or a successful challenge can be executed.
      */
     struct SettlementEngineParams {
