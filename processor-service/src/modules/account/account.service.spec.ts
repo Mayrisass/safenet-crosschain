@@ -22,7 +22,8 @@ import {
   SafeTransactionService,
   Event,
   EthereumService,
-  waitForJobToComplete
+  waitForJobToComplete,
+  RelayerService
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
@@ -36,7 +37,6 @@ import {
   GuaranteeAlreadyActiveException,
   GuaranteeNotFoundException
 } from '../persistence/persistence.error'
-import { RelayerService } from '../relayer/relayer.service'
 import { StorageProofMismatchError } from './account.error'
 import { AccountModule } from './account.module'
 import {

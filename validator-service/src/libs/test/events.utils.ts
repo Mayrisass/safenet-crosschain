@@ -116,3 +116,30 @@ export const makeSettlementInitiatedEvent = ({
       settlementHash
     }
   })
+
+export const makeSettlementChallengedEvent = ({
+  chainId = DEBIT_CHAIN.chainId,
+  blockNumber = randomBigInt(),
+  blockTimestamp = randomBigInt(),
+  transactionHash = randomHex(),
+  settlementHash = randomHex(),
+  challenger = generateAccount().address
+}: {
+  chainId?: number
+  blockNumber?: bigint
+  blockTimestamp?: bigint
+  transactionHash?: Hash
+  settlementHash?: Hash
+  challenger?: Address
+}) =>
+  createMock<Event<typeof SettlementEngineAbi, 'SettlementChallenged'>>({
+    chainId,
+    eventName: 'SettlementChallenged',
+    blockNumber,
+    block: createMock<Block>({
+      number: blockNumber,
+      timestamp: blockTimestamp
+    }),
+    transactionHash,
+    args: { settlementHash, challenger }
+  })

@@ -1,19 +1,22 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
-import { SafeService, SafeTransactionService, EthereumService } from '@safe-global/safenet-nestjs-shared'
 import { MetaTransactionData } from '@safe-global/types-kit'
 import { Address, createWalletClient, Hash, Hex, http } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
+
+import { EthereumService } from '../ethereum/ethereum.service'
+import { SafeService } from '../safe/safe.service'
+import { SafeTransactionService } from '../safe/safe.transaction.service'
+import { RelayerModuleOptions } from './relayer.module'
 
 @Injectable()
 export class RelayerService {
   private readonly logger = new Logger(RelayerService.name)
 
-  private readonly relayerPKey: Hex
+  private readonly options: RelayerModuleOptions
 
   constructor(
-    @Inject(ConfigService)
-    configService: ConfigService,
+    @Inject('RELAYER_MODULE_OPTIONS')
+    options: RelayerModuleOptions,
     @Inject(SafeService)
     private readonly safeService: SafeService,
     @Inject(SafeTransactionService)
@@ -21,7 +24,7 @@ export class RelayerService {
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService
   ) {
-    this.relayerPKey = configService.getOrThrow<Hex>('relayer.signing_key')
+    this.options = options
   }
 
   /**
@@ -33,7 +36,7 @@ export class RelayerService {
     const { chain, transport } = this.ethereumService.getClient(request.chainId)
 
     const walletClient = createWalletClient({
-      account: privateKeyToAccount(this.relayerPKey),
+      account: privateKeyToAccount(this.options.privateKey),
       chain,
       transport: http(transport.url)
     })
@@ -85,7 +88,7 @@ export class RelayerService {
     const hash = await this.safeService.executeSafeTransaction({
       chainId: request.chainId,
       safeAddress: request.safeAddress,
-      relayerKey: this.relayerPKey,
+      relayerKey: this.options.privateKey,
       safeTransaction: signedSafeTransaction
     })
 

@@ -6,10 +6,12 @@ import {
   EthereumModule,
   load as loadConfig,
   SafeModule,
-  EventListenerOptions
+  EventListenerOptions,
+  RelayerModule
 } from '@safe-global/safenet-nestjs-shared'
 import { LoggerModule } from 'nestjs-pino'
 import pino from 'pino'
+import { Hex } from 'viem'
 
 import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
@@ -17,7 +19,6 @@ import { AccountModule } from './modules/account/account.module'
 import { BalanceModule } from './modules/balance/balance.module'
 import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
 import { PersistenceModule } from './modules/persistence/persistence.module'
-import { RelayerModule } from './modules/relayer/relayer.module'
 import { SettlementModule } from './modules/settlement/settlement.module'
 import { StatusModule } from './modules/status/status.module'
 import { TransactionModule } from './modules/transaction/transaction.module'
@@ -62,11 +63,17 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module'
       }),
       inject: [ConfigService]
     }),
+    RelayerModule.forRootAsync({
+      useFactory: (configService: ConfigService) => ({
+        privateKey: configService.getOrThrow<Hex>('relayer.signing_key')
+      }),
+      inject: [ConfigService],
+      imports: [SafeModule, EthereumModule]
+    }),
+    SafeModule,
 
     // Business modules
     StatusModule,
-    SafeModule,
-    RelayerModule,
     AccountModule,
     BalanceModule,
     PersistenceModule,

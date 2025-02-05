@@ -49,12 +49,16 @@ export const ConfigSchema = z
       .optional(),
     chains: z.coerce.number().array(),
     home_chain: z.coerce.number(),
+    validator: z.object({
+      private_key: zc.hex()
+    }),
     entrypoints: z.record(z.coerce.number(), SmartContractConfigSchema),
     settlement_engine: z.record(
       z.coerce.number(),
       SmartContractConfigSchema.extend({
         collateral: zc.bigint(),
-        delay: z.coerce.number()
+        challenge_period: z.coerce.number(),
+        proof_period: z.coerce.number()
       })
     ),
     safenet_protocol_guarantees: SmartContractConfigSchema,

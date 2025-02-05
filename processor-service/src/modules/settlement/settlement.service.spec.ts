@@ -2,7 +2,14 @@ import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
-import { CHAINS, randomHex, EthereumService, Event, hashSettlement } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  randomHex,
+  EthereumService,
+  Event,
+  hashSettlement,
+  RelayerService
+} from '@safe-global/safenet-nestjs-shared'
 import { Job } from 'bullmq'
 import { Address, Block, Hash, Hex, padHex } from 'viem'
 
@@ -10,7 +17,6 @@ import { TestModules } from '../../libs/test/test.module'
 import { SettlementNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import {
   DebitNotExecutableError,
@@ -415,7 +421,7 @@ describe('SettlementService', () => {
       // Mark the debit as INITIATED
       await settlementPersistence.markAsInitiated(debitId, {
         initTxHash: SETTLEMENT_INIT_TX_HASH,
-        initAt: new Date(Date.now()) // initAt is now so settlement delay is not met
+        initAt: new Date(Date.now()) // initAt is now so challenge period is not met
       })
 
       // Check that the debit is not executable

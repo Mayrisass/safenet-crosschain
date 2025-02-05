@@ -22,7 +22,7 @@ export class SettlementScheduler {
 
   @Cron('30 * * * * *') // Every minute at 30 seconds
   async executeSettlements(): Promise<void> {
-    const debits = await this.settlementService.findAllInitiatedDebitsWithDelayPassed()
+    const debits = await this.settlementService.findAllInitiatedDebitsWithChallengePeriodPassed()
     for (const debit of debits) {
       await this.settlementService.addToExecuteQueue(debit.id)
     }

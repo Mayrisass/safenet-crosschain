@@ -11,7 +11,7 @@ import { Address, parseAbi, parseAbiItem } from 'viem'
 
 import { DebitStatus } from '../persistence/entity/safenet-transaction-debit.entity'
 import { TransactionStatus } from '../persistence/entity/safenet-transaction.entity'
-import { NewTransaction, PersistenceService } from '../persistence/persistence.service'
+import { NewAttestation, PersistenceService } from '../persistence/persistence.service'
 import { TokenNotFoundException } from './attestation.error'
 
 export const EntryPointAbi = parseAbi([
@@ -63,7 +63,7 @@ export class AttestationService implements OnModuleInit {
   async onModuleInit() {
     // Register event listener for Safenet Attestation
     for (const chainId of this.chainIds) {
-      this.ethereumEventListenerService.registerEventListener({
+      await this.ethereumEventListenerService.registerEventListener({
         jobName: 'safenet_attestation',
         chainId,
         onEventCallback: this.onSafenetAttestation.bind(this),
@@ -96,7 +96,7 @@ export class AttestationService implements OnModuleInit {
     const safe = event.args.attestation.safe
 
     // Make transaction object
-    const transaction: NewTransaction = {
+    const transaction: NewAttestation = {
       safe,
       chainId,
       liquidityProvider: event.args.attestation.liquidityProvider,
@@ -143,7 +143,7 @@ export class AttestationService implements OnModuleInit {
     }
 
     // Store in DB
-    const tx = await this.persistenceService.store(transaction)
+    const tx = await this.persistenceService.storeAttestation(transaction)
 
     this.logger.log({ msg: 'Safenet transaction recorded', tx })
   }

@@ -10,6 +10,7 @@ import {
   Event,
   QueueManager,
   hashSettlement,
+  RelayerService,
   EthereumService
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
@@ -21,7 +22,6 @@ import { SafenetTransactionEntity } from '../persistence/entity/safenet-transact
 import { SafeNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { RelayerService } from '../relayer/relayer.service'
 import { SimulationService } from '../simulation/simulation.service'
 import { StateObject } from '../simulation/simulation.types'
 import { generateOverrides } from '../simulation/simulation.util'

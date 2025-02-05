@@ -7,7 +7,8 @@ import {
   SafeTransactionService,
   generateAccount,
   EthereumERC20Service,
-  waitForJobToComplete
+  waitForJobToComplete,
+  RelayerService
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import crypto from 'crypto'
@@ -17,7 +18,6 @@ import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { RelayerService } from '../relayer/relayer.service'
 import { TransactionModule } from './transaction.module'
 import { TransactionScheduler } from './transaction.scheduler'
 import { TransactionService } from './transaction.service'

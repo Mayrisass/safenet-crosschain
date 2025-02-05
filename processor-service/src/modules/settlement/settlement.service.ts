@@ -7,7 +7,8 @@ import {
   EthereumEventListenerService,
   QueueManager,
   SettlementHeaderStruct,
-  hashDebit
+  hashDebit,
+  RelayerService
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
@@ -16,7 +17,6 @@ import { SmartContractConfig } from '../../libs/config/config.schema'
 import { SafenetTransactionDebitEntity } from '../persistence/entity/safenet-transaction-debit.entity'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { RelayerService } from '../relayer/relayer.service'
 import { ExecuteSettlementRequestDTO, InitSettlementRequestDTO } from './dto/initsettlement.dto'
 import {
   DebitNotExecutableError,
@@ -34,6 +34,12 @@ export const SettlementEngineAbi = parseAbi([
   ...SettlementHeaderStruct
 ])
 
+type SettlementEngineConfig = SmartContractConfig & {
+  collateral: bigint
+  challenge_period: number
+  proof_period: number
+}
+
 @Injectable()
 export class SettlementService implements OnModuleInit {
   private readonly logger = new Logger(SettlementService.name)
@@ -44,7 +50,7 @@ export class SettlementService implements OnModuleInit {
   private readonly processorSafes: Record<number, Address>
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
-  private readonly settlementEngine: Record<number, SmartContractConfig & { collateral: bigint; delay: number }>
+  private readonly settlementEngine: Record<number, SettlementEngineConfig>
 
   constructor(
     @Inject(ConfigService)
@@ -66,10 +72,7 @@ export class SettlementService implements OnModuleInit {
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
     this.processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
-    this.settlementEngine =
-      configService.getOrThrow<Record<number, SmartContractConfig & { collateral: bigint; delay: number }>>(
-        'settlement_engine'
-      )
+    this.settlementEngine = configService.getOrThrow<Record<number, SettlementEngineConfig>>('settlement_engine')
   }
 
   async onModuleInit() {
@@ -131,14 +134,14 @@ export class SettlementService implements OnModuleInit {
   }
 
   /**
-   * Get all debits that are INITIATED and have passed the delay
-   * @returns List of debits INITIATED with delay passed
+   * Get all debits that are INITIATED and have passed the challenge period
+   * @returns List of debits INITIATED with challenge period passed
    */
-  async findAllInitiatedDebitsWithDelayPassed(): Promise<SafenetTransactionDebitEntity[]> {
+  async findAllInitiatedDebitsWithChallengePeriodPassed(): Promise<SafenetTransactionDebitEntity[]> {
     const results = await Promise.all(
       this.chainIds.map(async (chainId) => {
-        const delay = this.settlementEngine[chainId].delay
-        return this.settlementPersistence.getAllInitiatedWithDelayPassed(chainId, delay)
+        const challengePeriod = this.settlementEngine[chainId].challenge_period
+        return this.settlementPersistence.getAllInitiatedWithDelayPassed(chainId, challengePeriod)
       })
     )
     return results.flat()
@@ -299,9 +302,9 @@ export class SettlementService implements OnModuleInit {
       throw new InvalidDebitError(chainId, debit.transaction.id, debit.index)
     }
 
-    // check debit initAt + delay <= current time
-    const settlementDelay = this.settlementEngine[chainId].delay
-    if (debit.initAt.getTime() + settlementDelay * 1000 > Date.now()) {
+    // check debit initAt + challengePeriod <= current time
+    const challengePeriod = this.settlementEngine[chainId].challenge_period
+    if (debit.initAt.getTime() + challengePeriod * 1000 > Date.now()) {
       throw new DebitNotExecutableError(chainId, debit.id)
     }
 

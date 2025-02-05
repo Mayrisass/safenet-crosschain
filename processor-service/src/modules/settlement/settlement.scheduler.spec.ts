@@ -1,13 +1,19 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, randomHex, EthereumService, Event, waitForJobToComplete } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  randomHex,
+  EthereumService,
+  Event,
+  waitForJobToComplete,
+  RelayerService
+} from '@safe-global/safenet-nestjs-shared'
 import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import { FEE_BENEFICIARY } from '../transaction/transaction.multisigtx.parser'
 import { SettlementModule } from './settlement.module'

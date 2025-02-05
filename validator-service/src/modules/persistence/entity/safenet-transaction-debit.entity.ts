@@ -16,8 +16,9 @@ export enum DebitStatus {
   READY = 'READY',
   INITIATED = 'INITIATED',
   CHALLENGED = 'CHALLENGED',
+  PROVEN = 'PROVEN',
   EXECUTED = 'EXECUTED',
-  FAILED = 'FAILED'
+  INVALID = 'INVALID'
 }
 
 @Entity('safenet_transaction_debit')
@@ -55,6 +56,10 @@ export class SafenetTransactionDebitEntity {
   initTxHash?: Hash
   @Column()
   initAt?: Date
+  @Column()
+  challengedTxHash?: Hash
+  @Column()
+  challengedAt?: Date
   @Column({ nullable: true })
   executionTxHash?: Hash
   @Column({ nullable: true })

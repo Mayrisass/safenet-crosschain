@@ -5,10 +5,12 @@ import {
   EthereumModule,
   EventListenerOptions,
   load as loadConfig,
+  RelayerModule,
   SafeModule
 } from '@safe-global/safenet-nestjs-shared'
 import { LoggerModule } from 'nestjs-pino'
 import pino from 'pino'
+import { Hex } from 'viem'
 
 import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
@@ -45,6 +47,12 @@ import { StatusModule } from './modules/status/status.module'
       useFactory: (configService: ConfigService) => ({
         rpcEndpoints: configService.getOrThrow<Record<number, string>>('rpc_endpoints'),
         eventsListenerOptions: configService.getOrThrow<Record<number, EventListenerOptions>>('events_listener')
+      }),
+      inject: [ConfigService]
+    }),
+    RelayerModule.forRootAsync({
+      useFactory: (configService: ConfigService) => ({
+        privateKey: configService.getOrThrow<Hex>('validator.private_key')
       }),
       inject: [ConfigService]
     }),

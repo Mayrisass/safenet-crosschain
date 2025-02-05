@@ -71,7 +71,8 @@ export const ConfigSchema = z
       z.coerce.number(),
       SmartContractConfigSchema.extend({
         collateral: zc.bigint(),
-        delay: z.coerce.number()
+        challenge_period: z.coerce.number(),
+        proof_period: z.coerce.number()
       })
     ),
     safenet_setup: zc.address(),

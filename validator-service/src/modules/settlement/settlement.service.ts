@@ -6,11 +6,14 @@ import {
   EthereumEventListenerService,
   SettlementHeaderStruct,
   EthereumService,
-  DomainException
+  DomainException,
+  RelayerService
 } from '@safe-global/safenet-nestjs-shared'
-import { Address, Hash, parseAbi, parseAbiItem } from 'viem'
+import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
 
 import { SmartContractConfig } from '../../libs/config/config.schema'
+import { ChallengeStatus } from '../persistence/entity/safenet-transaction-challenge.entity'
 import { DebitStatus } from '../persistence/entity/safenet-transaction-debit.entity'
 import { PersistenceService } from '../persistence/persistence.service'
 import {
@@ -19,12 +22,15 @@ import {
   InvalidDebitFeeBeneficiaryError,
   InvalidDebitFeeError,
   SafeAddressMismatchError,
-  TransactionNotFoundException
+  TransactionNotFoundException,
+  InsufficientFundsError
 } from './settlement.error'
 
 export const SettlementEngineAbi = parseAbi([
-  'event SettlementInitiated(bytes32 indexed settlementHash)',
-  'event SettlementExecuted(bytes32 indexed settlementHash)',
+  'function challenge(bytes32 settlementHash) external payable',
+  'event SettlementInitiated(bytes32 settlementHash)',
+  'event SettlementChallenged(bytes32 settlementHash, address challenger)',
+  'event SettlementExecuted(bytes32 settlementHash)',
   ...SettlementStruct,
   ...SettlementHeaderStruct
 ])
@@ -39,6 +45,10 @@ export class SettlementService implements OnModuleInit {
 
   private readonly chainIds: Array<number>
   private readonly homechain: number
+  private readonly validatorAccount: {
+    privateKey: Hex
+    address: Address
+  }
   private readonly safenetProtocolGuarantees: SmartContractConfig
   private readonly settlementEngine: Record<number, SmartContractConfig & { collateral: bigint; delay: number }>
   private readonly tokens: Record<string, Record<number, Address>>
@@ -51,10 +61,17 @@ export class SettlementService implements OnModuleInit {
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService,
     @Inject(EthereumEventListenerService)
-    private readonly ethereumEventListenerService: EthereumEventListenerService
+    private readonly ethereumEventListenerService: EthereumEventListenerService,
+    @Inject(RelayerService)
+    private readonly relayerService: RelayerService
   ) {
     this.chainIds = configService.getOrThrow<number[]>('chains')
     this.homechain = configService.getOrThrow<number>('home_chain')
+    const validatorPK = configService.getOrThrow<Hex>('validator.private_key')
+    this.validatorAccount = {
+      privateKey: validatorPK,
+      address: privateKeyToAccount(validatorPK).address
+    }
     this.safenetProtocolGuarantees = configService.getOrThrow<SmartContractConfig>('safenet_protocol_guarantees')
     this.settlementEngine =
       configService.getOrThrow<Record<number, SmartContractConfig & { collateral: bigint; delay: number }>>(
@@ -66,13 +83,25 @@ export class SettlementService implements OnModuleInit {
   async onModuleInit() {
     // Register event listeners for Settlement events
     for (const chainId of this.chainIds) {
-      this.ethereumEventListenerService.registerEventListener({
+      await this.ethereumEventListenerService.registerEventListener({
         jobName: 'safenet_settlement_init',
         chainId,
         onEventCallback: this.onSettlementInitiated.bind(this),
         eventDefinition: {
           address: this.settlementEngine[chainId].address,
-          event: parseAbiItem([...SettlementStruct, 'event SettlementInitiated(bytes32 indexed settlementHash)'])
+          event: parseAbiItem([...SettlementStruct, 'event SettlementInitiated(bytes32 settlementHash)'])
+        },
+        options: {
+          startBlock: this.settlementEngine[chainId].start_block
+        }
+      })
+      await this.ethereumEventListenerService.registerEventListener({
+        jobName: 'safenet_settlement_challenged',
+        chainId,
+        onEventCallback: this.onSettlementChallenged.bind(this),
+        eventDefinition: {
+          address: this.settlementEngine[chainId].address,
+          event: parseAbiItem([...SettlementStruct, 'event SettlementChallenged(bytes32 settlementHash)'])
         },
         options: {
           startBlock: this.settlementEngine[chainId].start_block
@@ -177,12 +206,42 @@ export class SettlementService implements OnModuleInit {
   }
 
   /**
+   * Trigger a challenge for a settlement
+   * @param settlementHash The settlement hash
+   * @param settlementChainId The settlement chain id
+   * @returns The transaction hash
+   * @throws InsufficientFundsError
+   */
+  async triggerChallenge(settlementHash: Hash, settlementChainId: number): Promise<Hash> {
+    // Check if enough eth to cover collateral and gas
+    const collateral = this.settlementEngine[settlementChainId].collateral
+    const currentBalance = await this.ethereumService.getNativeBalance(settlementChainId, this.validatorAccount.address)
+    if (currentBalance < collateral) {
+      throw new InsufficientFundsError(settlementChainId, this.validatorAccount.address, collateral, currentBalance)
+    }
+
+    // Send the challenge transaction
+    const txHash = await this.relayerService.relayEthTx({
+      chainId: settlementChainId,
+      to: this.settlementEngine[settlementChainId].address,
+      value: collateral,
+      data: encodeFunctionData({
+        abi: SettlementEngineAbi,
+        functionName: 'challenge',
+        args: [settlementHash]
+      })
+    })
+
+    return txHash
+  }
+
+  /**
    * Handle the SettlementInit event
    * and mark the debit as INITIATED after the settlement tx is successfully initiated
    * @param event The event
    */
   async onSettlementInitiated(event: Event<typeof SettlementEngineAbi, 'SettlementInitiated'>) {
-    this.logger.log({ msg: 'SettlementInitiated', event })
+    this.logger.debug({ msg: 'SettlementInitiated', event })
 
     const settlementChainId = event.chainId
     const settlementHash = event.args.settlementHash
@@ -197,9 +256,53 @@ export class SettlementService implements OnModuleInit {
       })
     } else {
       // The settlement initiated by the processor is invalid
-      // Trigger a challenge
-      this.logger.error({ msg: 'Invalid debit', error })
-      throw error
+      this.logger.log({ msg: 'Invalid debit - triggering challenge', error })
+      const txHash = await this.triggerChallenge(settlementHash, settlementChainId)
+      this.logger.log({ msg: 'Challenge triggered', settlementHash, settlementChainId, txHash })
+    }
+  }
+
+  /**
+   * Handle the SettlementChallenged event
+   * Store the challenge and mark the debit as CHALLENGED after the challenge tx is successfully initiated
+   * @param event The event
+   */
+  async onSettlementChallenged(event: Event<typeof SettlementEngineAbi, 'SettlementChallenged'>) {
+    this.logger.debug({ msg: 'SettlementChallenged', event })
+
+    const settlementChainId = event.chainId
+    const settlementHash = event.args.settlementHash
+    const challengedTxHash = event.transactionHash
+    const challengedAt = new Date(Number(event.block.timestamp) * 1000)
+    const challengedBy = event.args.challenger
+
+    this.logger.log({
+      msg: 'Debit challenged',
+      settlementHash,
+      settlementChainId,
+      challengedTxHash,
+      challengedBy,
+      challengedAt
+    })
+
+    // Store the challenge
+    // We store the challenge separately in case the debit does not exist within the attestation
+    await this.persistenceService.storeChallenge({
+      settlementHash,
+      chainId: settlementChainId,
+      challengedBy,
+      challengedTxHash,
+      challengedAt,
+      status: ChallengeStatus.PENDING
+    })
+
+    // Update the debit status to CHALLENGED (only if the debit exists)
+    const debit = await this.persistenceService.getDebitBySettlementHash(settlementHash, settlementChainId)
+    if (debit) {
+      await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.CHALLENGED, {
+        txHash: challengedTxHash,
+        at: challengedAt
+      })
     }
   }
 }

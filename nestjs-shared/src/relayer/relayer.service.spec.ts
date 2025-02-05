@@ -1,32 +1,28 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import { Test, TestingModule } from '@nestjs/testing'
-import {
-  CHAINS,
-  generateAccount,
-  randomHex,
-  Safe,
-  SafeService,
-  SafeTransactionService
-} from '@safe-global/safenet-nestjs-shared'
 import { OperationType, SafeTransaction } from '@safe-global/types-kit'
 import { Hex, zeroAddress } from 'viem'
 
-import { TestModules } from '../../libs/test/test.module'
+import { CHAINS } from '../constants'
+import { SafeService } from '../safe/safe.service'
+import { SafeTransactionService } from '../safe/safe.transaction.service'
+import { Safe } from '../safe/safe.type'
+import { generateAccount, randomHex } from '../test/test.utils'
 import { RelayerModule } from './relayer.module'
 import { RelayerService } from './relayer.service'
+
+const PRIVATE_KEY: Hex = '0x123'
 
 describe('RelayerService', () => {
   let app: INestApplication
   let relayerService: RelayerService
-  let configService: ConfigService
   let safeService: SafeService
   let safeTransactionService: SafeTransactionService
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [TestModules, RelayerModule]
+      imports: [RelayerModule.forRootAsync({ useFactory: () => ({ privateKey: PRIVATE_KEY }) })]
     })
       .useMocker(createMock)
       .compile()
@@ -35,7 +31,6 @@ describe('RelayerService', () => {
     await app.init()
 
     relayerService = app.get<RelayerService>(RelayerService)
-    configService = app.get<ConfigService>(ConfigService)
     safeService = app.get<SafeService>(SafeService)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
   })
@@ -128,7 +123,7 @@ describe('RelayerService', () => {
       expect(safeService.executeSafeTransaction).toHaveBeenCalledWith({
         chainId,
         safeAddress,
-        relayerKey: configService.getOrThrow<Hex>('relayer.signing_key'),
+        relayerKey: PRIVATE_KEY,
         safeTransaction: mockSignedSafeTransaction
       })
 

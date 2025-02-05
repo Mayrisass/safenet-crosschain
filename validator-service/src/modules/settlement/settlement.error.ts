@@ -55,3 +55,12 @@ export class InvalidDebitFeeBeneficiaryError extends DomainException {
     })
   }
 }
+
+export class InsufficientFundsError extends DomainException {
+  constructor(chainId: number, address: Address, required: bigint, available: bigint) {
+    super('Insufficient funds', {
+      suggestedHttpStatus: HttpStatus.BAD_REQUEST,
+      context: { chainId, address, required, available }
+    })
+  }
+}

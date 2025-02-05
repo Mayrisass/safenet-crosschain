@@ -15,7 +15,8 @@ import {
   SAFE_VERSION,
   SafeService,
   SafeTransactionService,
-  QueueManager
+  QueueManager,
+  RelayerService
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
 import { Job, Queue } from 'bullmq'
@@ -25,7 +26,6 @@ import { Address, decodeFunctionData, encodeFunctionData, getAddress, Hex, parse
 import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { GuaranteeAlreadyActiveException, GuaranteeNotFoundException } from '../persistence/persistence.error'
-import { RelayerService } from '../relayer/relayer.service'
 import { ContractsNotDeployedExeption, StorageProofMismatchError } from './account.error'
 import {
   DeploySafenetAccountRequestDTO,

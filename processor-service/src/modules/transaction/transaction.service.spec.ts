@@ -11,7 +11,8 @@ import {
   SafeTransactionService,
   Spend,
   Event,
-  EthereumERC20Service
+  EthereumERC20Service,
+  RelayerService
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Job } from 'bullmq'
@@ -23,7 +24,6 @@ import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
 import { SafeNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
-import { RelayerService } from '../relayer/relayer.service'
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import {
   EventAlreadyProcessedError,

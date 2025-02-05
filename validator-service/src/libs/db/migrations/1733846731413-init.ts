@@ -59,6 +59,8 @@ export class Init1733846731413 implements MigrationInterface {
                                              "settlementHash"    character varying NOT NULL,
                                              "initTxHash"        character varying,
                                              "initAt"            TIMESTAMP,
+                                             "challengedTxHash"  character varying,
+                                             "challengedAt"      TIMESTAMP,
                                              "executionTxHash"   character varying,
                                              "executedAt"        TIMESTAMP,
                                              CONSTRAINT "PK_safenet_transaction_debit" PRIMARY KEY ("id")
@@ -75,6 +77,21 @@ export class Init1733846731413 implements MigrationInterface {
                                              "data"              character varying NOT NULL,
                                              "kind"              character varying NOT NULL,
                                              CONSTRAINT "PK_safenet_transaction_record" PRIMARY KEY ("id")
+                                         )`
+    )
+    await queryRunner.query(
+      `CREATE TABLE "safenet_transaction_challenge"
+                                         (
+                                             "id"                uuid              NOT NULL DEFAULT uuid_generate_v4(),
+                                             "createdAt"         TIMESTAMP         NOT NULL DEFAULT now(),
+                                             "updatedAt"         TIMESTAMP         NOT NULL DEFAULT now(),
+                                             "settlementHash"    character varying NOT NULL,
+                                             "chainId"           integer           NOT NULL,
+                                             "status"            character varying NOT NULL,
+                                             "challengedBy"      character varying NOT NULL,
+                                             "challengedTxHash"  character varying NOT NULL,
+                                             "challengedAt"      TIMESTAMP         NOT NULL,
+                                             CONSTRAINT "PK_safenet_transaction_challenge" PRIMARY KEY ("id")
                                          )`
     )
     await queryRunner.query(
@@ -100,5 +117,6 @@ export class Init1733846731413 implements MigrationInterface {
     await queryRunner.query(`DROP TABLE "safenet_transaction_spend"`)
     await queryRunner.query(`DROP TABLE "safenet_transaction_debit"`)
     await queryRunner.query(`DROP TABLE "safenet_transaction_record"`)
+    await queryRunner.query(`DROP TABLE "safenet_transaction_challenge"`)
   }
 }

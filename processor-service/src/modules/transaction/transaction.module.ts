@@ -1,11 +1,10 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { SafeModule, EthereumModule, QueueModule } from '@safe-global/safenet-nestjs-shared'
+import { SafeModule, EthereumModule, QueueModule, RelayerModule } from '@safe-global/safenet-nestjs-shared'
 
 import { AccountModule } from '../account/account.module'
 import { BalanceModule } from '../balance/balance.module'
 import { PersistenceModule } from '../persistence/persistence.module'
-import { RelayerModule } from '../relayer/relayer.module'
 import { SimulationModule } from '../simulation/simulation.module'
 import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
 import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'

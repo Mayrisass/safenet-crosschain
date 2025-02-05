@@ -5,11 +5,12 @@ import { Repository } from 'typeorm'
 import { Hash } from 'viem'
 
 import { DebitNotFoundException } from '../settlement/settlement.error'
+import { SafenetTransactionChallengeEntity } from './entity/safenet-transaction-challenge.entity'
 import { DebitStatus, SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 
-export type NewTransaction = OmitDBKeysRecursively<SafenetTransactionEntity, 'transaction'>
-
+export type NewAttestation = OmitDBKeysRecursively<SafenetTransactionEntity, 'transaction'>
+export type NewChallenge = OmitDBKeysRecursively<SafenetTransactionChallengeEntity>
 @Injectable()
 export class PersistenceService {
   private logger: Logger = new Logger(PersistenceService.name)
@@ -18,16 +19,28 @@ export class PersistenceService {
     @InjectRepository(SafenetTransactionEntity)
     private transactionRepository: Repository<SafenetTransactionEntity>,
     @InjectRepository(SafenetTransactionDebitEntity)
-    private debitRepository: Repository<SafenetTransactionDebitEntity>
+    private debitRepository: Repository<SafenetTransactionDebitEntity>,
+    @InjectRepository(SafenetTransactionChallengeEntity)
+    private challengeRepository: Repository<SafenetTransactionChallengeEntity>
   ) {}
 
   /**
-   * Store a transaction
-   * @param request The transaction to store
-   * @returns The stored transaction
+   * Store an attestation
+   * @param request The attestation to store (include transaction, spends, debits and records)
+   * @returns The stored attestation
    */
-  async store(request: NewTransaction): Promise<SafenetTransactionEntity> {
+  async storeAttestation(request: NewAttestation): Promise<SafenetTransactionEntity> {
     const entity = await this.transactionRepository.save(request)
+    return entity
+  }
+
+  /**
+   * Store a new challenge
+   * @param request The challenge to store
+   * @returns The stored challenge
+   */
+  async storeChallenge(request: NewChallenge): Promise<SafenetTransactionChallengeEntity> {
+    const entity = await this.challengeRepository.save(request)
     return entity
   }
 
@@ -49,7 +62,11 @@ export class PersistenceService {
     if (!debit) {
       throw new DebitNotFoundException(settlementHash, chainId)
     }
-    const result = await this.debitRepository.update(debit.id, { status, initTxHash: txHash, initAt: at })
+    const result = await this.debitRepository.update(debit.id, {
+      status,
+      ...(status === DebitStatus.INITIATED && { initTxHash: txHash, initAt: at }),
+      ...(status === DebitStatus.CHALLENGED && { challengedTxHash: txHash, challengedAt: at })
+    })
     return result.affected ?? 0
   }
 
@@ -91,5 +108,19 @@ export class PersistenceService {
       relations: { transaction: true }
     })
     return debit
+  }
+
+  /**
+   * Get a challenge by settlement hash and chain id
+   * @param settlementHash The settlement hash
+   * @param chainId The chain id
+   * @returns The challenge or null if not found
+   */
+  async getChallengeBySettlementHash(
+    settlementHash: Hash,
+    chainId: number
+  ): Promise<SafenetTransactionChallengeEntity | null> {
+    const challenge = await this.challengeRepository.findOne({ where: { settlementHash, chainId } })
+    return challenge
   }
 }
