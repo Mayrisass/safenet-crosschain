@@ -6,12 +6,12 @@ import {
   Event,
   EthereumEventListenerService,
   QueueManager,
-  SettlementHeaderStruct,
   hashDebit,
-  RelayerService
+  RelayerService,
+  SettlementEngineAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
-import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
+import { Address, encodeFunctionData, Hash, Hex, parseAbiItem } from 'viem'
 
 import { SmartContractConfig } from '../../libs/config/config.schema'
 import { SafenetTransactionDebitEntity } from '../persistence/entity/safenet-transaction-debit.entity'
@@ -24,15 +24,6 @@ import {
   ProcessorInsufficientNativeTokenBalanceError,
   TransactionNotFulfilledError
 } from './settlement.error'
-
-export const SettlementEngineAbi = parseAbi([
-  'function init(SettlementHeader memory settlement) external payable',
-  'function execute(Settlement memory settlement) external',
-  'event SettlementInitiated(bytes32 indexed settlementHash)',
-  'event SettlementExecuted(bytes32 indexed settlementHash)',
-  ...SettlementStruct,
-  ...SettlementHeaderStruct
-])
 
 type SettlementEngineConfig = SmartContractConfig & {
   collateral: bigint

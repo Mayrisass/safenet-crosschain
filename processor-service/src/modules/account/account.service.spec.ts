@@ -23,7 +23,9 @@ import {
   Event,
   EthereumService,
   waitForJobToComplete,
-  RelayerService
+  RelayerService,
+  GuaranteeEngineAbi,
+  SafenetSetupAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
@@ -39,13 +41,7 @@ import {
 } from '../persistence/persistence.error'
 import { StorageProofMismatchError } from './account.error'
 import { AccountModule } from './account.module'
-import {
-  AccountService,
-  DEFAULT_GUARANTEE_DISABLED_AFTER,
-  GuaranteeEngineAbi,
-  SafenetSetupAbi,
-  SafeProxyFactoryAbi
-} from './account.service'
+import { AccountService, DEFAULT_GUARANTEE_DISABLED_AFTER, SafeProxyFactoryAbi } from './account.service'
 import { makeGuaranteeInstalledEvent } from './account.test.utils'
 
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA

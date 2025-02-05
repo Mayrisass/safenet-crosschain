@@ -61,7 +61,7 @@ export class Init1733846731413 implements MigrationInterface {
                                              "initAt"            TIMESTAMP,
                                              "challengedTxHash"  character varying,
                                              "challengedAt"      TIMESTAMP,
-                                             "executionTxHash"   character varying,
+                                             "executedTxHash"    character varying,
                                              "executedAt"        TIMESTAMP,
                                              CONSTRAINT "PK_safenet_transaction_debit" PRIMARY KEY ("id")
                                          )`

@@ -2,24 +2,18 @@ import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
   AttestationV1Struct,
+  EntryPointAbi,
   EthereumEventListenerService,
   Event,
   hashSettlement
 } from '@safe-global/safenet-nestjs-shared'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
-import { Address, parseAbi, parseAbiItem } from 'viem'
+import { Address, parseAbiItem } from 'viem'
 
 import { DebitStatus } from '../persistence/entity/safenet-transaction-debit.entity'
 import { TransactionStatus } from '../persistence/entity/safenet-transaction.entity'
 import { NewAttestation, PersistenceService } from '../persistence/persistence.service'
 import { TokenNotFoundException } from './attestation.error'
-
-export const EntryPointAbi = parseAbi([
-  'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
-  'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)',
-  'struct SafeTx { address safe; address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
-  ...AttestationV1Struct
-])
 
 /**
  * Find the token config key by its address and chain id from the configuration
@@ -38,8 +32,8 @@ const findTokenKeyByAddr = (tokens: Record<string, Record<number, Address>>, cha
 }
 
 @Injectable()
-export class AttestationService implements OnModuleInit {
-  private readonly logger: Logger = new Logger(AttestationService.name)
+export class AttestationEventsListener implements OnModuleInit {
+  private readonly logger: Logger = new Logger(AttestationEventsListener.name)
 
   private readonly chainIds: Array<number>
   private readonly entrypoints: Record<number, SmartContractConfig>

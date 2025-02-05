@@ -11,11 +11,12 @@ import {
   QueueManager,
   hashSettlement,
   RelayerService,
-  EthereumService
+  EthereumService,
+  EntryPointAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
-import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
+import { Address, encodeFunctionData, Hash, Hex, parseAbiItem } from 'viem'
 
 import { AccountService } from '../account/account.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
@@ -38,13 +39,6 @@ import {
   SkipExecutionConfirmationMissingError
 } from './transaction.error'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
-
-export const EntryPointAbi = parseAbi([
-  'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
-  'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)',
-  'struct SafeTx { address safe; address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
-  ...AttestationV1Struct
-])
 
 @Injectable()
 export class TransactionService implements OnModuleInit {

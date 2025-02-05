@@ -1,19 +1,20 @@
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
-  SettlementStruct,
-  Event,
-  EthereumEventListenerService,
-  SettlementHeaderStruct,
   EthereumService,
   DomainException,
-  RelayerService
+  RelayerService,
+  SafenetProtocolGuaranteesAbi,
+  SettlementEngineAbi
 } from '@safe-global/safenet-nestjs-shared'
-import { Address, encodeFunctionData, Hash, Hex, parseAbi, parseAbiItem } from 'viem'
+import { Address, encodeFunctionData, Hash, Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 
-import { SmartContractConfig } from '../../libs/config/config.schema'
-import { ChallengeStatus } from '../persistence/entity/safenet-transaction-challenge.entity'
+import { SettlementEngineConfig, SmartContractConfig } from '../../libs/config/config.schema'
+import {
+  ChallengeStatus,
+  SafenetTransactionChallengeEntity
+} from '../persistence/entity/safenet-transaction-challenge.entity'
 import { DebitStatus } from '../persistence/entity/safenet-transaction-debit.entity'
 import { PersistenceService } from '../persistence/persistence.service'
 import {
@@ -26,31 +27,15 @@ import {
   InsufficientFundsError
 } from './settlement.error'
 
-export const SettlementEngineAbi = parseAbi([
-  'function challenge(bytes32 settlementHash) external payable',
-  'event SettlementInitiated(bytes32 settlementHash)',
-  'event SettlementChallenged(bytes32 settlementHash, address challenger)',
-  'event SettlementExecuted(bytes32 settlementHash)',
-  ...SettlementStruct,
-  ...SettlementHeaderStruct
-])
-
-export const SafenetProtocolGuaranteesAbi = parseAbi([
-  'function fees(uint256 chainId, address token) external view returns (address beneficiary, uint256 flat, uint256 ratio)'
-])
-
 @Injectable()
-export class SettlementService implements OnModuleInit {
+export class SettlementService {
   private readonly logger = new Logger(SettlementService.name)
 
   private readonly chainIds: Array<number>
   private readonly homechain: number
-  private readonly validatorAccount: {
-    privateKey: Hex
-    address: Address
-  }
+  private readonly validatorAccount: { privateKey: Hex; address: Address }
   private readonly safenetProtocolGuarantees: SmartContractConfig
-  private readonly settlementEngine: Record<number, SmartContractConfig & { collateral: bigint; delay: number }>
+  private readonly settlementEngine: Record<number, SettlementEngineConfig>
   private readonly tokens: Record<string, Record<number, Address>>
 
   constructor(
@@ -60,8 +45,6 @@ export class SettlementService implements OnModuleInit {
     private readonly persistenceService: PersistenceService,
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService,
-    @Inject(EthereumEventListenerService)
-    private readonly ethereumEventListenerService: EthereumEventListenerService,
     @Inject(RelayerService)
     private readonly relayerService: RelayerService
   ) {
@@ -73,42 +56,213 @@ export class SettlementService implements OnModuleInit {
       address: privateKeyToAccount(validatorPK).address
     }
     this.safenetProtocolGuarantees = configService.getOrThrow<SmartContractConfig>('safenet_protocol_guarantees')
-    this.settlementEngine =
-      configService.getOrThrow<Record<number, SmartContractConfig & { collateral: bigint; delay: number }>>(
-        'settlement_engine'
-      )
+    this.settlementEngine = configService.getOrThrow<Record<number, SettlementEngineConfig>>('settlement_engine')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   }
 
-  async onModuleInit() {
-    // Register event listeners for Settlement events
-    for (const chainId of this.chainIds) {
-      await this.ethereumEventListenerService.registerEventListener({
-        jobName: 'safenet_settlement_init',
-        chainId,
-        onEventCallback: this.onSettlementInitiated.bind(this),
-        eventDefinition: {
-          address: this.settlementEngine[chainId].address,
-          event: parseAbiItem([...SettlementStruct, 'event SettlementInitiated(bytes32 settlementHash)'])
-        },
-        options: {
-          startBlock: this.settlementEngine[chainId].start_block
-        }
+  //////////////////////////////////////////////////////////////
+  /////////////////////////// HANDLERS ////////////////////////
+  //////////////////////////////////////////////////////////////
+
+  /**
+   * Handle the SettlementInitiated event and validate the settlement
+   * - If the settlement is valid, mark the debit as INITIATED
+   * - If the settlement is invalid, trigger a challenge
+   * @param settlementChainId The settlement chain id
+   * @param settlementHash The settlement hash
+   * @param transactionHash The transaction hash
+   * @param transactionDate The transaction date
+   */
+  async handleSettlementInitiated({
+    settlementChainId,
+    settlementHash,
+    transactionHash,
+    transactionDate
+  }: {
+    settlementChainId: number
+    settlementHash: Hash
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    // Validate the settlement
+    const { success, error } = await this.validateSettlement(settlementHash, settlementChainId)
+
+    if (success) {
+      // The settlement initiated by the processor is valid
+      await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.INITIATED, {
+        txHash: transactionHash,
+        at: transactionDate
       })
-      await this.ethereumEventListenerService.registerEventListener({
-        jobName: 'safenet_settlement_challenged',
-        chainId,
-        onEventCallback: this.onSettlementChallenged.bind(this),
-        eventDefinition: {
-          address: this.settlementEngine[chainId].address,
-          event: parseAbiItem([...SettlementStruct, 'event SettlementChallenged(bytes32 settlementHash)'])
-        },
-        options: {
-          startBlock: this.settlementEngine[chainId].start_block
-        }
+    } else {
+      // The settlement initiated by the processor is invalid
+      this.logger.log({ msg: 'Invalid debit - triggering challenge', error })
+      const txHash = await this.triggerChallenge(settlementHash, settlementChainId)
+      this.logger.log({ msg: 'Challenge triggered', settlementHash, settlementChainId, txHash })
+    }
+  }
+
+  /**
+   * Handle the SettlementChallenged event after the challenge tx is successfully initiated (see `triggerChallenge`)
+   * @param settlementChainId The settlement chain id
+   * @param settlementHash The settlement hash
+   * @param challenger The challenger address
+   * @param transactionHash The transaction hash
+   * @param transactionDate The transaction date
+   */
+  async handleSettlementChallenged({
+    settlementChainId,
+    settlementHash,
+    challenger,
+    transactionHash,
+    transactionDate
+  }: {
+    settlementChainId: number
+    settlementHash: Hash
+    challenger: Address
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    this.logger.log({
+      msg: 'Debit challenged',
+      settlementHash,
+      settlementChainId,
+      transactionHash,
+      transactionDate,
+      challenger
+    })
+
+    // Store the challenge
+    // We store the challenge separately in case the debit does not exist within the attestation
+    await this.persistenceService.storeChallenge({
+      settlementHash,
+      chainId: settlementChainId,
+      challengedBy: challenger,
+      challengedTxHash: transactionHash,
+      challengedAt: transactionDate,
+      status: ChallengeStatus.PENDING
+    })
+
+    // Update the debit status to CHALLENGED (only if the debit exists)
+    const debit = await this.persistenceService.getDebitBySettlementHash(settlementHash, settlementChainId)
+    if (debit) {
+      await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.CHALLENGED, {
+        txHash: transactionHash,
+        at: transactionDate
       })
     }
   }
+
+  /**
+   * Handle the SettlementProven event and mark a debit as PROVEN and the challenge as INVALID
+   * @param settlementChainId The settlement chain id
+   * @param settlementHash The settlement hash
+   * @param transactionHash The transaction hash
+   * @param transactionDate The transaction date
+   */
+  async handleSettlementProven({
+    settlementChainId,
+    settlementHash,
+    transactionHash,
+    transactionDate
+  }: {
+    settlementChainId: number
+    settlementHash: Hash
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    this.logger.log({
+      msg: 'Debit proven',
+      settlementHash,
+      settlementChainId,
+      transactionHash,
+      transactionDate
+    })
+
+    // Update the challenge status to INVALID
+    await this.persistenceService.updateChallengeStatus(settlementHash, settlementChainId, ChallengeStatus.INVALID)
+
+    // Update the debit status to PROVEN
+    await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.PROVEN, {
+      txHash: transactionHash,
+      at: transactionDate
+    })
+  }
+
+  /**
+   * Handle the SettlementExecuted event and mark a debit as EXECUTED
+   * @param settlementChainId The settlement chain id
+   * @param settlementHash The settlement hash
+   * @param transactionHash The transaction hash
+   * @param transactionDate The transaction date
+   */
+  async handleSettlementExecuted({
+    settlementChainId,
+    settlementHash,
+    transactionHash,
+    transactionDate
+  }: {
+    settlementChainId: number
+    settlementHash: Hash
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    this.logger.log({
+      msg: 'Debit executed',
+      settlementHash,
+      settlementChainId,
+      transactionHash,
+      transactionDate
+    })
+
+    // Update the debit status to EXECUTED
+    await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.EXECUTED, {
+      txHash: transactionHash,
+      at: transactionDate
+    })
+  }
+
+  /**
+   * Handle the SettlementInvalidated event and mark a debit as INVALID and the challenge as VALID
+   * @param settlementChainId The settlement chain id
+   * @param settlementHash The settlement hash
+   * @param transactionHash The transaction hash
+   * @param transactionDate The transaction date
+   */
+  async handleSettlementInvalidated({
+    settlementChainId,
+    settlementHash,
+    transactionHash,
+    transactionDate
+  }: {
+    settlementChainId: number
+    settlementHash: Hash
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    this.logger.log({
+      msg: 'Debit invalidated',
+      settlementHash,
+      settlementChainId,
+      transactionHash,
+      transactionDate
+    })
+
+    // Update the challenge status to VALID
+    await this.persistenceService.updateChallengeStatus(settlementHash, settlementChainId, ChallengeStatus.VALID)
+
+    // Update the debit status to INVALID (only if the debit exists)
+    const debit = await this.persistenceService.getDebitBySettlementHash(settlementHash, settlementChainId)
+    if (debit) {
+      await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.INVALID, {
+        txHash: transactionHash,
+        at: transactionDate
+      })
+    }
+  }
+
+  //////////////////////////////////////////////////////////////
+  /////////////////////////// UTILS ///////////////////////////
+  //////////////////////////////////////////////////////////////
 
   /**
    * Validate a settlement
@@ -136,7 +290,7 @@ export class SettlementService implements OnModuleInit {
     }
 
     // Load the transaction by attestationHash
-    const attestation = await this.persistenceService.getByAttestationHash(debit.transaction.attestationHash)
+    const attestation = await this.persistenceService.getAttestationByAttestationHash(debit.transaction.attestationHash)
     if (!attestation) {
       return {
         success: false,
@@ -212,7 +366,7 @@ export class SettlementService implements OnModuleInit {
    * @returns The transaction hash
    * @throws InsufficientFundsError
    */
-  async triggerChallenge(settlementHash: Hash, settlementChainId: number): Promise<Hash> {
+  private async triggerChallenge(settlementHash: Hash, settlementChainId: number): Promise<Hash> {
     // Check if enough eth to cover collateral and gas
     const collateral = this.settlementEngine[settlementChainId].collateral
     const currentBalance = await this.ethereumService.getNativeBalance(settlementChainId, this.validatorAccount.address)
@@ -236,73 +390,47 @@ export class SettlementService implements OnModuleInit {
   }
 
   /**
-   * Handle the SettlementInit event
-   * and mark the debit as INITIATED after the settlement tx is successfully initiated
-   * @param event The event
+   * Find all challenges ready for finalization by chainId where
+   * - the challenge is PENDING
+   * - the challenge was triggered by the validator
+   * - the challenge has passed the proof period
+   * @returns List of challenges ready for finalization
    */
-  async onSettlementInitiated(event: Event<typeof SettlementEngineAbi, 'SettlementInitiated'>) {
-    this.logger.debug({ msg: 'SettlementInitiated', event })
-
-    const settlementChainId = event.chainId
-    const settlementHash = event.args.settlementHash
-
-    const { success, error } = await this.validateSettlement(settlementHash, settlementChainId)
-
-    // The settlement initiated by the processor is valid
-    if (success) {
-      await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.INITIATED, {
-        txHash: event.transactionHash,
-        at: new Date(Number(event.block.timestamp) * 1000)
-      })
-    } else {
-      // The settlement initiated by the processor is invalid
-      this.logger.log({ msg: 'Invalid debit - triggering challenge', error })
-      const txHash = await this.triggerChallenge(settlementHash, settlementChainId)
-      this.logger.log({ msg: 'Challenge triggered', settlementHash, settlementChainId, txHash })
-    }
+  async findAllChallengesReadyForFinalization(): Promise<SafenetTransactionChallengeEntity[]> {
+    const results = await Promise.all(
+      this.chainIds.map(async (chainId) =>
+        this.persistenceService.getChallengesReadyForFinalization(
+          chainId,
+          this.validatorAccount.address,
+          this.settlementEngine[chainId].proof_period
+        )
+      )
+    )
+    return results.flat()
   }
 
   /**
-   * Handle the SettlementChallenged event
-   * Store the challenge and mark the debit as CHALLENGED after the challenge tx is successfully initiated
-   * @param event The event
+   * Finalize a challenge
+   * @param request The challenge request (settlementHash, chainId)
    */
-  async onSettlementChallenged(event: Event<typeof SettlementEngineAbi, 'SettlementChallenged'>) {
-    this.logger.debug({ msg: 'SettlementChallenged', event })
+  async finalizeChallenge(challenge: SafenetTransactionChallengeEntity): Promise<Hash> {
+    this.logger.debug({ msg: 'Finalizing challenge', challenge })
 
-    const settlementChainId = event.chainId
-    const settlementHash = event.args.settlementHash
-    const challengedTxHash = event.transactionHash
-    const challengedAt = new Date(Number(event.block.timestamp) * 1000)
-    const challengedBy = event.args.challenger
+    const chainId = challenge.chainId
+    const settlementHash = challenge.settlementHash
 
-    this.logger.log({
-      msg: 'Debit challenged',
-      settlementHash,
-      settlementChainId,
-      challengedTxHash,
-      challengedBy,
-      challengedAt
-    })
-
-    // Store the challenge
-    // We store the challenge separately in case the debit does not exist within the attestation
-    await this.persistenceService.storeChallenge({
-      settlementHash,
-      chainId: settlementChainId,
-      challengedBy,
-      challengedTxHash,
-      challengedAt,
-      status: ChallengeStatus.PENDING
-    })
-
-    // Update the debit status to CHALLENGED (only if the debit exists)
-    const debit = await this.persistenceService.getDebitBySettlementHash(settlementHash, settlementChainId)
-    if (debit) {
-      await this.persistenceService.updateDebitStatus(settlementHash, settlementChainId, DebitStatus.CHALLENGED, {
-        txHash: challengedTxHash,
-        at: challengedAt
+    // Send the finishChallenge transaction
+    const txHash = await this.relayerService.relayEthTx({
+      chainId,
+      to: this.settlementEngine[chainId].address,
+      value: 0n,
+      data: encodeFunctionData({
+        abi: SettlementEngineAbi,
+        functionName: 'finishChallenge',
+        args: [settlementHash]
       })
-    }
+    })
+
+    return txHash
   }
 }

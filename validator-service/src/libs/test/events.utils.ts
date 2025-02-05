@@ -1,9 +1,15 @@
 import { createMock } from '@golevelup/ts-jest'
-import { randomHex, CHAINS, generateAccount, Event, randomBigInt } from '@safe-global/safenet-nestjs-shared'
-import { SettlementEngineAbi } from 'src/modules/settlement/settlement.service'
+import {
+  randomHex,
+  CHAINS,
+  generateAccount,
+  Event,
+  randomBigInt,
+  EntryPointAbi,
+  SettlementEngineAbi
+} from '@safe-global/safenet-nestjs-shared'
 import { Address, Block, Hash, zeroAddress } from 'viem'
 
-import { EntryPointAbi } from '../../modules/attestation/attestation.service'
 import { RecordKind } from '../../modules/persistence/entity/safenet-transaction-record.entity'
 
 const SPEND_CHAIN = {
@@ -142,4 +148,79 @@ export const makeSettlementChallengedEvent = ({
     }),
     transactionHash,
     args: { settlementHash, challenger }
+  })
+
+export const makeSettlementProvenEvent = ({
+  chainId = DEBIT_CHAIN.chainId,
+  blockNumber = randomBigInt(),
+  blockTimestamp = randomBigInt(),
+  transactionHash = randomHex(),
+  settlementHash = randomHex()
+}: {
+  chainId?: number
+  blockNumber?: bigint
+  blockTimestamp?: bigint
+  transactionHash?: Hash
+  settlementHash?: Hash
+}) =>
+  createMock<Event<typeof SettlementEngineAbi, 'SettlementProven'>>({
+    chainId,
+    eventName: 'SettlementProven',
+    blockNumber,
+    block: createMock<Block>({
+      number: blockNumber,
+      timestamp: blockTimestamp
+    }),
+    transactionHash,
+    args: { settlementHash }
+  })
+
+export const makeSettlementExecutedEvent = ({
+  chainId = DEBIT_CHAIN.chainId,
+  blockNumber = randomBigInt(),
+  blockTimestamp = randomBigInt(),
+  transactionHash = randomHex(),
+  settlementHash = randomHex()
+}: {
+  chainId?: number
+  blockNumber?: bigint
+  blockTimestamp?: bigint
+  transactionHash?: Hash
+  settlementHash?: Hash
+}) =>
+  createMock<Event<typeof SettlementEngineAbi, 'SettlementExecuted'>>({
+    chainId,
+    eventName: 'SettlementExecuted',
+    blockNumber,
+    block: createMock<Block>({
+      number: blockNumber,
+      timestamp: blockTimestamp
+    }),
+    transactionHash,
+    args: { settlementHash }
+  })
+
+export const makeSettlementInvalidatedEvent = ({
+  chainId = DEBIT_CHAIN.chainId,
+  blockNumber = randomBigInt(),
+  blockTimestamp = randomBigInt(),
+  transactionHash = randomHex(),
+  settlementHash = randomHex()
+}: {
+  chainId?: number
+  blockNumber?: bigint
+  blockTimestamp?: bigint
+  transactionHash?: Hash
+  settlementHash?: Hash
+}) =>
+  createMock<Event<typeof SettlementEngineAbi, 'SettlementInvalidated'>>({
+    chainId,
+    eventName: 'SettlementInvalidated',
+    blockNumber,
+    block: createMock<Block>({
+      number: blockNumber,
+      timestamp: blockTimestamp
+    }),
+    transactionHash,
+    args: { settlementHash }
   })

@@ -1,8 +1,6 @@
 import { createMock } from '@golevelup/ts-jest'
-import { CHAINS, Event } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, Event, GuaranteeEngineAbi } from '@safe-global/safenet-nestjs-shared'
 import { zeroAddress, Block, padHex, Hex, Address } from 'viem'
-
-import { GuaranteeEngineAbi } from './account.service'
 
 export const makeGuaranteeInstalledEvent = (senderAddress: Address, guaranteeAddress: Address, blockTime: bigint) =>
   ({

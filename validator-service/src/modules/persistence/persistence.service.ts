@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { OmitDBKeysRecursively } from '@safe-global/safenet-nestjs-shared/dist/types/common'
-import { Repository } from 'typeorm'
-import { Hash } from 'viem'
+import { LessThan, Repository } from 'typeorm'
+import { Address, Hash } from 'viem'
 
-import { DebitNotFoundException } from '../settlement/settlement.error'
-import { SafenetTransactionChallengeEntity } from './entity/safenet-transaction-challenge.entity'
+import { ChallengeNotFoundException, DebitNotFoundException } from '../settlement/settlement.error'
+import { ChallengeStatus, SafenetTransactionChallengeEntity } from './entity/safenet-transaction-challenge.entity'
 import { DebitStatus, SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 
@@ -23,6 +23,10 @@ export class PersistenceService {
     @InjectRepository(SafenetTransactionChallengeEntity)
     private challengeRepository: Repository<SafenetTransactionChallengeEntity>
   ) {}
+
+  ///////////////////////////////////////////////////////////////////////
+  /////////////////////////// STORE /////////////////////////////////////
+  ///////////////////////////////////////////////////////////////////////
 
   /**
    * Store an attestation
@@ -44,6 +48,10 @@ export class PersistenceService {
     return entity
   }
 
+  ///////////////////////////////////////////////////////////////////////
+  /////////////////////////// UPDATE ////////////////////////////////////
+  ///////////////////////////////////////////////////////////////////////
+
   /**
    * Update the status of a debit (with transaction hash and date when the action was performed)
    * @param settlementHash The settlement hash
@@ -51,6 +59,7 @@ export class PersistenceService {
    * @param txHash The transaction hash
    * @param at The date of the transaction
    * @returns The number of rows affected
+   * @throws DebitNotFoundException if the debit is not found
    */
   async updateDebitStatus(
     settlementHash: Hash,
@@ -65,17 +74,41 @@ export class PersistenceService {
     const result = await this.debitRepository.update(debit.id, {
       status,
       ...(status === DebitStatus.INITIATED && { initTxHash: txHash, initAt: at }),
-      ...(status === DebitStatus.CHALLENGED && { challengedTxHash: txHash, challengedAt: at })
+      ...(status === DebitStatus.CHALLENGED && { challengedTxHash: txHash, challengedAt: at }),
+      ...(status === DebitStatus.EXECUTED && { executedTxHash: txHash, executedAt: at }),
+      ...(status === DebitStatus.PROVEN && {}),
+      ...(status === DebitStatus.INVALID && {})
     })
     return result.affected ?? 0
   }
+
+  /**
+   * Update the status of a challenge
+   * @param settlementHash The settlement hash
+   * @param chainId The chain id
+   * @param status The new status
+   * @returns The number of rows affected
+   * @throws ChallengeNotFoundException if the challenge is not found
+   */
+  async updateChallengeStatus(settlementHash: Hash, chainId: number, status: ChallengeStatus): Promise<number> {
+    const challenge = await this.getChallengeBySettlementHash(settlementHash, chainId)
+    if (!challenge) {
+      throw new ChallengeNotFoundException(settlementHash, chainId)
+    }
+    const result = await this.challengeRepository.update(challenge.id, { status })
+    return result.affected ?? 0
+  }
+
+  ///////////////////////////////////////////////////////////////////////
+  /////////////////////////// READ //////////////////////////////////////
+  ///////////////////////////////////////////////////////////////////////
 
   /**
    * Get a transaction by ID and populate its spends, debits, and records
    * @param id The transaction ID
    * @returns The transaction with its spends, debits, and records or null if not found
    */
-  async getById(id: string): Promise<SafenetTransactionEntity | null> {
+  async getAttestationById(id: string): Promise<SafenetTransactionEntity | null> {
     const tx = await this.transactionRepository.findOne({
       where: { id },
       relations: { spends: true, debits: true, records: true }
@@ -88,7 +121,7 @@ export class PersistenceService {
    * @param attestationHash The attestation hash
    * @returns The transaction with its spends, debits, and records or null if not found
    */
-  async getByAttestationHash(attestationHash: Hash): Promise<SafenetTransactionEntity | null> {
+  async getAttestationByAttestationHash(attestationHash: Hash): Promise<SafenetTransactionEntity | null> {
     const tx = await this.transactionRepository.findOne({
       where: { attestationHash },
       relations: { spends: true, debits: true, records: true }
@@ -122,5 +155,28 @@ export class PersistenceService {
   ): Promise<SafenetTransactionChallengeEntity | null> {
     const challenge = await this.challengeRepository.findOne({ where: { settlementHash, chainId } })
     return challenge
+  }
+
+  /**
+   * Get challenges ready for finalization
+   * @param chainId The chain id
+   * @param challengedBy The challenger address
+   * @param proofPeriodSec The proof period in seconds
+   * @returns The challenges ready for finalization
+   */
+  async getChallengesReadyForFinalization(
+    chainId: number,
+    challengedBy: Address,
+    proofPeriodSec: number
+  ): Promise<SafenetTransactionChallengeEntity[]> {
+    const challenges = await this.challengeRepository.find({
+      where: {
+        chainId,
+        status: ChallengeStatus.PENDING,
+        challengedBy,
+        challengedAt: LessThan(new Date(Date.now() - proofPeriodSec * 1000))
+      }
+    })
+    return challenges
   }
 }

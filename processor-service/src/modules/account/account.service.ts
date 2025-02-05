@@ -16,7 +16,9 @@ import {
   SafeService,
   SafeTransactionService,
   QueueManager,
-  RelayerService
+  RelayerService,
+  GuaranteeEngineAbi,
+  SafenetSetupAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
 import { Job, Queue } from 'bullmq'
@@ -34,17 +36,9 @@ import {
   SafenetAccountDTO
 } from './dto/safenet-account.dto'
 
-export const GuaranteeEngineAbi = parseAbi([
-  'event GuaranteeInstalled(address indexed account, address guarantee)',
-  'event GuaranteeUninstalled(address indexed account, address guarantee)',
-  'event GuaranteeUnregistered(address guarantee, uint256 unregisteredFrom)'
-])
-
 export const SafeProxyFactoryAbi = parseAbi([
   'function createProxyWithNonce(address _singleton, bytes memory initializer, uint256 saltNonce)'
 ])
-
-export const SafenetSetupAbi = parseAbi(['function optIn()'])
 
 export const DEFAULT_GUARANTEE_DISABLED_AFTER = new Date('2200-01-01')
 

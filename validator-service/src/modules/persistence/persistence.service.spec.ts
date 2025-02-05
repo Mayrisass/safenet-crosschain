@@ -4,7 +4,7 @@ import { CHAINS, generateAccount, randomHex } from '@safe-global/safenet-nestjs-
 import { zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
-import { DebitNotFoundException } from '../settlement/settlement.error'
+import { ChallengeNotFoundException, DebitNotFoundException } from '../settlement/settlement.error'
 import { ChallengeStatus } from './entity/safenet-transaction-challenge.entity'
 import { DebitStatus } from './entity/safenet-transaction-debit.entity'
 import { SafenetTransactionEntity, TransactionStatus } from './entity/safenet-transaction.entity'
@@ -74,59 +74,9 @@ describe('PersistenceService', () => {
     await app.close()
   })
 
-  describe('getById', () => {
-    it('should return null if the transaction is not found', async () => {
-      const nonExistentId = '3743f506-7680-4725-8cb4-1e854553d7bf'
-
-      const tx = await persistenceService.getById(nonExistentId)
-      expect(tx).toBeNull()
-    })
-
-    it('should return a transaction by ID', async () => {
-      const { id } = await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
-
-      const tx = await persistenceService.getById(id)
-      expect(tx).toBeDefined()
-      expect(tx).toMatchObject(TRANSACTION_TO_STORE)
-    })
-  })
-
-  describe('getByAttestationHash', () => {
-    it('should return null if the transaction is not found', async () => {
-      const nonExistentAttestationHash = randomHex()
-
-      const tx = await persistenceService.getByAttestationHash(nonExistentAttestationHash)
-      expect(tx).toBeNull()
-    })
-
-    it('should return a transaction by attestation hash', async () => {
-      const { attestationHash } = await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
-
-      const tx = await persistenceService.getByAttestationHash(attestationHash)
-      expect(tx).toBeDefined()
-      expect(tx).toMatchObject(TRANSACTION_TO_STORE)
-    })
-  })
-
-  describe('getDebitBySettlementHash', () => {
-    it('should return null if the debit is not found', async () => {
-      const chainId = CHAINS.BASE_SEPOLIA
-      const nonExistentSettlementHash = randomHex()
-
-      const debit = await persistenceService.getDebitBySettlementHash(nonExistentSettlementHash, chainId)
-      expect(debit).toBeNull()
-    })
-
-    it('should return a debit by settlement hash', async () => {
-      await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
-      const chainId = TRANSACTION_TO_STORE.debits![0].chainId
-      const settlementHash = TRANSACTION_TO_STORE.debits![0].settlementHash
-
-      const debit = await persistenceService.getDebitBySettlementHash(settlementHash, chainId)
-      expect(debit).toBeDefined()
-      expect(debit).toMatchObject(TRANSACTION_TO_STORE.debits![0])
-    })
-  })
+  ///////////////////////////////////////////////////////////////////////
+  /////////////////////////// STORE /////////////////////////////////////
+  ///////////////////////////////////////////////////////////////////////
 
   describe('storeAttestation', () => {
     it('should store a new Safenet transaction', async () => {
@@ -134,7 +84,7 @@ describe('PersistenceService', () => {
       const { id } = await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
 
       // Retrieve the transaction
-      const tx = await persistenceService.getById(id)
+      const tx = await persistenceService.getAttestationById(id)
       expect(tx).toBeDefined()
       expect(tx).toMatchObject({
         id: expect.any(String),
@@ -170,6 +120,10 @@ describe('PersistenceService', () => {
       expect(challenge).toMatchObject(CHALLENGE_TO_STORE)
     })
   })
+
+  ///////////////////////////////////////////////////////////////////////
+  /////////////////////////// UPDATE ////////////////////////////////////
+  ///////////////////////////////////////////////////////////////////////
 
   describe('updateDebitStatus', () => {
     it('should throw an error if the debit is not found', async () => {
@@ -251,6 +205,129 @@ describe('PersistenceService', () => {
         challengedAt: at
       })
     })
+
+    it('should update the debit status to EXECUTED ', async () => {
+      // Store the transaction
+      await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
+
+      // Settlement hash
+      const settlementChainId = TRANSACTION_TO_STORE.debits![0].chainId
+      const settlementHash = TRANSACTION_TO_STORE.debits![0].settlementHash
+
+      // Update the debit status
+      const txHash = randomHex()
+      const at = new Date()
+      const affected = await persistenceService.updateDebitStatus(
+        settlementHash,
+        settlementChainId,
+        DebitStatus.EXECUTED,
+        {
+          txHash,
+          at
+        }
+      )
+      expect(affected).toBe(1)
+
+      // Retrieve the debit
+      const debit = await persistenceService.getDebitBySettlementHash(settlementHash, settlementChainId)
+      expect(debit).toBeDefined()
+      expect(debit).toMatchObject({
+        ...TRANSACTION_TO_STORE.debits![0],
+        updatedAt: expect.any(Date), // Don't know why I need to force this
+        status: DebitStatus.EXECUTED,
+        executedTxHash: txHash,
+        executedAt: at
+      })
+    })
+  })
+
+  describe('updateChallengeStatus', () => {
+    it('should throw an error if the challenge is not found', async () => {
+      const nonExistentSettlementHash = randomHex()
+      await expect(
+        persistenceService.updateChallengeStatus(nonExistentSettlementHash, CHAINS.BASE_SEPOLIA, ChallengeStatus.VALID)
+      ).rejects.toThrow(ChallengeNotFoundException)
+    })
+
+    it('should update the challenge status', async () => {
+      await persistenceService.storeChallenge(CHALLENGE_TO_STORE)
+
+      const affected = await persistenceService.updateChallengeStatus(
+        CHALLENGE_TO_STORE.settlementHash,
+        CHALLENGE_TO_STORE.chainId,
+        ChallengeStatus.VALID
+      )
+      expect(affected).toBe(1)
+
+      const challenge = await persistenceService.getChallengeBySettlementHash(
+        CHALLENGE_TO_STORE.settlementHash,
+        CHALLENGE_TO_STORE.chainId
+      )
+      expect(challenge).toBeDefined()
+      expect(challenge).toMatchObject({
+        ...CHALLENGE_TO_STORE,
+        updatedAt: expect.any(Date),
+        status: ChallengeStatus.VALID
+      })
+    })
+  })
+
+  ///////////////////////////////////////////////////////////////////////
+  /////////////////////////// READ //////////////////////////////////////
+  ///////////////////////////////////////////////////////////////////////
+
+  describe('getAttestationById', () => {
+    it('should return null if the transaction is not found', async () => {
+      const nonExistentId = '3743f506-7680-4725-8cb4-1e854553d7bf'
+
+      const tx = await persistenceService.getAttestationById(nonExistentId)
+      expect(tx).toBeNull()
+    })
+
+    it('should return a transaction by ID', async () => {
+      const { id } = await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
+
+      const tx = await persistenceService.getAttestationById(id)
+      expect(tx).toBeDefined()
+      expect(tx).toMatchObject(TRANSACTION_TO_STORE)
+    })
+  })
+
+  describe('getAttestationByAttestationHash', () => {
+    it('should return null if the transaction is not found', async () => {
+      const nonExistentAttestationHash = randomHex()
+
+      const tx = await persistenceService.getAttestationByAttestationHash(nonExistentAttestationHash)
+      expect(tx).toBeNull()
+    })
+
+    it('should return a transaction by attestation hash', async () => {
+      const { attestationHash } = await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
+
+      const tx = await persistenceService.getAttestationByAttestationHash(attestationHash)
+      expect(tx).toBeDefined()
+      expect(tx).toMatchObject(TRANSACTION_TO_STORE)
+    })
+  })
+
+  describe('getDebitBySettlementHash', () => {
+    it('should return null if the debit is not found', async () => {
+      const chainId = CHAINS.BASE_SEPOLIA
+      const nonExistentSettlementHash = randomHex()
+
+      const debit = await persistenceService.getDebitBySettlementHash(nonExistentSettlementHash, chainId)
+      expect(debit).toBeNull()
+    })
+
+    it('should return a debit by settlement hash', async () => {
+      await persistenceService.storeAttestation(TRANSACTION_TO_STORE)
+      const chainId = TRANSACTION_TO_STORE.debits![0].chainId
+      const settlementHash = TRANSACTION_TO_STORE.debits![0].settlementHash
+
+      const debit = await persistenceService.getDebitBySettlementHash(settlementHash, chainId)
+      expect(debit).toBeDefined()
+      expect(debit).toMatchObject(TRANSACTION_TO_STORE.debits![0])
+    })
   })
 
   describe('getChallengeBySettlementHash', () => {
@@ -271,6 +348,32 @@ describe('PersistenceService', () => {
       )
       expect(challenge).toBeDefined()
       expect(challenge).toMatchObject(CHALLENGE_TO_STORE)
+    })
+  })
+
+  describe('getChallengesReadyForFinalization', () => {
+    it('should return an empty array if no challenges are ready for finalization', async () => {
+      await persistenceService.storeChallenge(CHALLENGE_TO_STORE)
+
+      const challenges = await persistenceService.getChallengesReadyForFinalization(
+        CHAINS.BASE_SEPOLIA,
+        CHALLENGE_TO_STORE.challengedBy,
+        10 // 10 seconds
+      )
+      expect(challenges.length).toBe(0)
+    })
+
+    it('should return the challenges ready for finalization', async () => {
+      const challenge = { ...CHALLENGE_TO_STORE, challengedAt: new Date(Date.now() - 2000) }
+      await persistenceService.storeChallenge(challenge)
+
+      const challenges = await persistenceService.getChallengesReadyForFinalization(
+        CHAINS.BASE_SEPOLIA,
+        CHALLENGE_TO_STORE.challengedBy,
+        1 // 1 second
+      )
+      expect(challenges.length).toBe(1)
+      expect(challenges[0]).toMatchObject(challenge)
     })
   })
 })

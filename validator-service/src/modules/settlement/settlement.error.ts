@@ -14,6 +14,12 @@ export class DebitNotFoundException extends DomainException {
   }
 }
 
+export class ChallengeNotFoundException extends DomainException {
+  constructor(settlementHash: Hash, chainId: number) {
+    super('Challenge not found', { suggestedHttpStatus: HttpStatus.NOT_FOUND, context: { settlementHash, chainId } })
+  }
+}
+
 export class SafeAddressMismatchError extends DomainException {
   constructor(debitId: string, settlementHash: Hash, chainId: number, safe: Address, expectedSafe: Address) {
     super('Safe address mismatch', {

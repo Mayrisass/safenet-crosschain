@@ -9,14 +9,14 @@ import { DebitStatus } from '../persistence/entity/safenet-transaction-debit.ent
 import { TransactionStatus } from '../persistence/entity/safenet-transaction.entity'
 import { PersistenceService } from '../persistence/persistence.service'
 import { TokenNotFoundException } from './attestation.error'
+import { AttestationEventsListener } from './attestation.events-listener'
 import { AttestationModule } from './attestation.module'
-import { AttestationService } from './attestation.service'
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 
-describe('AttestationService', () => {
-  let attestationService: AttestationService
+describe('AttestationEventsListener', () => {
+  let attestationEventsListener: AttestationEventsListener
   let persistenceService: PersistenceService
   let app: INestApplication
 
@@ -29,7 +29,7 @@ describe('AttestationService', () => {
     app = moduleFixture.createNestApplication()
     await app.init()
 
-    attestationService = app.get<AttestationService>(AttestationService)
+    attestationEventsListener = app.get<AttestationEventsListener>(AttestationEventsListener)
     persistenceService = app.get<PersistenceService>(PersistenceService)
   })
 
@@ -43,7 +43,7 @@ describe('AttestationService', () => {
         safe: SAFE_ADDR,
         token: '0x0000000000000000000000000000000000000000'
       })
-      await expect(attestationService.onSafenetAttestation(event)).rejects.toThrow(TokenNotFoundException)
+      await expect(attestationEventsListener.onSafenetAttestation(event)).rejects.toThrow(TokenNotFoundException)
     })
 
     it('should store the transaction in the DB', async () => {
@@ -51,9 +51,9 @@ describe('AttestationService', () => {
         safe: SAFE_ADDR,
         attestationHash: ATTESTATION_HASH
       })
-      await attestationService.onSafenetAttestation(event)
+      await attestationEventsListener.onSafenetAttestation(event)
 
-      const tx = await persistenceService.getByAttestationHash(ATTESTATION_HASH)
+      const tx = await persistenceService.getAttestationByAttestationHash(ATTESTATION_HASH)
 
       expect(tx).toMatchObject({
         safe: event.args.attestation.safe,

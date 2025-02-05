@@ -7,7 +7,8 @@ import {
   EthereumService,
   Event,
   waitForJobToComplete,
-  RelayerService
+  RelayerService,
+  SettlementEngineAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
@@ -19,7 +20,6 @@ import { FEE_BENEFICIARY } from '../transaction/transaction.multisigtx.parser'
 import { SettlementModule } from './settlement.module'
 import { SettlementScheduler } from './settlement.scheduler'
 import { SettlementService } from './settlement.service'
-import { SettlementEngineAbi } from './settlement.service'
 
 const token = 'USDC'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'

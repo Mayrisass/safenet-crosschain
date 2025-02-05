@@ -11,7 +11,9 @@ import {
   EthereumService,
   Event,
   waitForJobToComplete,
-  RelayerService
+  RelayerService,
+  EntryPointAbi,
+  SettlementEngineAbi
 } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
 import { Block, Hex } from 'viem'
@@ -23,8 +25,8 @@ import { DbModule } from '../src/libs/db/db.module'
 import { TestConfigModule, TestDbModule } from '../src/libs/test/test.module'
 import { AccountService } from '../src/modules/account/account.service'
 import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
-import { SettlementEngineAbi, SettlementService } from '../src/modules/settlement/settlement.service'
-import { EntryPointAbi, TransactionService } from '../src/modules/transaction/transaction.service'
+import { SettlementService } from '../src/modules/settlement/settlement.service'
+import { TransactionService } from '../src/modules/transaction/transaction.service'
 
 const SRC_CHAIN_ID = CHAINS.SEPOLIA
 const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA

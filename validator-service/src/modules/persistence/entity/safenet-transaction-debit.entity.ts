@@ -61,7 +61,7 @@ export class SafenetTransactionDebitEntity {
   @Column()
   challengedAt?: Date
   @Column({ nullable: true })
-  executionTxHash?: Hash
+  executedTxHash?: Hash
   @Column({ nullable: true })
   executedAt?: Date
 }

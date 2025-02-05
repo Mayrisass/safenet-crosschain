@@ -12,7 +12,8 @@ import {
   Spend,
   Event,
   EthereumERC20Service,
-  RelayerService
+  RelayerService,
+  EntryPointAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Job } from 'bullmq'
@@ -32,7 +33,7 @@ import {
 } from './transaction.error'
 import { TransactionModule } from './transaction.module'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
-import { EntryPointAbi, TransactionService } from './transaction.service'
+import { TransactionService } from './transaction.service'
 
 const CHAIN_ID_BASE_SEPOLIA = CHAINS.BASE_SEPOLIA
 const CHAIN_ID_SEPOLIA = CHAINS.SEPOLIA
