@@ -1,8 +1,7 @@
 import { BigNumberish, AddressLike } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { SafenetSettlementEngine, Settlement } from '../../typechain-types/src/SafenetSettlementEngine'
-import { Debit } from './attestation'
+import { SafenetSettlementEngine, Settlement, Attestation } from '../../typechain-types/src/SafenetSettlementEngine'
 import { EthersResolveStruct, EthersStructOutputToArray } from './types'
 
 const SETTLEMENT_EIP712_TYPE = {
@@ -59,7 +58,7 @@ async function hashSettlement(
   return ethers.TypedDataEncoder.hash(domain, SETTLEMENT_EIP712_TYPE, resolvedSettlement)
 }
 
-function hashDebit(debit: Debit): string {
+function hashDebit(debit: Attestation.DebitStruct): string {
   return ethers.TypedDataEncoder.hashStruct('Debit', { Debit: SETTLEMENT_EIP712_TYPE.Debit }, debit)
 }
 

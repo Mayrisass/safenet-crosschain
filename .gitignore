@@ -88,3 +88,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Data directory
 .data
+
+# typecheck files
+tsconfig.tsbuildinfo

@@ -3,6 +3,7 @@ import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
 import { deployGuard } from '../deploy'
+import { ISafe } from '../typechain-types'
 import {
   createSafe,
   EMPTY_SAFE_TX,
@@ -67,7 +68,7 @@ describe('Guard', function () {
 
       const signatures = await signSafeTx(owner, safe, { ...tx, nonce: await safe.nonce() })
       await expect(
-        (safe.connect(guarantor) as Safe).execTransaction(
+        (safe.connect(guarantor) as ISafe).execTransaction(
           ...(await execTransactionParameters({
             ...tx,
             signatures
@@ -81,7 +82,7 @@ describe('Guard', function () {
 
       const signatures = await signSafeTx(owner, safe, { ...tx, nonce: await safe.nonce() })
       await expect(
-        (safe.connect(entryPoint) as Safe).execTransaction(
+        (safe.connect(entryPoint) as ISafe).execTransaction(
           ...(await execTransactionParameters({
             ...tx,
             signatures

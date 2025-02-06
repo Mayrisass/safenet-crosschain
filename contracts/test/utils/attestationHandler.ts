@@ -1,12 +1,34 @@
 import { ISafenetAttestationHandler } from '../../typechain-types'
 
-function getProtocolChangeStructFromContractOutput(
+function getProtocolGuaranteesUpdateConfigStructFromContractOutput(
   protocolGuaranteesArray: ISafenetAttestationHandler.ProtocolGuaranteesUpdateConfigStructOutput
-): ISafenetAttestationHandler {
+): ISafenetAttestationHandler.ProtocolGuaranteesUpdateConfigStruct {
   return {
     protocolGuarantees: protocolGuaranteesArray[0],
     timestamp: protocolGuaranteesArray[1]
   }
 }
 
-export { getProtocolChangeStructFromContractOutput }
+function getUserGuaranteesUpdateConfigStructFromContractOutput(
+  userGuaranteesArray: ISafenetAttestationHandler.UserGuaranteesHandlerUpdateConfigStructOutput
+): ISafenetAttestationHandler.UserGuaranteesHandlerUpdateConfigStruct {
+  return {
+    userGuaranteesHandler: userGuaranteesArray[0],
+    timestamp: userGuaranteesArray[1]
+  }
+}
+
+function getEntryPointsUpdateConfigStructFromContractOutput(
+  entryPointsArray: ISafenetAttestationHandler.EntryPointsUpdateConfigStructOutput
+): ISafenetAttestationHandler.EntryPointsUpdateConfigStruct {
+  return {
+    entryPoint: entryPointsArray[0],
+    timestamp: entryPointsArray[1]
+  }
+}
+
+export {
+  getProtocolGuaranteesUpdateConfigStructFromContractOutput,
+  getUserGuaranteesUpdateConfigStructFromContractOutput,
+  getEntryPointsUpdateConfigStructFromContractOutput
+}

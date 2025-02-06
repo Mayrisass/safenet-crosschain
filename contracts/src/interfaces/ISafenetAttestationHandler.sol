@@ -31,6 +31,16 @@ interface ISafenetAttestationHandler {
     }
 
     /**
+     * @notice User Guarantees Handler configuration for updating the user guarantees handler.
+     * @custom:member userGuaranteesHandler The address of the new user guarantees handler.
+     * @custom:member timestamp The timestamp after which the update can be executed.
+     */
+    struct UserGuaranteesHandlerUpdateConfig {
+        address userGuaranteesHandler;
+        uint256 timestamp;
+    }
+
+    /**
      * @notice Message Sender configuration for updating the message sender.
      * @custom:member messageSender The address of the new message sender.
      * @custom:member timestamp The timestamp after which the update can be executed.
@@ -47,6 +57,16 @@ interface ISafenetAttestationHandler {
      */
     struct MessageReceiverUpdateConfig {
         address messageReceiver;
+        uint256 timestamp;
+    }
+
+    /**
+     * @notice Entry Points configuration for updating the entry points.
+     * @custom:member entryPoint The address of the new entry point.
+     * @custom:member timestamp The timestamp after which the update can be executed.
+     */
+    struct EntryPointsUpdateConfig {
+        address entryPoint;
         uint256 timestamp;
     }
 
@@ -77,10 +97,9 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Event for the update of the protocol guarantee.
-     * @param protocolGuarantees The address of the protocol guarantee.
-     * @param timestamp The timestamp after which the update can be executed.
+     * @param config The configuration for updating the protocol guarantees.
      */
-    event ProtocolGuaranteesUpdateScheduled(address protocolGuarantees, uint256 timestamp);
+    event ProtocolGuaranteesUpdateScheduled(ProtocolGuaranteesUpdateConfig config);
 
     /**
      * @notice Event for the update of the settlement channel.
@@ -92,18 +111,16 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Event for the update of the user guarantees handler.
-     * @param userGuaranteesHandler The address of the user guarantees handler.
-     * @param timestamp The timestamp after which the update can be executed.
+     * @param config The configuration for updating the user guarantees handler.
      */
-    event UserGuaranteesHandlerUpdateScheduled(address userGuaranteesHandler, uint256 timestamp);
+    event UserGuaranteesHandlerUpdateScheduled(UserGuaranteesHandlerUpdateConfig config);
 
     /**
      * @notice Event for the update of the entry point.
      * @param chainSelector The chain selector.
-     * @param entryPoint The address of the entry point.
-     * @param timestamp The timestamp after which the update can be executed.
+     * @param config The configuration for updating the entry points.
      */
-    event EntryPointUpdateScheduled(uint256 chainSelector, address entryPoint, uint256 timestamp);
+    event EntryPointUpdateScheduled(uint256 chainSelector, EntryPointsUpdateConfig config);
 
     /**
      * @notice Event emitted when a new entry point is updated.
@@ -114,10 +131,9 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Event for the update of the message sender.
-     * @param messageSender The address of the message sender.
-     * @param timestamp The timestamp after which the update can be executed.
+     * @param config The configuration for updating the message sender.
      */
-    event MessageSenderUpdateScheduled(address messageSender, uint256 timestamp);
+    event MessageSenderUpdateScheduled(MessageSenderUpdateConfig config);
 
     /**
      * @notice Event emitted when the message sender is updated.
@@ -127,10 +143,9 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Event for the update of the message receiver.
-     * @param messageReceiver The address of the message receiver.
-     * @param timestamp The timestamp after which the update can be executed.
+     * @param config The configuration for updating the message receiver.
      */
-    event MessageReceiverUpdateScheduled(address messageReceiver, uint256 timestamp);
+    event MessageReceiverUpdateScheduled(MessageReceiverUpdateConfig config);
 
     /**
      * @notice Event emitted when the message receiver is updated.
@@ -266,11 +281,10 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Updates the user guarantees handler.
-     * @param newUserGuaranteesHandler The address of the new user guarantees handler.
      * @dev You should call `scheduleUserGuaranteesHandlerUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function finalizeUserGuaranteesHandlerUpdate(address newUserGuaranteesHandler) external;
+    function finalizeUserGuaranteesHandlerUpdate() external;
 
     /**
      * @notice Schedules the update of the EntryPoint.
@@ -282,11 +296,10 @@ interface ISafenetAttestationHandler {
     /**
      * @notice Updates the entry point.
      * @param chainId The ID of the chain where the entrypoint is deployed.
-     * @param entryPoint The address of the entry point.
      * @dev You should call `scheduleEntryPointUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function finalizeEntryPointUpdate(uint256 chainId, address entryPoint) external;
+    function finalizeEntryPointUpdate(uint256 chainId) external;
 
     /**
      * @notice Schedules the update of the settlement channel.

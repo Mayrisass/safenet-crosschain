@@ -27,15 +27,20 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     ISafenetGuarantee public protocolGuarantees;
 
     /**
+     * @notice Gets the new protocol guarantee & timestamp after which the protocol guarantee can be updated.
+     */
+    ProtocolGuaranteesUpdateConfig public scheduledProtocolGuaranteesUpdate;
+
+    /**
      * @inheritdoc ISafenetAttestationHandler
      * @dev User guarantees are installed on accounts and can be uninstalled by safe itself.
      */
     ISafenetUserGuaranteesHandler public userGuaranteesHandler;
 
     /**
-     * @notice Gets the timestamp after which the protocol guarantee can be updated.
+     * @notice Gets the new user guarantees handler & timestamp after which the user guarantees handler can be updated.
      */
-    ProtocolGuaranteesUpdateConfig public scheduledProtocolGuaranteesUpdate;
+    UserGuaranteesHandlerUpdateConfig public scheduledUserGuaranteesHandlerUpdate;
 
     /**
      * @notice ISafenetAttestationHandler
@@ -59,11 +64,6 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     MessageReceiverUpdateConfig public scheduledMessageReceiverUpdate;
 
     /**
-     * @notice Gets the timestamp after which the protocol guarantee can be updated.
-     */
-    mapping(address userGuaranteesHandler => uint256 timestamp) public scheduledUserGuaranteesHandlerUpdate;
-
-    /**
      * @notice Mapping of recorded entry points known to the attestation handler.
      */
     mapping(uint256 chainId => address entryPoint) public entryPoints;
@@ -71,7 +71,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     /**
      * @notice Mapping of the timestamp after which new entry points can be updated or added.
      */
-    mapping(uint256 chainId => mapping(address entryPoint => uint256 timestamp)) public scheduledEntryPointsUpdate;
+    mapping(uint256 chainId => EntryPointsUpdateConfig) public scheduledEntryPointsUpdate;
 
     /**
      * @notice Mapping of recorded attestation hashes known to the attestation handler.
@@ -141,9 +141,12 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
             if (!ISafenetGuarantee(newProtocolGuarantees).supportsInterface(type(ISafenetGuarantee).interfaceId)) {
                 revert GuaranteeDoesNotSupportInterface();
             }
-            uint256 timestamp = block.timestamp + DELAY;
-            scheduledProtocolGuaranteesUpdate = ProtocolGuaranteesUpdateConfig(newProtocolGuarantees, timestamp);
-            emit ProtocolGuaranteesUpdateScheduled(newProtocolGuarantees, timestamp);
+            ProtocolGuaranteesUpdateConfig memory config = ProtocolGuaranteesUpdateConfig(
+                newProtocolGuarantees,
+                block.timestamp + DELAY
+            );
+            scheduledProtocolGuaranteesUpdate = config;
+            emit ProtocolGuaranteesUpdateScheduled(config);
         }
     }
 
@@ -172,21 +175,28 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      * @inheritdoc ISafenetAttestationHandler
      */
     function scheduleUserGuaranteesHandlerUpdate(address newUserGuaranteesHandler) external onlyOwner {
-        if (scheduledUserGuaranteesHandlerUpdate[newUserGuaranteesHandler] == 0) {
-            require(address(newUserGuaranteesHandler) != address(0), InvalidUserGuaranteesHandler());
-            uint256 timestamp = block.timestamp + DELAY;
-            scheduledUserGuaranteesHandlerUpdate[newUserGuaranteesHandler] = timestamp;
-            emit UserGuaranteesHandlerUpdateScheduled(newUserGuaranteesHandler, timestamp);
+        if (
+            scheduledUserGuaranteesHandlerUpdate.timestamp == 0 ||
+            scheduledUserGuaranteesHandlerUpdate.userGuaranteesHandler != newUserGuaranteesHandler
+        ) {
+            require(newUserGuaranteesHandler != address(0), InvalidUserGuaranteesHandler());
+            UserGuaranteesHandlerUpdateConfig memory config = UserGuaranteesHandlerUpdateConfig(
+                newUserGuaranteesHandler,
+                block.timestamp + DELAY
+            );
+            scheduledUserGuaranteesHandlerUpdate = config;
+            emit UserGuaranteesHandlerUpdateScheduled(config);
         }
     }
 
     /**
      * @inheritdoc ISafenetAttestationHandler
      */
-    function finalizeUserGuaranteesHandlerUpdate(address newUserGuaranteesHandler) external {
-        require(scheduledUserGuaranteesHandlerUpdate[newUserGuaranteesHandler] != 0, UpdateNotScheduled());
-        require(scheduledUserGuaranteesHandlerUpdate[newUserGuaranteesHandler] <= block.timestamp, UpdateNotReadyYet());
-        scheduledUserGuaranteesHandlerUpdate[newUserGuaranteesHandler] = 0;
+    function finalizeUserGuaranteesHandlerUpdate() external {
+        require(scheduledUserGuaranteesHandlerUpdate.timestamp != 0, UpdateNotScheduled());
+        require(scheduledUserGuaranteesHandlerUpdate.timestamp <= block.timestamp, UpdateNotReadyYet());
+        address newUserGuaranteesHandler = scheduledUserGuaranteesHandlerUpdate.userGuaranteesHandler;
+        scheduledUserGuaranteesHandlerUpdate = UserGuaranteesHandlerUpdateConfig(address(0), 0);
         _finalizeUserGuaranteesHandlerUpdate(ISafenetUserGuaranteesHandler(newUserGuaranteesHandler));
     }
 
@@ -195,21 +205,22 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      */
     function scheduleEntryPointUpdate(uint256 chainId, address entryPoint) external onlyOwner {
         require(entryPoint != address(0), InvalidEntryPoint());
-        require(scheduledEntryPointsUpdate[chainId][entryPoint] == 0, UpdateAlreadyScheduled());
-        uint256 timestamp = block.timestamp + DELAY;
-        scheduledEntryPointsUpdate[chainId][entryPoint] = timestamp;
-        emit EntryPointUpdateScheduled(chainId, entryPoint, timestamp);
+        require(scheduledEntryPointsUpdate[chainId].timestamp == 0, UpdateAlreadyScheduled());
+        EntryPointsUpdateConfig memory config = EntryPointsUpdateConfig(entryPoint, block.timestamp + DELAY);
+        scheduledEntryPointsUpdate[chainId] = config;
+        emit EntryPointUpdateScheduled(chainId, config);
     }
 
     /**
      * @inheritdoc ISafenetAttestationHandler
      */
-    function finalizeEntryPointUpdate(uint256 chainId, address entryPoint) external {
-        require(scheduledEntryPointsUpdate[chainId][entryPoint] != 0, UpdateNotScheduled());
-        require(scheduledEntryPointsUpdate[chainId][entryPoint] <= block.timestamp, UpdateNotReadyYet());
-        scheduledEntryPointsUpdate[chainId][entryPoint] = 0;
-        entryPoints[chainId] = entryPoint;
-        emit EntryPointUpdated(chainId, entryPoint);
+    function finalizeEntryPointUpdate(uint256 chainId) external {
+        require(scheduledEntryPointsUpdate[chainId].timestamp != 0, UpdateNotScheduled());
+        require(scheduledEntryPointsUpdate[chainId].timestamp <= block.timestamp, UpdateNotReadyYet());
+        address newEntryPoint = scheduledEntryPointsUpdate[chainId].entryPoint;
+        scheduledEntryPointsUpdate[chainId] = EntryPointsUpdateConfig(address(0), 0);
+        entryPoints[chainId] = newEntryPoint;
+        emit EntryPointUpdated(chainId, newEntryPoint);
     }
 
     /**
@@ -252,9 +263,9 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
             UpdateAlreadyScheduled()
         );
         require(newMessageSender != address(0), InvalidMessageSender());
-        uint256 timestamp = block.timestamp + DELAY;
-        scheduledMessageSenderUpdate = MessageSenderUpdateConfig(newMessageSender, timestamp);
-        emit MessageSenderUpdateScheduled(newMessageSender, timestamp);
+        MessageSenderUpdateConfig memory config = MessageSenderUpdateConfig(newMessageSender, block.timestamp + DELAY);
+        scheduledMessageSenderUpdate = config;
+        emit MessageSenderUpdateScheduled(config);
     }
 
     /**
@@ -288,9 +299,12 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
             UpdateAlreadyScheduled()
         );
         require(newMessageReceiver != address(0), InvalidMessageReceiver());
-        uint256 timestamp = block.timestamp + DELAY;
-        scheduledMessageReceiverUpdate = MessageReceiverUpdateConfig(newMessageReceiver, timestamp);
-        emit MessageReceiverUpdateScheduled(newMessageReceiver, timestamp);
+        MessageReceiverUpdateConfig memory config = MessageReceiverUpdateConfig(
+            newMessageReceiver,
+            block.timestamp + DELAY
+        );
+        scheduledMessageReceiverUpdate = config;
+        emit MessageReceiverUpdateScheduled(config);
     }
 
     /**

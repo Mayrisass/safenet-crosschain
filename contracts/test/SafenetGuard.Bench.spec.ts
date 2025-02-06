@@ -57,7 +57,7 @@ describe('Guard [@bench]', function () {
     }
 
     const logSafeTxGas = async (label: string, tx: SignedSafeTx, from: Signer = relayer) => {
-      const transaction = await (safe.connect(from) as Contract).execTransaction(
+      const transaction = await (safe.connect(from) as unknown as Contract).execTransaction(
         ...(await execTransactionParameters(tx))
       )
       const receipt = await transaction.wait()
