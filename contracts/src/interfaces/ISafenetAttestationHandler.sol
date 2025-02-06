@@ -347,13 +347,6 @@ interface ISafenetAttestationHandler {
     function finalizeMessageReceiverUpdate() external;
 
     /**
-     * @notice Initiates proving in a protocol guarantee.
-     * @param attestationHandle The attestation details.
-     * @param data The data to prove. This contains the attestation header, spend and debit structs.
-     */
-    function proveProtocolGuarantee(Attestation.Handle memory attestationHandle, bytes calldata data) external;
-
-    /**
      * @notice Bridges the verification receipt to debit chains.
      * @param attestation The partial attestation.
      */

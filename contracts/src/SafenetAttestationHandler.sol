@@ -331,13 +331,6 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     /**
      * @inheritdoc ISafenetAttestationHandler
      */
-    function proveProtocolGuarantee(Attestation.Handle memory attestationHandle, bytes calldata data) external {
-        protocolGuarantees.prove(attestationHandle, data);
-    }
-
-    /**
-     * @inheritdoc ISafenetAttestationHandler
-     */
     function bridgeVerificationReceipt(Attestation.V1 memory attestation) external payable {
         bytes32 attestationDomainSeparator = Attestation.getDomainSeparator(block.chainid, address(this));
         bytes32 attestationHash = Attestation.getAttestationHash(attestationDomainSeparator, attestation);

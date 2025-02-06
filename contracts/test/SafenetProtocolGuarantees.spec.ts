@@ -302,7 +302,7 @@ describe('SafenetProtocolGuarantees', function () {
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       expect(await protocolGuarantees.isAttestationProvenNow(attestationHandleV1)).to.be.false
-      await attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)
+      await protocolGuarantees.prove(attestationHandleV1, data)
       expect(await protocolGuarantees.isAttestationProvenNow(attestationHandleV1)).to.be.true
     })
 
@@ -336,7 +336,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
         .to.emit(protocolGuarantees, 'ProtocolGuaranteeProven')
         .withArgs(attestationHandleV1.attestationHash)
     })
@@ -371,8 +371,8 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
-      await attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data)).to.be.revertedWithCustomError(
+      await protocolGuarantees.prove(attestationHandleV1, data)
+      await expect(protocolGuarantees.prove(attestationHandleV1, data)).to.be.revertedWithCustomError(
         protocolGuarantees,
         'AttestationAlreadyProven'
       )
@@ -411,7 +411,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidSpendsRoot')
         .withArgs(await attestation.hashSpends(corruptSpends))
     })
@@ -449,7 +449,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidDebitsRoot')
         .withArgs(await attestation.hashDebits(corruptDebits))
     })
@@ -488,7 +488,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidAttestationHash')
         .withArgs(await attestation.getAttestationHeaderHash(corruptAttestation))
     })
@@ -529,7 +529,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
-      await expect(attestationHandler.proveProtocolGuarantee(wrongSafeInAttestationHandle, data))
+      await expect(protocolGuarantees.prove(wrongSafeInAttestationHandle, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'SafeAddressMismatch')
         .withArgs(wrongSafeInAttestationHandle.safe, attestationHeaderV1.safe)
     })
@@ -582,7 +582,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, newAttestationHandleV1.attestationHash)
 
-      await expect(attestationHandler.proveProtocolGuarantee(newAttestationHandleV1, data))
+      await expect(protocolGuarantees.prove(newAttestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'SafeAddressMismatch')
         .withArgs(invalidDebits[0].safe, newAttestationHeaderV1.safe)
     })
@@ -631,7 +631,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(owner)
         .finalizeFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token)
 
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidDebitFee')
         .withArgs(attestationV1.debits[0].feeAmount, feeConfig.flat)
     })
@@ -685,7 +685,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(owner)
         .finalizeFeeUpdate(attestationV1.debits[0].chainId, attestationV1.debits[0].token)
 
-      await expect(attestationHandler.proveProtocolGuarantee(attestationHandleV1, data))
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidDebitFeeBeneficiary')
         .withArgs(attestationV1.debits[0].feeBeneficiary, feeConfig.beneficiary)
     })
@@ -735,7 +735,7 @@ describe('SafenetProtocolGuarantees', function () {
         .connect(messageReceiverImpersonator)
         .processMessageFromReceiver(chainId, entryPoint, newAttestationHandleV1.attestationHash)
 
-      await expect(attestationHandler.proveProtocolGuarantee(newAttestationHandleV1, data))
+      await expect(protocolGuarantees.prove(newAttestationHandleV1, data))
         .to.be.revertedWithCustomError(protocolGuarantees, 'InvalidSpendSum')
         .withArgs(
           newAttestationV1.spends.reduce((sum, spend) => sum + spend.amount, 0n),
