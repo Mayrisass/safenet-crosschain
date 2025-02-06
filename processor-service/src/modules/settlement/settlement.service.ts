@@ -89,25 +89,25 @@ export class SettlementService implements OnModuleInit {
 
     // Register event listeners for Settlement events
     for (const chainId of this.chainIds) {
-      this.ethereumEventListenerService.registerEventListener({
+      await this.ethereumEventListenerService.registerEventListener({
         jobName: 'safenet_settlement_init',
         chainId,
         onEventCallback: this.onSettlementInit.bind(this),
         eventDefinition: {
           address: this.settlementEngine[chainId].address,
-          event: parseAbiItem([...SettlementStruct, 'event SettlementInitiated(bytes32 indexed settlementHash)'])
+          event: parseAbiItem([...SettlementStruct, 'event SettlementInitiated(bytes32 settlementHash)'])
         },
         options: {
           startBlock: this.settlementEngine[chainId].start_block
         }
       })
-      this.ethereumEventListenerService.registerEventListener({
+      await this.ethereumEventListenerService.registerEventListener({
         jobName: 'safenet_settlement_executed',
         chainId,
         onEventCallback: this.onSettlementExecuted.bind(this),
         eventDefinition: {
           address: this.settlementEngine[chainId].address,
-          event: parseAbiItem(['event SettlementExecuted(bytes32 indexed settlementHash)'])
+          event: parseAbiItem(['event SettlementExecuted(bytes32 settlementHash)'])
         },
         options: {
           startBlock: this.settlementEngine[chainId].start_block

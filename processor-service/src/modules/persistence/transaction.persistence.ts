@@ -22,7 +22,7 @@ export class TransactionPersistence {
    * @returns The stored transaction
    */
   async store(request: ExecTransactionDTO): Promise<SafenetTransactionEntity> {
-    const entity = await this.repository.save(request)
+    const entity = await this.repository.save(this.repository.create(request))
     return entity
   }
 
