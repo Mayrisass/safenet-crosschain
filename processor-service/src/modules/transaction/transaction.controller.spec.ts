@@ -22,6 +22,7 @@ import { Address } from 'viem'
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'
+import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SimulationService } from '../simulation/simulation.service'
 import { TenderlySimulation } from '../simulation/simulation.types'
@@ -90,6 +91,7 @@ describe('TransactionController', () => {
   let entrypoints: Record<number, SmartContractConfig>
   let processorSafes: Record<number, string>
   let transactionPersistence: TransactionPersistence
+  let settlementPersistence: SettlementPersistence
   let tokens: Record<string, Record<number, Address>>
 
   beforeEach(async () => {
@@ -112,6 +114,7 @@ describe('TransactionController', () => {
     entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
     processorSafes = configService.getOrThrow<Record<number, string>>('processors.safes')
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
     tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
   })
 
@@ -307,9 +310,13 @@ describe('TransactionController', () => {
   })
 
   describe('/tx/details', () => {
-    it('should return 404 if no transaction found', () => {
-      supertest(app.getHttpServer())
+    it('should return 404 if no transaction found', async () => {
+      await supertest(app.getHttpServer())
         .get(`/tx/details/${CHAIN_ID_BASE_SEPOLIA}/${randomHex({ size: 32 })}`)
+        .expect(HttpStatus.NOT_FOUND)
+
+      await supertest(app.getHttpServer())
+        .get(`/tx/settlement/${CHAIN_ID_BASE_SEPOLIA}/${randomHex({ size: 32 })}/details`)
         .expect(HttpStatus.NOT_FOUND)
     })
 
@@ -328,7 +335,7 @@ describe('TransactionController', () => {
 
       const mockSafeTxHash = randomHex({ size: 32 })
 
-      await transactionPersistence.store({
+      const storedTx = await transactionPersistence.store({
         status: 'SUBMITTED',
         fulfillmentTxHash: randomHex({ size: 32 }),
         chainId: CHAINS.SEPOLIA,
@@ -370,7 +377,7 @@ describe('TransactionController', () => {
         }
       })
 
-      const result = await supertest(app.getHttpServer())
+      let result = await supertest(app.getHttpServer())
         .get(`/tx/details/${CHAINS.SEPOLIA}/${mockSafeTxHash}`)
         .expect(HttpStatus.OK)
 
@@ -391,6 +398,52 @@ describe('TransactionController', () => {
             executionTxHash: null,
             initAt: null,
             initTxHash: null
+          }
+        ],
+        spends: [
+          {
+            token: tokens['USDC'][CHAINS.SEPOLIA],
+            amount: '420'
+          }
+        ]
+      })
+      const mockAttestationHash = randomHex({ size: 32 })
+      const mockSettlementHash = randomHex({ size: 32 })
+      const mockExecutionHash = randomHex({ size: 32 })
+
+      const mockInitHash = randomHex({ size: 32 })
+
+      await transactionPersistence.markAsExecuted(storedTx.id, mockAttestationHash, new Date(Date.now()))
+      await settlementPersistence.addSettlementHash(storedTx.debits![0].id, mockSettlementHash)
+      await settlementPersistence.markAsInitiated(storedTx.debits![0].id, {
+        initAt: new Date(Date.now()),
+        initTxHash: mockInitHash
+      })
+      await settlementPersistence.markAsExecuted(storedTx.debits![0].id, {
+        executionTxHash: mockExecutionHash,
+        executedAt: new Date(Date.now())
+      })
+
+      result = await supertest(app.getHttpServer())
+        .get(`/tx/settlement/${CHAIN_ID_BASE_SEPOLIA}/${mockExecutionHash}/details`)
+        .expect(HttpStatus.OK)
+      expect(result.body).toEqual({
+        status: 'EXECUTED',
+        fulfillmentTxHash: expect.any(String),
+        fulfilledAt: expect.any(String),
+        debits: [
+          {
+            chainId: CHAINS.BASE_SEPOLIA,
+            amount: '420',
+            feeAmount: '0',
+            feeBeneficiary: FEE_BENEFICIARY,
+            safe: SAFE_ADDR,
+            status: 'EXECUTED',
+            token: tokens['USDC'][CHAINS.BASE_SEPOLIA],
+            executedAt: expect.any(String),
+            executionTxHash: mockExecutionHash,
+            initAt: expect.any(String),
+            initTxHash: mockInitHash
           }
         ],
         spends: [

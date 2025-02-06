@@ -79,17 +79,48 @@ export class TransactionController {
   }
 
   @Get('/details/:chainId/:safeTxHash')
+  @ApiParam({
+    name: 'chainId',
+    description: 'The chain where the Safe transaction exists',
+    schema: zodToOpenAPI(zc.address())
+  })
+  @ApiParam({
+    name: 'safeTxHash',
+    description: 'The safeTxHash of the transaction',
+    schema: zodToOpenAPI(zc.address())
+  })
+  @ApiOperation({ summary: 'Get Safenet transaction details by safeTxHash' })
   @ApiResponse({
     schema: zodToOpenAPI(transactionDetailsSchema),
     description:
       'Safenet processor transaction details. Contains infos on the transaction execution and settlement status.'
   })
   @ApiOperation({ summary: 'Returns Safenet Processor transaction details' })
-  async getTransactionByHash(
+  async getTransactionBySafeTxHash(
     @Param('chainId', ChainIdPipe) chainId: number,
     @Param('safeTxHash', new ZodValidationPipe(zc.hash())) safeTxHash: Hash
   ): Promise<TransactionDetailsDTO> {
     return this.transactionService.getTransactionByHash(chainId, safeTxHash)
+  }
+
+  @Get('/settlement/:chainId/:settlementTxHash/details')
+  @ApiParam({
+    name: 'settlementTxHash',
+    description: 'The transaction hash of the settlement execution transaction',
+    schema: zodToOpenAPI(zc.address())
+  })
+  @ApiOperation({ summary: 'Get Safenet transaction details by settlementTxHash' })
+  @ApiResponse({
+    schema: zodToOpenAPI(transactionDetailsSchema),
+    description:
+      'Safenet processor transaction details. Contains infos on the transaction execution and settlement status.'
+  })
+  @ApiOperation({ summary: 'Returns Safenet Processor transaction details' })
+  async getTransactionBySettlementTxHash(
+    @Param('chainId', ChainIdPipe) chainId: number,
+    @Param('settlementTxHash', new ZodValidationPipe(zc.hash())) settlementTxHash: Hash
+  ): Promise<TransactionDetailsDTO> {
+    return this.transactionService.getTransactionBySettlementTxHash(chainId, settlementTxHash)
   }
 
   /**

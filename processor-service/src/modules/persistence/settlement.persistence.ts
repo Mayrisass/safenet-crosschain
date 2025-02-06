@@ -57,6 +57,23 @@ export class SettlementPersistence {
   }
 
   /**
+   * Get a settlement by its execution transaction hash
+   * @param settlementExecutionHash The hash of the settlement execution transaction
+   * @returns The settlement
+   * @throws SettlementNotFoundException
+   */
+  async getByExecutionTxHash(chainId: number, executionTxHash: Hash): Promise<SafenetTransactionDebitEntity> {
+    const debit = await this.repository.findOne({
+      where: { executionTxHash, chainId },
+      relations: { transaction: true }
+    })
+    if (!debit) {
+      throw new SettlementNotFoundException({ chainId, executionTxHash })
+    }
+    return debit
+  }
+
+  /**
    * Mark all debits of a transaction as READY for settlement
    * @param txId The ID of the transaction
    * @returns The number of debits marked as READY

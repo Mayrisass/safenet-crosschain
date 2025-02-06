@@ -484,4 +484,11 @@ export class TransactionService implements OnModuleInit {
     const transaction = await this.transactionPersistence.getBySafeTxHash(chainId, safeTxHash)
     return mapTransactionDetails(transaction, this.tokens)
   }
+
+  async getTransactionBySettlementTxHash(chainId: number, settlementTxHash: Hash): Promise<TransactionDetailsDTO> {
+    return this.settlementPersistence
+      .getByExecutionTxHash(chainId, settlementTxHash)
+      .then((settlement) => this.transactionPersistence.getById(settlement.transaction.id))
+      .then((tx) => mapTransactionDetails(tx, this.tokens))
+  }
 }
