@@ -134,20 +134,21 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      * @inheritdoc ISafenetAttestationHandler
      */
     function scheduleProtocolGuaranteesUpdate(address newProtocolGuarantees) external onlyOwner {
-        if (
+        require(
             scheduledProtocolGuaranteesUpdate.timestamp == 0 ||
-            scheduledProtocolGuaranteesUpdate.protocolGuarantees != newProtocolGuarantees
-        ) {
-            if (!ISafenetGuarantee(newProtocolGuarantees).supportsInterface(type(ISafenetGuarantee).interfaceId)) {
-                revert GuaranteeDoesNotSupportInterface();
-            }
-            ProtocolGuaranteesUpdateConfig memory config = ProtocolGuaranteesUpdateConfig(
-                newProtocolGuarantees,
-                block.timestamp + DELAY
-            );
-            scheduledProtocolGuaranteesUpdate = config;
-            emit ProtocolGuaranteesUpdateScheduled(config);
-        }
+                scheduledProtocolGuaranteesUpdate.protocolGuarantees != newProtocolGuarantees,
+            UpdateAlreadyScheduled()
+        );
+        require(
+            ISafenetGuarantee(newProtocolGuarantees).supportsInterface(type(ISafenetGuarantee).interfaceId),
+            GuaranteeDoesNotSupportInterface()
+        );
+        ProtocolGuaranteesUpdateConfig memory config = ProtocolGuaranteesUpdateConfig(
+            newProtocolGuarantees,
+            block.timestamp + DELAY
+        );
+        scheduledProtocolGuaranteesUpdate = config;
+        emit ProtocolGuaranteesUpdateScheduled(config);
     }
 
     /**
@@ -175,18 +176,18 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      * @inheritdoc ISafenetAttestationHandler
      */
     function scheduleUserGuaranteesHandlerUpdate(address newUserGuaranteesHandler) external onlyOwner {
-        if (
+        require(
             scheduledUserGuaranteesHandlerUpdate.timestamp == 0 ||
-            scheduledUserGuaranteesHandlerUpdate.userGuaranteesHandler != newUserGuaranteesHandler
-        ) {
-            require(newUserGuaranteesHandler != address(0), InvalidUserGuaranteesHandler());
-            UserGuaranteesHandlerUpdateConfig memory config = UserGuaranteesHandlerUpdateConfig(
-                newUserGuaranteesHandler,
-                block.timestamp + DELAY
-            );
-            scheduledUserGuaranteesHandlerUpdate = config;
-            emit UserGuaranteesHandlerUpdateScheduled(config);
-        }
+                scheduledUserGuaranteesHandlerUpdate.userGuaranteesHandler != newUserGuaranteesHandler,
+            UpdateAlreadyScheduled()
+        );
+        require(newUserGuaranteesHandler != address(0), InvalidUserGuaranteesHandler());
+        UserGuaranteesHandlerUpdateConfig memory config = UserGuaranteesHandlerUpdateConfig(
+            newUserGuaranteesHandler,
+            block.timestamp + DELAY
+        );
+        scheduledUserGuaranteesHandlerUpdate = config;
+        emit UserGuaranteesHandlerUpdateScheduled(config);
     }
 
     /**
@@ -204,8 +205,8 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      * @inheritdoc ISafenetAttestationHandler
      */
     function scheduleEntryPointUpdate(uint256 chainId, address entryPoint) external onlyOwner {
-        require(entryPoint != address(0), InvalidEntryPoint());
         require(scheduledEntryPointsUpdate[chainId].timestamp == 0, UpdateAlreadyScheduled());
+        require(entryPoint != address(0), InvalidEntryPoint());
         EntryPointsUpdateConfig memory config = EntryPointsUpdateConfig(entryPoint, block.timestamp + DELAY);
         scheduledEntryPointsUpdate[chainId] = config;
         emit EntryPointUpdateScheduled(chainId, config);
@@ -231,11 +232,10 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         SettlementChannel memory settlementChannel
     ) external onlyOwner {
         bytes32 settlementChannelHash = keccak256(abi.encode(settlementChannel));
-        if (scheduledSettlementChannelsUpdate[chainId][settlementChannelHash] == 0) {
-            uint256 timestamp = block.timestamp + DELAY;
-            scheduledSettlementChannelsUpdate[chainId][settlementChannelHash] = timestamp;
-            emit SettlementChannelUpdateScheduled(chainId, settlementChannel, timestamp);
-        }
+        require(scheduledSettlementChannelsUpdate[chainId][settlementChannelHash] == 0, UpdateAlreadyScheduled());
+        uint256 timestamp = block.timestamp + DELAY;
+        scheduledSettlementChannelsUpdate[chainId][settlementChannelHash] = timestamp;
+        emit SettlementChannelUpdateScheduled(chainId, settlementChannel, timestamp);
     }
 
     /**

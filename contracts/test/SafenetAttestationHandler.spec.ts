@@ -284,8 +284,7 @@ describe('SafenetAttestationHandler', function () {
       })
     })
 
-    // As this is potentially called by the DAO, the only revert possibility is kept if the new protocol guarantee does not support the interface
-    it('Should be able to call scheduling with same protocol guarantee without any effect', async function () {
+    it('Should not be able to call scheduling with same protocol guarantee', async function () {
       const { owner, attestationHandler, delay, newProtocolGuarantees } = await loadFixture(fixture)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
@@ -300,16 +299,9 @@ describe('SafenetAttestationHandler', function () {
         timestamp: nextBlockTimestampWithDelay
       })
 
-      await attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
-
-      expect(
-        getProtocolGuaranteesUpdateConfigStructFromContractOutput(
-          await attestationHandler.scheduledProtocolGuaranteesUpdate()
-        )
-      ).to.deep.equal({
-        protocolGuarantees: await newProtocolGuarantees.getAddress(),
-        timestamp: nextBlockTimestampWithDelay
-      })
+      await expect(
+        attestationHandler.connect(owner).scheduleProtocolGuaranteesUpdate(newProtocolGuarantees)
+      ).to.be.revertedWithCustomError(attestationHandler, 'UpdateAlreadyScheduled')
     })
 
     it('Should not finalize trusting a settlement channel before scheduling it', async function () {
@@ -419,10 +411,8 @@ describe('SafenetAttestationHandler', function () {
         .withArgs(newUserGuaranteesHandler)
     })
 
-    // As this is potentially called by the DAO, the only revert possibility is kept if the user guarantees handler is a zero address
-    it('Should be able to call scheduling with same user guarantees handler without any effect', async function () {
-      const { owner, attestationHandler, delay, userGuaranteesHandler, newUserGuaranteesHandler } =
-        await loadFixture(fixture)
+    it('Should not be able to call scheduling with same user guarantees handler', async function () {
+      const { owner, attestationHandler, delay, newUserGuaranteesHandler } = await loadFixture(fixture)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
       await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
@@ -435,7 +425,10 @@ describe('SafenetAttestationHandler', function () {
         userGuaranteesHandler: await newUserGuaranteesHandler.getAddress(),
         timestamp: nextBlockTimestampWithDelay
       })
-      expect(await attestationHandler.userGuaranteesHandler()).to.equal(userGuaranteesHandler)
+
+      await expect(
+        attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
+      ).to.be.revertedWithCustomError(attestationHandler, 'UpdateAlreadyScheduled')
     })
 
     it('Should not finalize trusting a settlement channel without scheduling it', async function () {
@@ -675,8 +668,7 @@ describe('SafenetAttestationHandler', function () {
       ).to.be.revertedWithCustomError(attestationHandler, 'UpdateNotReadyYet')
     })
 
-    // As this is potentially called by the DAO, no revert possibilities are kept
-    it('Should be able to call scheduling with same chain id and settlement channel without any effect', async function () {
+    it('Should not be able to call scheduling with same chain id and settlement channel', async function () {
       const { chainId, owner, attestationHandler, delay, settlementChannel, settlementChannelHash } =
         await loadFixture(fixture)
 
@@ -688,12 +680,9 @@ describe('SafenetAttestationHandler', function () {
         nextBlockTimestampWithDelay
       )
 
-      await attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
-      expect((await attestationHandler.settlementChannels(chainId)).messageReceiver).to.equal(ethers.ZeroAddress)
-      expect((await attestationHandler.settlementChannels(chainId)).settlementContract).to.equal(ethers.ZeroAddress)
-      expect(await attestationHandler.scheduledSettlementChannelsUpdate(chainId, settlementChannelHash)).to.equal(
-        nextBlockTimestampWithDelay
-      )
+      await expect(
+        attestationHandler.connect(owner).scheduleAddingSettlementChannelUpdate(chainId, settlementChannel)
+      ).to.be.revertedWithCustomError(attestationHandler, 'UpdateAlreadyScheduled')
     })
 
     it('Should not be possible to schedule a trust in settlement channel without owner', async function () {
