@@ -27,7 +27,10 @@ export const transactionDetailsSchema = z.object({
   fulfillmentTxHash: zc.hash().optional(),
   fulfilledAt: z.date().optional(),
   debits: z.array(debitSchema),
-  spends: z.array(spendSchema)
+  spends: z.array(spendSchema),
+  chainId: z.number(),
+  safe: zc.address(),
+  safeTxHash: zc.hash()
 })
 
 export type TransactionDetailsDTO = z.infer<typeof transactionDetailsSchema>
@@ -56,6 +59,9 @@ export const mapTransactionDetails = (
     spends: (transaction.spends ?? []).map((spend) => ({
       token: tokens[spend.token][transaction.chainId],
       amount: spend.amount
-    }))
+    })),
+    chainId: transaction.chainId,
+    safe: transaction.safe,
+    safeTxHash: transaction.safeTx.safeTxHash
   }
 }

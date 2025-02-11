@@ -405,7 +405,10 @@ describe('TransactionController', () => {
             token: tokens['USDC'][CHAINS.SEPOLIA],
             amount: '420'
           }
-        ]
+        ],
+        safe: SAFE_ADDR,
+        chainId: CHAINS.SEPOLIA,
+        safeTxHash: mockSafeTxHash
       })
       const mockAttestationHash = randomHex({ size: 32 })
       const mockSettlementHash = randomHex({ size: 32 })
@@ -451,7 +454,10 @@ describe('TransactionController', () => {
             token: tokens['USDC'][CHAINS.SEPOLIA],
             amount: '420'
           }
-        ]
+        ],
+        safe: SAFE_ADDR,
+        chainId: CHAINS.SEPOLIA,
+        safeTxHash: mockSafeTxHash
       })
     })
   })
