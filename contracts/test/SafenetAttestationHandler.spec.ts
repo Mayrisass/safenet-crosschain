@@ -471,7 +471,7 @@ describe('SafenetAttestationHandler', function () {
   })
 
   describe('scheduleEntryPointUpdate & finalizeEntryPointUpdate', function () {
-    it('Should initiate updating a entry point', async function () {
+    it('Should initiate updating a entrypoint', async function () {
       const { chainId, owner, attestationHandler, delay, entryPoint } = await loadFixture(fixture)
 
       expect(
@@ -492,7 +492,7 @@ describe('SafenetAttestationHandler', function () {
       })
     })
 
-    it('Should emit event after initiatition of updating a entry point', async function () {
+    it('Should emit event after initiatition of updating a entrypoint', async function () {
       const { chainId, owner, attestationHandler, delay, entryPoint } = await loadFixture(fixture)
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
 
@@ -501,7 +501,7 @@ describe('SafenetAttestationHandler', function () {
         .withArgs(chainId, [entryPoint, nextBlockTimestampWithDelay])
     })
 
-    it('Should finalize updating a entry point', async function () {
+    it('Should finalize updating a entrypoint', async function () {
       const { chainId, owner, attestationHandler, delay, entryPoint } = await loadFixture(fixture)
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
@@ -519,7 +519,7 @@ describe('SafenetAttestationHandler', function () {
       expect(await attestationHandler.entryPoints(chainId)).to.equal(entryPoint)
     })
 
-    it('Should emit event after finalizing updating a entry point', async function () {
+    it('Should emit event after finalizing updating a entrypoint', async function () {
       const { chainId, owner, attestationHandler, delay, entryPoint } = await loadFixture(fixture)
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
@@ -530,7 +530,7 @@ describe('SafenetAttestationHandler', function () {
         .withArgs(chainId, entryPoint)
     })
 
-    it('Should not be able to call scheduling with same entry point', async function () {
+    it('Should not be able to call scheduling with same entrypoint', async function () {
       const { chainId, owner, attestationHandler, delay, entryPoint } = await loadFixture(fixture)
 
       const nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
@@ -548,7 +548,7 @@ describe('SafenetAttestationHandler', function () {
       ).to.be.revertedWithCustomError(attestationHandler, 'UpdateAlreadyScheduled')
     })
 
-    it('Should not finalize updating a entry point without scheduling it', async function () {
+    it('Should not finalize updating a entrypoint without scheduling it', async function () {
       const { chainId, attestationHandler } = await loadFixture(fixture)
 
       await expect(attestationHandler.finalizeEntryPointUpdate(chainId)).to.be.revertedWithCustomError(
@@ -557,7 +557,7 @@ describe('SafenetAttestationHandler', function () {
       )
     })
 
-    it('Should not finalize updating a entry point before timestamp', async function () {
+    it('Should not finalize updating a entrypoint before timestamp', async function () {
       const { chainId, owner, attestationHandler, entryPoint } = await loadFixture(fixture)
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
@@ -570,7 +570,7 @@ describe('SafenetAttestationHandler', function () {
       )
     })
 
-    it('Should not be possible to update a entry point as a zero address', async function () {
+    it('Should not be possible to update a entrypoint as a zero address', async function () {
       const { chainId, owner, attestationHandler } = await loadFixture(fixture)
 
       await expect(
@@ -578,7 +578,7 @@ describe('SafenetAttestationHandler', function () {
       ).to.be.revertedWithCustomError(attestationHandler, 'InvalidEntryPoint')
     })
 
-    it('Should not be possible to schedule an update a entry point without owner', async function () {
+    it('Should not be possible to schedule an update a entrypoint without owner', async function () {
       const { chainId, other, attestationHandler, entryPoint } = await loadFixture(fixture)
 
       await expect(attestationHandler.connect(other).scheduleEntryPointUpdate(chainId, entryPoint))
@@ -1024,7 +1024,7 @@ describe('SafenetAttestationHandler', function () {
       expect(await testMessageProcessor2.hashes(indexHash2)).to.equal(settlementHash2)
     })
 
-    it('Should not bridge a verification receipt if attestation from spend chain not received', async function () {
+    it('Should not bridge a verification receipt if attestation from execution chain not received', async function () {
       const { attestationHandler, attestationV1 } = await loadFixture(fixture)
 
       await expect(attestationHandler.bridgeVerificationReceipt(attestationV1)).to.be.revertedWithCustomError(
@@ -1156,7 +1156,7 @@ describe('SafenetAttestationHandler', function () {
         .withArgs(attestationHash)
     })
 
-    it('Should revert if called by an untrusted entry point and chain', async function () {
+    it('Should revert if called by an untrusted entrypoint and chain', async function () {
       const { chainId, owner, other, attestationHandler, delay, messageReceiverImpersonator, entryPoint } =
         await loadFixture(fixture)
 

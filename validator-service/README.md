@@ -3,7 +3,7 @@
 ## About
 
 The primary role of a validator is to listen for settlement initiation events and verify their correctness to decide whether to challenge them or not.
-When a validator detects a settlement-initiated event on the Debit chain, it must fetch the corresponding attestation on the Spend chain and verify the settlement against both the attestation and any guarantees the user has installed.
+When a validator detects a settlement-initiated event on the Debit chain, it must fetch the corresponding attestation on the Execution chain and verify the settlement against both the attestation and any guarantees the user has installed.
 
 ## Getting Started
 

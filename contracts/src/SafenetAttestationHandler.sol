@@ -64,12 +64,12 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     MessageReceiverUpdateConfig public scheduledMessageReceiverUpdate;
 
     /**
-     * @notice Mapping of recorded entry points known to the attestation handler.
+     * @notice Mapping of recorded entrypoints known to the attestation handler.
      */
     mapping(uint256 chainId => address entryPoint) public entryPoints;
 
     /**
-     * @notice Mapping of the timestamp after which new entry points can be updated or added.
+     * @notice Mapping of the timestamp after which new entrypoints can be updated or added.
      */
     mapping(uint256 chainId => EntryPointsUpdateConfig) public scheduledEntryPointsUpdate;
 
@@ -335,7 +335,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         bytes32 attestationDomainSeparator = Attestation.getDomainSeparator(block.chainid, address(this));
         bytes32 attestationHash = Attestation.getAttestationHash(attestationDomainSeparator, attestation);
 
-        // Question: Should there be a check to see if this attestation hash receipt is already propagated to debit chains?
+        // Question: Should there be a check to see if this attestation hash receipt is already propagated to settlement chains?
         // Or this is the responsibility of the settlement contract? Or both?
 
         // Check if the attestation hash is recorded in the attestation handler
@@ -356,7 +356,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         // Check if the user guarantee is proven
         require(userGuaranteesHandler.isAttestationProvenNow(attestationHandle), UserGuaranteeNotProven());
 
-        // Send the settlement hash to the settlement contract in the debit chains
+        // Send the settlement hash to the settlement contract in the settlement chains
         for (uint256 i = 0; i < attestation.debits.length; i++) {
             Settlement.V1 memory settlement = Settlement.getSettlementFromAttestation(
                 attestationDomainSeparator,
@@ -382,8 +382,8 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
             require(msg.value >= messageFee, InsufficientMessageFee(messageFee));
 
             IMessageSender(messageSender).sendMessage{value: messageFee}(
-                attestation.debits[i].chainId, // Debit Chain ID
-                settlementChannel.messageReceiver, // Message Receiver in the debit chain
+                attestation.debits[i].chainId, // Settlement Chain ID where the debit should occur.
+                settlementChannel.messageReceiver, // Message Receiver in the settlement chain.
                 data
             );
         }

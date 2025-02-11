@@ -26,9 +26,9 @@ async function main() {
 
     const { messageSender } = await deployLocalMessageSender()
     const { entryPoint } = await deployEntryPoint({ attestationHandler, messageSender })
-    console.log(`Deployed Entry Point at ${entryPoint.target} with message sender ${messageSender.target}`)
+    console.log(`Deployed EntryPoint at ${entryPoint.target} with message sender ${messageSender.target}`)
   } else {
-    // TODO deploy bridged message sender and entry point
+    // TODO deploy bridged message sender and entrypoint
   }
 
   const { guard } = await deployGuard({

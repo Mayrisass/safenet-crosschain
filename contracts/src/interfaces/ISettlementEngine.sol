@@ -136,7 +136,7 @@ interface ISettlementEngine {
     /**
      * @notice Initiates the settlement process.
      * @param settlement The settlement header.
-     * @dev Once the Safenet action is executed in the spend chain, the amount spent can be settled in the debit chain
+     * @dev Once the Safenet action is executed in the execution chain, the amount spent can be debited in the settlement chain
      *      after the challenge period passes (or by verifying if need to be settled quickly). This process is initiated by the
      *      processor with a collateral and the settlement recipient gets the debited amount after the challenge period passes
      *      or verification is completed by calling the execute function. Once the settlement is initiated, a validator can

@@ -41,13 +41,13 @@ library Settlement {
 
     /**
      * @notice The Settlement details (V1)
-     * @dev Settlements are created from attestation data and are used to collect debits on the debit chain.
+     * @dev Settlements are created from attestation data and are used to collect debits on the settlement chain.
      * @custom:member attestationHash The hash of the attestation.
      * @custom:member attestationTimestamp Timestamp of when the Safenet action executed.
      * @custom:member debitIndex The index of the debit in the attestation's debits array.
      * @custom:member debit The debit details for the Settlement.
      * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
-     *                                  used to receive the funds from the safe on the debit chain.
+     *                                  used to receive the funds from the safe on the settlement chain.
      */
     struct V1 {
         bytes32 attestationHash;
@@ -59,13 +59,13 @@ library Settlement {
 
     /**
      * @notice The Settlement details (V1Header)
-     * @dev Settlements are created from attestation data and are used to collect debits on the debit chain.
+     * @dev Settlements are created from attestation data and are used to collect debits on the settlement chain.
      * @custom:member attestationHash The hash of the attestation.
      * @custom:member attestationTimestamp Timestamp of when the Safenet action executed.
      * @custom:member debitIndex The index of the debit in the attestation's debits array.
      * @custom:member debitRootHash The root hash of the debit.
      * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
-     *                                  used to receive the funds from the safe on the debit chain.
+     *                                  used to receive the funds from the safe on the settlement chain.
      */
     struct V1Header {
         bytes32 attestationHash;

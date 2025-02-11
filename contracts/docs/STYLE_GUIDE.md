@@ -40,7 +40,7 @@ Good:
 
 ```solidity
 function setState(uint256 newState) external {
-  state = newState;
+    state = newState;
 }
 ```
 
@@ -48,7 +48,7 @@ Bad:
 
 ```solidity
 function updateState(uint256 newState) external {
-  state = newState;
+    state = newState;
 }
 ```
 
@@ -74,7 +74,7 @@ npm run lint:sol
 
 We use a monorepo-wide ESLint configuration.
 
-To test the code agains the automated rules, run:
+To test the code against the automated rules, run:
 
 ```
 npm run lint:ts

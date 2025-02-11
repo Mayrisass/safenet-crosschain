@@ -117,7 +117,7 @@ describe('SafenetEntryPoint', function () {
   }
 
   describe('constructor', function () {
-    it('Should configure the entry point', async function () {
+    it('Should configure the entrypoint', async function () {
       const { chainId, relayer, attestationHandler, messageReceiver, messageSender, entryPoint } =
         await loadFixture(fixture)
       expect(await entryPoint.RELAYER()).to.equal(await relayer.getAddress())

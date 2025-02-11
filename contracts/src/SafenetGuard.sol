@@ -25,7 +25,7 @@ contract SafenetGuard is BaseGuard, Ownable {
     address public guarantor;
 
     /**
-     * @notice The address of the entry point contract that is used to execute Safenet actions.
+     * @notice The address of the entrypoint contract that is used to execute Safenet actions.
      */
     address public entryPoint;
 
@@ -41,8 +41,8 @@ contract SafenetGuard is BaseGuard, Ownable {
     event GuarantorSet(address guarantor);
 
     /**
-     * @notice A new entry point address is set.
-     * @param entryPoint The new entry point address.
+     * @notice A new entrypoint address is set.
+     * @param entryPoint The new entrypoint address.
      */
     event EntryPointSet(address entryPoint);
 
@@ -156,8 +156,8 @@ contract SafenetGuard is BaseGuard, Ownable {
     }
 
     /**
-     * @notice Set a new entry point address. This is the entry point that will be used to execute Safenet actions.
-     * @param newEntryPoint The new entry point address.
+     * @notice Set a new entrypoint address. This is the entrypoint that will be used to execute Safenet actions.
+     * @param newEntryPoint The new entrypoint address.
      */
     function setEntryPoint(address newEntryPoint) external onlyOwner {
         entryPoint = newEntryPoint;

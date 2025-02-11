@@ -194,18 +194,18 @@ describe('Guard', function () {
   })
 
   describe('setEntryPoint', function () {
-    it('Should set the entry point in the initial state correctly', async function () {
+    it('Should set the entrypoint in the initial state correctly', async function () {
       const { guard, entryPoint } = await loadFixture(fixture)
       expect(await guard.entryPoint()).to.equal(entryPoint.address)
     })
 
-    it('Should allow changing the entry point', async function () {
+    it('Should allow changing the entrypoint', async function () {
       const { guard, owner, other } = await loadFixture(fixture)
       await guard.connect(owner).setEntryPoint(other)
       expect(await guard.entryPoint()).to.equal(other)
     })
 
-    it('Should emit an event indicated a new entry point', async function () {
+    it('Should emit an event indicated a new entrypoint', async function () {
       const { guard, owner, other } = await loadFixture(fixture)
       await expect(guard.connect(owner).setEntryPoint(other)).to.emit(guard, 'EntryPointSet').withArgs(other.address)
     })

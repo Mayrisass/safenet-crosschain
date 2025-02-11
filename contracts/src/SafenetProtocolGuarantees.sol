@@ -99,7 +99,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
             InvalidAttestationHash(calculatedAttestationHash)
         );
 
-        // Check if safe address is same in spend chain and home chain
+        // Check if safe address is same in execution chain and home chain
         require(
             attestationHandle.safe == attestation.safe,
             SafeAddressMismatch(attestationHandle.safe, attestation.safe)
@@ -109,7 +109,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
         uint256 spendSum;
 
         for (uint256 i = 0; i < debits.length; i++) {
-            // Check if safe address is same in spend chain and home chain
+            // Check if safe address is same in execution chain and home chain
             require(debits[i].safe == attestation.safe, SafeAddressMismatch(debits[i].safe, attestation.safe));
 
             // Check if fee is correct

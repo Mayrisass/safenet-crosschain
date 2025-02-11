@@ -68,15 +68,15 @@ library Attestation {
      * @notice The attestation details (V1)
      * @dev Attestations contain all information related to the execution of a Safenet action, and are used in validity
      *      proofs for Safenet settlements on the home chain.
-     * @custom:member entryPoint The address of the entry point contract.
-     * @custom:member safe The address of the Safe executing the Safenet action in Spend Chain.
+     * @custom:member entryPoint The address of the entrypoint contract.
+     * @custom:member safe The address of the Safe executing the Safenet action in execution chain.
      * @custom:member timestamp Timestamp of when the Safenet action executed.
      * @custom:member safeTxHash The hash of the Safe transaction.
      * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
-     *                                  used to receive the funds from the safe on the debit chain.
-     * @custom:member spends The spending details for Safenet action in spend chain.
-     * @custom:member debits The debit details for Safenet action in debit chain(s).
-     * @custom:member records The record details for Safenet action in spend chain.
+     *                                  used to receive the funds from the safe on the settlement chain.
+     * @custom:member spends The spending details for Safenet action in execution chain.
+     * @custom:member debits The debit details for Safenet action in settlement chain(s).
+     * @custom:member records The record details for Safenet action in execution chain.
      */
     struct V1 {
         address entryPoint;
@@ -90,14 +90,14 @@ library Attestation {
     }
 
     /**
-     * @notice A partial attestation that can be used to prove a guarantee.
+     * @notice An attestation header that can be used to prove a guarantee.
      * @custom:member domainSeparator The domain separator for computing attestation hashes.
-     * @custom:member entryPoint The address of the entry point contract that produced the attestation.
+     * @custom:member entryPoint The address of the entrypoint contract that produced the attestation.
      * @custom:member safe The address of the safe that executed the Safenet Action.
      * @custom:member timestamp The timestamp of the attestation.
      * @custom:member safeTxHash The hash of the safe transaction.
      * @custom:member liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
-     *                                  used to receive the funds from the safe on the debit chain.
+     *                                  used to receive the funds from the safe on the settlement chain.
      * @custom:member spendsRoot The root of the spends tree.
      * @custom:member debitsRoot The root of the debits tree.
      * @custom:member recordsRoot The root of the records tree.
@@ -126,8 +126,8 @@ library Attestation {
 
     /**
      * @notice Information about the debit.
-     * @custom:member chainId The chain ID of the debit chain.
-     * @custom:member safe The address of the Safe in debit chain.
+     * @custom:member chainId The chain ID of the settlement chain.
+     * @custom:member safe The address of the Safe in settlement chain.
      * @custom:member token The address of the token to be debited.
      * @custom:member amount The amount of the token to be debited.
      * @custom:member feeBeneficiary The address of the fee beneficiary.

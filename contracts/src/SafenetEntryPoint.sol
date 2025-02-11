@@ -9,12 +9,12 @@ import {Attestation} from "./libraries/Attestation.sol";
 import {IERC20} from "@openzeppelin/contracts/interfaces/IERC20.sol";
 
 /**
- * @title Safenet Entry Point
- * @notice An entry point contract for executing Safenet actions.
+ * @title Safenet EntryPoint
+ * @notice An entrypoint contract for executing Safenet actions.
  */
 contract SafenetEntryPoint is ISafenetEntryPoint {
     /**
-     * @notice The address of the relayer of the entry point.
+     * @notice The address of the relayer of the entrypoint.
      */
     address public immutable RELAYER;
 
@@ -26,7 +26,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
     /**
      * @notice The domain separator for computing attestation hashes.
      * @dev Note that a foreign domain is used for hashing attestations, instead of computing one tied to a particular
-     *      entry point contract. This is because the verifying contract and chain for attestation is always the home
+     *      entrypoint contract. This is because the verifying contract and chain for attestation is always the home
      *      chain, and not where the attestation is actually produced on Safenet transaction execution.
      */
     bytes32 public immutable ATTESTATION_DOMAIN;
@@ -103,7 +103,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
         _record(records, Attestation.RecordKind.PRE);
 
         // Liquidity provider transfers all spending funds to the Safe executing the action. Note that the liquidity
-        // provider authorization is implicit, as the action execution can only be relayed by the entry point owner.
+        // provider authorization is implicit, as the action execution can only be relayed by the entrypoint owner.
         for (uint256 i = 0; i < spends.length; i++) {
             IERC20(spends[i].token).transferFrom(liquidityProvider, safeTx.safe, spends[i].amount);
         }
@@ -136,6 +136,8 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
     function sendAttestation(bytes32 attestationHash) external payable onlyRecordedAttestation(attestationHash) {
         bytes memory data = abi.encode(ATTESTATION_HANDLER, abi.encode(attestationHash));
 
+        // Get's the message fee for the message sender. If the message sender is the same as the current chain, the
+        // message fee is 0. Otherwise, the message fee is fetched in message sender contract from the message bridge.
         uint256 messageFee = IMessageSender(MESSAGE_SENDER).getMessageFee(HOME_CHAIN_ID, MESSAGE_RECEIVER, data);
         require(msg.value >= messageFee, InsufficientMessageFee(messageFee));
 

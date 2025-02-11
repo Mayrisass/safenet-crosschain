@@ -1,8 +1,8 @@
 **:warning: Disclaimer: This repository contains unaudited and potentially unsafe code; use at your own risk! :warning:**
 
-# Code Name: Safenet
+# Safenet
 
-This repository contains code for the Safenet (code name) project.
+This repository contains code for the Safenet project.
 
 ## Contracts
 
@@ -10,12 +10,14 @@ This repository contains code for the Safenet (code name) project.
 
 - [Install NodeJS](https://nodejs.org)
 - Run `npm ci`
-- Run `npm run -w=@safe-global/safenet-contracts test`
 
 ### Testing
 
-- Run `npm test -w=@safe-global/safenet-contracts`
+- Run `npm run test -w contracts` | `npm test -w=@safe-global/safenet-contracts`
 
 ### Documentation
 
-- [Guard](./contracts/docs/Guard.md)
+- [Overview](./contracts/README.md)
+- [Governance](./contracts/docs/dao_governance.md)
+- [Flow](./contracts/docs/flow.md)
+- [Assumption & Worst Case Scenarios](./contracts/docs/assumption.md)

@@ -5,11 +5,11 @@ import {Enum} from "./ISafe.sol";
 import {Attestation} from "../libraries/Attestation.sol";
 
 /**
- * @title Safenet Entry Point Interface
- * @notice An entry point contract for executing Safenet actions.
- * @dev A processor always interacts with the Safe contracts through this entry point contract. The entry point contract
+ * @title Safenet EntryPoint Interface
+ * @notice An entrypoint contract for executing Safenet actions.
+ * @dev A processor always interacts with the Safe contracts through this entrypoint contract. The entrypoint contract
  *      is responsible for executing the Safe transactions and initiating recording the data using a Recorder contract.
- *      The entry point contract also bridges the attestation to the guarantee engine in home chain.
+ *      The entrypoint contract also bridges the attestation to the attestation handler in the home chain.
  */
 interface ISafenetEntryPoint {
     /**
@@ -102,7 +102,7 @@ interface ISafenetEntryPoint {
      * @param records Additional information to record; this allows on-chain data to be included in the attestation for
      *                settlement and attestation verification on the home chain.
      * @param liquidityProvider The address fronting the funds for the Safenet action. This is the address that will be
-     *                          used to receive the funds from the safe on the debit chain.
+     *                          used to receive the funds from the safe on the settlement chain.
      */
     function executeSafenetAction(
         SafeTx memory safeTx,
@@ -115,6 +115,7 @@ interface ISafenetEntryPoint {
     /**
      * @notice Sends the attestation to the home chain.
      * @param attestationHash The hash of the attestation to send.
+     * @dev The function is payable to allow the caller to pay for the message fee.
      */
     function sendAttestation(bytes32 attestationHash) external payable;
 }

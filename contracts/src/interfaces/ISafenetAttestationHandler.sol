@@ -12,8 +12,8 @@ import {ISafenetUserGuaranteesHandler} from "./ISafenetUserGuaranteesHandler.sol
 interface ISafenetAttestationHandler {
     /**
      * @notice Settlement channel for sending messages to settlement contracts in different chains.
-     * @custom:member messageReceiver The address of the message receiver in debit chain.
-     * @custom:member settlementContract The address of the settlement contract in debit chain.
+     * @custom:member messageReceiver The address of the message receiver in settlement chain.
+     * @custom:member settlementContract The address of the settlement contract in settlement chain.
      */
     struct SettlementChannel {
         address messageReceiver;
@@ -116,16 +116,16 @@ interface ISafenetAttestationHandler {
     event UserGuaranteesHandlerUpdateScheduled(UserGuaranteesHandlerUpdateConfig config);
 
     /**
-     * @notice Event for the update of the entry point.
+     * @notice Event for the update of the entrypoint.
      * @param chainSelector The chain selector.
-     * @param config The configuration for updating the entry points.
+     * @param config The configuration for updating the entrypoints.
      */
     event EntryPointUpdateScheduled(uint256 chainSelector, EntryPointsUpdateConfig config);
 
     /**
-     * @notice Event emitted when a new entry point is updated.
+     * @notice Event emitted when a new entrypoint is updated.
      * @param chainSelector The chain selector.
-     * @param entryPoint The address of the entry point.
+     * @param entryPoint The address of the entrypoint.
      */
     event EntryPointUpdated(uint256 chainSelector, address entryPoint);
 
@@ -186,7 +186,7 @@ interface ISafenetAttestationHandler {
     error InvalidUserGuaranteesHandler();
 
     /**
-     * @notice Attempt to register an invalid entry point.
+     * @notice Attempt to register an invalid entrypoint.
      */
     error InvalidEntryPoint();
 
@@ -198,7 +198,7 @@ interface ISafenetAttestationHandler {
     error InvalidDebitsRoot(bytes32 expectedDebitsRoot, bytes32 calculatedDebitsRoot);
 
     /**
-     * @notice Attempt to prove an attestation is executed in the spend chain without recording it.
+     * @notice Attempt to prove an attestation is executed in the execution chain without recording it.
      */
     error AttestationNotRecorded();
 
@@ -289,12 +289,12 @@ interface ISafenetAttestationHandler {
     /**
      * @notice Schedules the update of the EntryPoint.
      * @param chainId The ID of the chain where the entrypoint is deployed.
-     * @param entryPoint The address of the entry point.
+     * @param entryPoint The address of the entrypoint.
      */
     function scheduleEntryPointUpdate(uint256 chainId, address entryPoint) external;
 
     /**
-     * @notice Updates the entry point.
+     * @notice Updates the entrypoint.
      * @param chainId The ID of the chain where the entrypoint is deployed.
      * @dev You should call `scheduleEntryPointUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
@@ -347,13 +347,13 @@ interface ISafenetAttestationHandler {
     function finalizeMessageReceiverUpdate() external;
 
     /**
-     * @notice Bridges the verification receipt to debit chains.
+     * @notice Bridges the verification receipt to settlement chains.
      * @param attestation The partial attestation.
      */
     function bridgeVerificationReceipt(Attestation.V1 memory attestation) external payable;
 
     /**
-     * @notice Returns whether or not an attestation has been executed in the spend chain.
+     * @notice Returns whether or not an attestation has been executed in the execution chain.
      * @param attestationHash The hash of the attestation.
      * @return recorded Whether or not the attestation has been recorded.
      */

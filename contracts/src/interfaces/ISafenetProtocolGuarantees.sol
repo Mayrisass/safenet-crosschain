@@ -107,7 +107,7 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     error InvalidAttestationHash(bytes32 attestationHash);
 
     /**
-     * @notice Attempt to prove safe address in home, spend and debit chain with a mismatched safe address.
+     * @notice Attempt to prove safe address in home, execution and settlement chain with a mismatched safe address.
      * @param safeA The mismatched safe address A.
      * @param safeB The mismatched safe address B.
      */
