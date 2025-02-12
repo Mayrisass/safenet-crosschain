@@ -117,11 +117,17 @@ export class SettlementPersistence {
    * Get all debits of a transaction that are PENDING, READY,INITIATED or CHALLENGED
    * @param safe The address of the safe
    * @param token The token
+   * @param chainId The chain ID (optional)
    * @returns List of debits in progress
    */
-  async getProcessingBySafeAndToken(safe: Address, token: Token): Promise<SafenetTransactionDebitEntity[]> {
+  async getProcessingBySafeAndToken(
+    safe: Address,
+    token: Token,
+    chainId?: number
+  ): Promise<SafenetTransactionDebitEntity[]> {
     const settlements = await this.repository.findBy({
       transaction: { safe },
+      ...(chainId ? { chainId } : {}),
       token,
       status: In(['PENDING', 'READY', 'INITIATED', 'CHALLENGED'])
     })

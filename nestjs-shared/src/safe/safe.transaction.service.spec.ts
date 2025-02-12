@@ -28,6 +28,63 @@ const SAFE_INFO_RESPONSE = {
   version: '1.3.0+L2'
 }
 
+const SAFE_CREATION_RESPONSE = {
+  created: '2025-02-05T11:05:24Z',
+  creator: '0xB5E64e857bb7b5350196C5BAc8d639ceC1072745',
+  transactionHash: '0x32f7f3d251628e597647afee18f5424dcd6738c90de455071acaecc0ed873c8f',
+  factoryAddress: '0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67',
+  masterCopy: '0x41675C099F32341bf84BFc5382aF534df5C7461a',
+  setupData:
+    '0xb63e800d00000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000bd89a1ce4dde368ffab0ec35506eece0b1ffdc540000000000000000000000000000000000000000000000000000000000000140000000000000000000000000fd0732dc9e303f09fcef3a7388ad10a83459ec99000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005afe7a11e70000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000b5e64e857bb7b5350196c5bac8d639cec10727450000000000000000000000000000000000000000000000000000000000000024fe51f64300000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c76200000000000000000000000000000000000000000000000000000000',
+  saltNonce: '7',
+  dataDecoded: {
+    method: 'setup',
+    parameters: [
+      {
+        name: '_owners',
+        type: 'address[]',
+        value: ['0xB5E64e857bb7b5350196C5BAc8d639ceC1072745']
+      },
+      {
+        name: '_threshold',
+        type: 'uint256',
+        value: '1'
+      },
+      {
+        name: 'to',
+        type: 'address',
+        value: '0xBD89A1CE4DDe368FFAB0eC35506eEcE0b1fFdc54'
+      },
+      {
+        name: 'data',
+        type: 'bytes',
+        value: '0xfe51f64300000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c762'
+      },
+      {
+        name: 'fallbackHandler',
+        type: 'address',
+        value: '0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99'
+      },
+      {
+        name: 'paymentToken',
+        type: 'address',
+        value: '0x0000000000000000000000000000000000000000'
+      },
+      {
+        name: 'payment',
+        type: 'uint256',
+        value: '0'
+      },
+      {
+        name: 'paymentReceiver',
+        type: 'address',
+        value: '0x5afe7A11E7000000000000000000000000000000'
+      }
+    ]
+  },
+  userOperation: null
+}
+
 const PENDING_MULTISIG_TXS_RESPONSE = {
   count: 1,
   next: null,
@@ -235,6 +292,17 @@ describe('SafeTransactionService', () => {
       await expect(
         safeTransactionService.getMultisigTransaction(CHAIN_ID, UNKNOWN_SAFE_TX_HASH as Hex)
       ).rejects.toThrow(TransactionNotFoundError)
+    })
+  })
+
+  describe('getSafeCreation', () => {
+    it('should load a Safe creation', async () => {
+      nock('https://safe-transaction-base-sepolia.safe.global/')
+        .get(`/api/v1/safes/${SAFE_ADDR}/creation/`)
+        .reply(HttpStatus.OK, SAFE_CREATION_RESPONSE)
+
+      const safeCreation = await safeTransactionService.getSafeCreation(CHAIN_ID, SAFE_ADDR)
+      expect(safeCreation).toEqual(SAFE_CREATION_RESPONSE)
     })
   })
 

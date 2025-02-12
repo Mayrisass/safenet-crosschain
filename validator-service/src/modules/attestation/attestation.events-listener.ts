@@ -7,9 +7,9 @@ import {
   Event,
   hashSettlement
 } from '@safe-global/safenet-nestjs-shared'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Address, parseAbiItem } from 'viem'
 
+import { SmartContractConfig } from '../../libs/config/config.schema'
 import { DebitStatus } from '../persistence/entity/safenet-transaction-debit.entity'
 import { TransactionStatus } from '../persistence/entity/safenet-transaction.entity'
 import { NewAttestation, PersistenceService } from '../persistence/persistence.service'

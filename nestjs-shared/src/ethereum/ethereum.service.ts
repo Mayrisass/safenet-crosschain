@@ -15,7 +15,8 @@ import {
   MaybeAbiEventName,
   MaybeExtractEventArgsFromAbi,
   PublicClient,
-  ReadContractReturnType
+  ReadContractReturnType,
+  TransactionReceipt
 } from 'viem'
 
 import { Maybe } from '../types/common'
@@ -117,6 +118,16 @@ export class EthereumService {
    */
   async getBlock(chainId: number, blockNumber?: bigint): Promise<Block> {
     return this.getClient(chainId).getBlock({ blockNumber })
+  }
+
+  /**
+   * Get the transaction receipt for a transaction hash
+   * @param chainId - The chain ID
+   * @param txHash - The transaction hash
+   * @returns The transaction receipt
+   */
+  async getTransactionReceipt(chainId: number, txHash: Hash): Promise<TransactionReceipt> {
+    return this.getClient(chainId).getTransactionReceipt({ hash: txHash })
   }
 
   /**

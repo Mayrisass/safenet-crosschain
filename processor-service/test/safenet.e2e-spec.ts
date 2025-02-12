@@ -13,7 +13,8 @@ import {
   waitForJobToComplete,
   RelayerService,
   EntryPointAbi,
-  SettlementEngineAbi
+  SettlementEngineAbi,
+  randomBigInt
 } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
 import { Block, Hex } from 'viem'
@@ -24,6 +25,7 @@ import { AppModule } from '../src/app.module'
 import { DbModule } from '../src/libs/db/db.module'
 import { TestConfigModule, TestDbModule } from '../src/libs/test/test.module'
 import { AccountService } from '../src/modules/account/account.service'
+import { AllowanceService } from '../src/modules/allowance/allowance.service'
 import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
 import { SettlementService } from '../src/modules/settlement/settlement.service'
 import { TransactionService } from '../src/modules/transaction/transaction.service'
@@ -32,8 +34,6 @@ const SRC_CHAIN_ID = CHAINS.SEPOLIA
 const DEST_CHAIN_ID = CHAINS.BASE_SEPOLIA
 const USDC_ADDRESS_SEPOLIA = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 const USDC_ADDRESS_BASE_SEPOLIA = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
-const DAI_ADDRESS_SEPOLIA = '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D'
-const DAI_ADDRESS_BASE_SEPOLIA = '0xE6F6e27c0BF1a4841E3F09d03D7D31Da8eAd0a27'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const LIQUIDITY_PROVIDER_ADDR = '0x08Af3DCb58e47Ec8DB189cBc564F15cD9e1E9cAb'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
@@ -154,6 +154,7 @@ describe('SafenetController (e2e)', () => {
   let app: INestApplication
   let configService: ConfigService
   let accountService: AccountService
+  let allowanceService: AllowanceService
   let transactionService: TransactionService
   let transactionPersistence: TransactionPersistence
   let settlementService: SettlementService
@@ -173,14 +174,7 @@ describe('SafenetController (e2e)', () => {
       .overrideProvider(EthereumERC20Service)
       .useValue({
         getToken: ({ token }) => {
-          if ([DAI_ADDRESS_SEPOLIA, DAI_ADDRESS_BASE_SEPOLIA].includes(token)) {
-            return {
-              address: token,
-              name: 'DAI',
-              symbol: 'DAI',
-              decimals: 6
-            }
-          } else if ([USDC_ADDRESS_SEPOLIA, USDC_ADDRESS_BASE_SEPOLIA].includes(token)) {
+          if ([USDC_ADDRESS_SEPOLIA, USDC_ADDRESS_BASE_SEPOLIA].includes(token)) {
             return {
               address: token,
               name: 'USDC',
@@ -195,9 +189,7 @@ describe('SafenetController (e2e)', () => {
             return 10000000n ** 18n
           }
 
-          if ([DAI_ADDRESS_SEPOLIA, DAI_ADDRESS_BASE_SEPOLIA].includes(token)) {
-            return 500000000000000000000n // 500.000000 DAI
-          } else if ([USDC_ADDRESS_SEPOLIA].includes(token)) {
+          if ([USDC_ADDRESS_SEPOLIA].includes(token)) {
             return 1000000000n // 1000.000000 USDC
           }
           return 0n
@@ -244,6 +236,7 @@ describe('SafenetController (e2e)', () => {
 
     configService = app.get<ConfigService>(ConfigService)
     accountService = app.get<AccountService>(AccountService)
+    allowanceService = app.get<AllowanceService>(AllowanceService)
     transactionService = app.get<TransactionService>(TransactionService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     settlementService = app.get<SettlementService>(SettlementService)
@@ -255,12 +248,14 @@ describe('SafenetController (e2e)', () => {
   })
 
   const registerSafe = async ({ chainId, safeAddress }) => {
-    // Skip storage proof check
+    // Skip storage proof check & allowance check
     jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
+    jest.spyOn(allowanceService, 'loadPastAllowancesSpenders').mockResolvedValueOnce([])
 
     await accountService.registerSafe({
       chainId,
-      safeAddress
+      safeAddress,
+      blockNumber: randomBigInt()
     })
   }
 
@@ -305,7 +300,7 @@ describe('SafenetController (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/balances/${SAFE_ADDR}`)
       .expect(HttpStatus.OK)
-      .expect({ USDC: '1000000000', DAI: '1000000000000000000000' })
+      .expect({ USDC: '1000000000' })
 
     // Execute a job to find and create a processing safenet transaction
     await request(app.getHttpServer())
@@ -318,10 +313,7 @@ describe('SafenetController (e2e)', () => {
     await waitForJobToComplete(job)
 
     // Recall get balance
-    await request(app.getHttpServer())
-      .get(`/balances/${SAFE_ADDR}`)
-      .expect(HttpStatus.OK)
-      .expect({ USDC: '999990000', DAI: '1000000000000000000000' })
+    await request(app.getHttpServer()).get(`/balances/${SAFE_ADDR}`).expect(HttpStatus.OK).expect({ USDC: '999990000' })
   })
 
   it('Safenet lifecycle', async () => {

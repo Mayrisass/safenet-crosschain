@@ -17,9 +17,9 @@ import {
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Job } from 'bullmq'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
 
+import { SmartContractConfig } from '../../libs/config/config.schema'
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { BalanceService } from '../balance/balance.service'

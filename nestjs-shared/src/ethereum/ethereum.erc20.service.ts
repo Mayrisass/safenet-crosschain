@@ -89,14 +89,14 @@ export class EthereumERC20Service {
     spender: Address
   }): Promise<bigint> {
     const client = this.ethereumService.getClient(chainId)
-    const balance = await client.readContract({
+    const allowance = await client.readContract({
       address: token,
       abi: erc20Abi,
       functionName: 'allowance',
       args: [owner, spender]
     })
 
-    return balance
+    return allowance
   }
 
   static encodeERC20Transfer({ recipient, amount }: { recipient: Address; amount: bigint }): Hex {

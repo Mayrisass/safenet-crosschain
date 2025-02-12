@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import SafeApiKit, { SafeMultisigTransactionListResponse } from '@safe-global/api-kit'
+import SafeApiKit, { SafeCreationInfoResponse, SafeMultisigTransactionListResponse } from '@safe-global/api-kit'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import fetch from 'node-fetch'
 import { Address, Hash } from 'viem'
@@ -118,6 +118,24 @@ export class SafeTransactionService {
     return txs
   }
 
+  /**
+   * Get the creation info of a Safe from the transactions-service
+   * @param chainId Chain ID
+   * @param safeAddress Address of the Safe
+   * @returns SafeCreationInfoResponse
+   */
+  async getSafeCreation(chainId: number, safeAddress: Address): Promise<SafeCreationInfoResponse> {
+    const apiKit = this.init(chainId)
+    const safeCreation = await apiKit.getSafeCreationInfo(safeAddress)
+    return safeCreation
+  }
+
+  /**
+   * Get the known contracts from the transactions-service
+   * @param chainId Chain ID
+   * @param contractAddress Address of the contract
+   * @returns KnownContractResponse
+   */
   async getKnownContracts(chainId: number, contractAddress: Address): Promise<KnownContractResponse | undefined> {
     const txServiceUrl = this.configService.getOrThrow<string>(`txs_services.${chainId}`)
     const response = await fetch(`${txServiceUrl}/v1/contracts/${contractAddress}/`)

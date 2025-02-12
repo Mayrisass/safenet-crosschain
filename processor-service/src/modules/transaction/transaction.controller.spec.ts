@@ -14,13 +14,14 @@ import {
   SafeNotDeployedError
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
 import supertest from 'supertest'
 import { Block, Hex, zeroAddress } from 'viem'
 import { Address } from 'viem'
 
+import { SmartContractConfig } from '../../libs/config/config.schema'
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
+import { AllowanceService } from '../allowance/allowance.service'
 import { BalanceService } from '../balance/balance.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -83,6 +84,7 @@ describe('TransactionController', () => {
   let ethereumERC20Service: EthereumERC20Service
   let ethereumService: EthereumService
   let accountService: AccountService
+  let allowanceService: AllowanceService
   let balanceService: BalanceService
   let simulationService: SimulationService
   let safeTransactionService: SafeTransactionService
@@ -107,6 +109,7 @@ describe('TransactionController', () => {
     ethereumERC20Service = app.get(EthereumERC20Service)
     ethereumService = app.get(EthereumService)
     accountService = app.get<AccountService>(AccountService)
+    allowanceService = app.get<AllowanceService>(AllowanceService)
     balanceService = app.get<BalanceService>(BalanceService)
     simulationService = app.get<SimulationService>(SimulationService)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
@@ -323,14 +326,17 @@ describe('TransactionController', () => {
     it('should return mapped transaction details for existing hashes', async () => {
       // Create fake account and transaction
       jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
+      jest.spyOn(allowanceService, 'loadPastAllowancesSpenders').mockResolvedValue([])
 
       await accountService.registerSafe({
         chainId: CHAINS.SEPOLIA,
-        safeAddress: SAFE_ADDR
+        safeAddress: SAFE_ADDR,
+        blockNumber: BigInt(1704067200)
       })
       await accountService.registerSafe({
         chainId: CHAINS.BASE_SEPOLIA,
-        safeAddress: SAFE_ADDR
+        safeAddress: SAFE_ADDR,
+        blockNumber: BigInt(1704067200)
       })
 
       const mockSafeTxHash = randomHex({ size: 32 })

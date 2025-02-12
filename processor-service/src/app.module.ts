@@ -16,6 +16,7 @@ import { Hex } from 'viem'
 import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
 import { AccountModule } from './modules/account/account.module'
+import { AllowanceModule } from './modules/allowance/allowance.module'
 import { BalanceModule } from './modules/balance/balance.module'
 import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
 import { PersistenceModule } from './modules/persistence/persistence.module'
@@ -75,6 +76,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module'
     // Business modules
     StatusModule,
     AccountModule,
+    AllowanceModule,
     BalanceModule,
     PersistenceModule,
     JSONRPCModule,

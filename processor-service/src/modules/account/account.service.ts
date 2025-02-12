@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
+import { forwardRef, Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { encodeMultiSendData, SafeAccountConfig } from '@safe-global/protocol-kit'
 import {
@@ -10,21 +10,19 @@ import {
 import {
   calculateStorageProof,
   EthereumService,
-  EthereumEventListenerService,
-  Event,
   SAFE_VERSION,
   SafeService,
   SafeTransactionService,
   QueueManager,
   RelayerService,
-  GuaranteeEngineAbi,
   SafenetSetupAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
 import { Job, Queue } from 'bullmq'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
-import { Address, decodeFunctionData, encodeFunctionData, getAddress, Hex, parseAbi, parseAbiItem, slice } from 'viem'
+import { Address, decodeFunctionData, encodeFunctionData, Hex, parseAbi } from 'viem'
 
+import { SmartContractConfig } from '../../libs/config/config.schema'
+import { AllowanceService } from '../allowance/allowance.service'
 import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { GuaranteeAlreadyActiveException, GuaranteeNotFoundException } from '../persistence/persistence.error'
@@ -36,11 +34,11 @@ import {
   SafenetAccountDTO
 } from './dto/safenet-account.dto'
 
+export const DEFAULT_GUARANTEE_DISABLED_AFTER = new Date('2200-01-01')
+
 export const SafeProxyFactoryAbi = parseAbi([
   'function createProxyWithNonce(address _singleton, bytes memory initializer, uint256 saltNonce)'
 ])
-
-export const DEFAULT_GUARANTEE_DISABLED_AFTER = new Date('2200-01-01')
 
 @Injectable()
 export class AccountService implements OnModuleInit {
@@ -51,18 +49,16 @@ export class AccountService implements OnModuleInit {
   private readonly settlementEngines: Record<number, SmartContractConfig>
   private readonly safenetSetup: Address
   private readonly homeChainId: number
-  private readonly guaranteeEngineAddress: Address
-  private readonly guaranteeEngineStartBlock: bigint
 
   private deploymentQueue!: Queue<ExecDeploySafenetAccountDTO, string>
 
   constructor(
     @Inject(ConfigService)
     readonly configService: ConfigService,
+    @Inject(forwardRef(() => AllowanceService))
+    private readonly allowanceService: AllowanceService,
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService,
-    @Inject(EthereumEventListenerService)
-    private readonly ethereumEventListenerService: EthereumEventListenerService,
     @Inject(AccountPersistence)
     private readonly accountPersistence: AccountPersistence,
     @Inject(SafeTransactionService)
@@ -79,102 +75,23 @@ export class AccountService implements OnModuleInit {
     this.settlementEngines = configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
     this.safenetSetup = configService.getOrThrow<Address>('safenet_setup')
     this.homeChainId = configService.getOrThrow<number>('home_chain')
-    this.guaranteeEngineAddress = this.configService.getOrThrow<Address>('guarantee_engine.address')
-    this.guaranteeEngineStartBlock = this.configService.getOrThrow<bigint>('guarantee_engine.start_block')
   }
 
   async onModuleInit() {
-    // Register queue to execute Safenet transactions
+    // Register queue to deploy Safenet-enabled Safes
     this.deploymentQueue = await this.queueManager.registerQueue<ExecDeploySafenetAccountDTO, string>({
       queueName: 'safenet_account_deployment_queue',
       executor: this.deploySafe.bind(this)
     })
-    // Start listening to events `ChangedGuard` on all supported chains
-    for (const chainId of this.chainIds) {
-      await this.ethereumEventListenerService.registerEventListener({
-        jobName: 'changed-guard',
-        chainId,
-        onEventCallback: this.onChangedGuard.bind(this),
-        eventDefinition: {
-          events: [
-            parseAbiItem('event ChangedGuard(address guard)'), // before v1.4.1
-            parseAbiItem('event ChangedGuard(address indexed guard)') // v1.4.1+
-          ]
-        },
-        options: {
-          startBlock: this.guards[chainId].start_block
-        }
-      })
-    }
-
-    // start listening to `GuaranteeInstalled` on home chain
-    await this.ethereumEventListenerService.registerEventListener({
-      jobName: 'guarantee-installed',
-      chainId: this.homeChainId,
-      onEventCallback: this.onGuaranteeInstalled.bind(this),
-      eventDefinition: {
-        address: this.guaranteeEngineAddress,
-        event: parseAbiItem('event GuaranteeInstalled(address indexed account, address guarantee)')
-      },
-      options: {
-        startBlock: this.guaranteeEngineStartBlock
-      }
-    })
-    // start listening to `GuaranteeUninstalled` on home chain
-    await this.ethereumEventListenerService.registerEventListener({
-      jobName: 'guarantee-uninstalled',
-      chainId: this.homeChainId,
-      onEventCallback: this.onGuaranteeUninstalled.bind(this),
-      eventDefinition: {
-        address: this.guaranteeEngineAddress,
-        event: parseAbiItem('event GuaranteeUninstalled(address indexed account, address guarantee)')
-      },
-      options: {
-        startBlock: this.guaranteeEngineStartBlock
-      }
-    })
-    // start listening to `GuaranteeUnregistered` on home chain
-    await this.ethereumEventListenerService.registerEventListener({
-      jobName: 'guarantee-unregistered',
-      chainId: this.homeChainId,
-      onEventCallback: this.onGuaranteeUnregistered.bind(this),
-      eventDefinition: {
-        address: this.guaranteeEngineAddress,
-        event: parseAbiItem('event GuaranteeUnregistered(address guarantee, uint256 unregisteredFrom)')
-      }
-    })
   }
 
-  /**
-   * Handle the ChangedGuard event
-   * Triggered by Ethereum EventsListener
-   * @param event Log Event
-   */
-  async onChangedGuard(event: Event): Promise<void> {
-    const chainId = event.chainId
-    const safeAddress = getAddress(event.address)
-
-    // Extract the address of the guard
-    let guard: Address
-    if (event.data === '0x') {
-      // v1.4.1+ - field `guard` indexed
-      guard = getAddress(slice(event.topics[1] as Hex, 12)) // bytes32 to Address (20 bytes)
-    } else {
-      // before v1.4.1 - field `guard` non indexed
-      guard = getAddress(slice(event.data, 12)) // bytes32 to Address (20 bytes)
-    }
-
-    if (guard === this.guards[chainId].address) {
-      // Note: default to all available guarantees
-      await this.registerSafe({ safeAddress, chainId, blockNumber: event.block.number })
-    } else {
-      await this.unregisterSafe({ safeAddress, chainId })
-    }
-  }
+  //////////////////////////////////////////////////////////////
+  /////////////////////////// HANDLERS ////////////////////////
+  //////////////////////////////////////////////////////////////
 
   /**
    * Register a Safenet-enabled Safe in the processor DB.
-   * @param request {safeAddress: Address, chainId: number}
+   * @param request {safeAddress: Address, chainId: number, blockNumber: bigint}
    */
   async registerSafe({
     safeAddress,
@@ -183,15 +100,19 @@ export class AccountService implements OnModuleInit {
   }: {
     safeAddress: Address
     chainId: number
-    blockNumber?: bigint | null
+    blockNumber: bigint
   }): Promise<void> {
     this.logger.log({ msg: 'Register Safenet account', safeAddress, chainId })
 
-    // Find account
-    const account = await this.accountPersistence.getAccountByHandle(safeAddress)
-
     // Check Safe validity by comparing storage proofs
     await this.checkAccountStorageProof(chainId, safeAddress, blockNumber)
+
+    // Load and store existing allowance's spenders
+    const allowances = await this.allowanceService.loadPastAllowancesSpenders(safeAddress, chainId)
+    await this.allowanceService.saveAllowanceSpender(allowances)
+
+    // Find account
+    const account = await this.accountPersistence.getAccountByHandle(safeAddress)
 
     // Create account if not exist
     if (!account) {
@@ -242,41 +163,47 @@ export class AccountService implements OnModuleInit {
   }
 
   /**
-   * Handle the GuaranteeInstalled event
-   * Triggered by Ethereum EventsListener
-   * @param event Log Event
+   * Handle the GuaranteeInstalled event and record new guarantee installed for an account
+   * @param request {handle: Address, guaranteeAddress: Address, blockTime: Date}
    */
-  async onGuaranteeInstalled(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>): Promise<void> {
-    const handle = getAddress(event.args.account)
-    const guaranteeAddress = getAddress(event.args.guarantee)
-    const blockTime = new Date(Number(event.block.timestamp) * 1000)
-
+  async handleGuaranteeInstalled({
+    handle,
+    guaranteeAddress,
+    activeAfter
+  }: {
+    handle: Address
+    guaranteeAddress: Address
+    activeAfter: Date
+  }): Promise<void> {
     // Check if account exists
     const account = await this.getAccountByHandle(handle)
 
     // Check if guarantee is not already active for an anterior date
     const guarantee = account.guarantees.find(({ guarantee }) => guarantee === guaranteeAddress)
-    if (guarantee && guarantee.activeAfter < blockTime) {
+    if (guarantee && guarantee.activeAfter < activeAfter) {
       throw new GuaranteeAlreadyActiveException(handle, guaranteeAddress)
     }
 
     // Add or Update guarantee to account with time window
     await this.accountPersistence.saveGuarantee(handle, guaranteeAddress, {
-      activeAfter: blockTime,
+      activeAfter,
       inactiveAfter: DEFAULT_GUARANTEE_DISABLED_AFTER
     })
   }
 
   /**
-   * Handle the GuaranteeUninstalled event
-   * Triggered by Ethereum EventsListener
-   * @param event Log Event
+   * Handle the GuaranteeUninstalled event and record guarantee uninstalled for an account
+   * @param request {handle: Address, guaranteeAddress: Address, blockTime: Date}
    */
-  async onGuaranteeUninstalled(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>): Promise<void> {
-    const handle = getAddress(event.args.account)
-    const guaranteeAddress = getAddress(event.args.guarantee)
-    const blockTime = new Date(Number(event.block.timestamp) * 1000)
-
+  async handleGuaranteeUninstalled({
+    handle,
+    guaranteeAddress,
+    inactiveAfter
+  }: {
+    handle: Address
+    guaranteeAddress: Address
+    inactiveAfter: Date
+  }): Promise<void> {
     // Check if account exists
     const account = await this.getAccountByHandle(handle)
 
@@ -289,9 +216,28 @@ export class AccountService implements OnModuleInit {
     // Inactivate guarantee
     await this.accountPersistence.saveGuarantee(handle, guaranteeAddress, {
       activeAfter: guarantee.activeAfter,
-      inactiveAfter: blockTime
+      inactiveAfter
     })
   }
+
+  /**
+   * Handle the GuaranteeUnregistered event and record guarantee uninstalled for all accounts
+   * @param request {guaranteeAddress: Address, unregisteredFrom: Date}
+   */
+  async handleGuaranteeUnregistered({
+    guaranteeAddress,
+    unregisteredFrom
+  }: {
+    guaranteeAddress: Address
+    unregisteredFrom: Date
+  }): Promise<void> {
+    // inactivate guarantee for all accounts
+    await this.accountPersistence.inactivateGuarantee(guaranteeAddress, unregisteredFrom)
+  }
+
+  //////////////////////////////////////////////////////////////
+  /////////////////////////// UTILS ///////////////////////////
+  //////////////////////////////////////////////////////////////
 
   /**
    * Check if the storage proof is correct according to expected values (guard and modules)
@@ -322,20 +268,6 @@ export class AccountService implements OnModuleInit {
     if (currentStorageProof !== expectedStorageProof) {
       throw new StorageProofMismatchError(chainId, safeAddress, currentStorageProof, expectedStorageProof)
     }
-  }
-
-  /**
-   * Get Account
-   * Handle the GuaranteeUnregistered event
-   * Triggered by Ethereum EventsListener
-   * @param event Log Event
-   */
-  async onGuaranteeUnregistered(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUnregistered'>): Promise<void> {
-    const guaranteeAddress = getAddress(event.args.guarantee)
-    const unregisteredFrom = new Date(Number(event.args.unregisteredFrom) * 1000)
-
-    // inactivate guarantee for all accounts
-    await this.accountPersistence.inactivateGuarantee(guaranteeAddress, unregisteredFrom)
   }
 
   /**

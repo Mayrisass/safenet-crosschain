@@ -16,6 +16,7 @@ import { Address, Hex, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
+import { AllowanceService } from '../allowance/allowance.service'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { TransactionModule } from './transaction.module'
@@ -88,6 +89,7 @@ describe('TransactionScheduler', () => {
   let safeTransactionService: SafeTransactionService
   let transactionPersistence: TransactionPersistence
   let accountService: AccountService
+  let allowanceService: AllowanceService
   let balanceService: BalanceService
   let ethereumERC20Service: EthereumERC20Service
   let app: INestApplication
@@ -113,19 +115,23 @@ describe('TransactionScheduler', () => {
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
     accountService = app.get<AccountService>(AccountService)
+    allowanceService = app.get<AllowanceService>(AllowanceService)
   })
 
   beforeEach(async () => {
     // Skip storage proof check
     jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
+    jest.spyOn(allowanceService, 'loadPastAllowancesSpenders').mockResolvedValue([])
 
     await accountService.registerSafe({
       chainId: SRC_CHAIN_ID,
-      safeAddress: SAFE_ADDR
+      safeAddress: SAFE_ADDR,
+      blockNumber: BigInt(1704067200)
     })
     await accountService.registerSafe({
       chainId: DEST_CHAIN_ID,
-      safeAddress: SAFE_ADDR
+      safeAddress: SAFE_ADDR,
+      blockNumber: BigInt(1704067200)
     })
 
     // Mock SafeTransactionService

@@ -4,6 +4,7 @@ import { EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
 import { Address } from 'viem'
 
 import { AccountService } from '../account/account.service'
+import { AllowanceService } from '../allowance/allowance.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'
 
@@ -18,6 +19,8 @@ export class BalanceService {
     readonly configService: ConfigService,
     @Inject(AccountService)
     private readonly accountService: AccountService,
+    @Inject(AllowanceService)
+    private readonly allowanceService: AllowanceService,
     @Inject(EthereumERC20Service)
     private readonly ethereumERC20Service: EthereumERC20Service,
     @Inject(SettlementPersistence)
@@ -45,36 +48,55 @@ export class BalanceService {
     // Retrieve all safenet-enabled safes registered for the given address
     const { safes } = await this.accountService.getAccountByHandle(accountHandle)
 
-    // Fetch balances on all chains
-    const balanceRequests = safes.map(async ({ address, chainId }) => {
+    // Fetch balances, pending settlements and allowances on all Safes of the account
+    const balances: {
+      chainId: number
+      safe: Address
+      token: Address
+      balance: bigint
+      pendingSettlements: bigint
+      allowances: bigint
+      totalAvailableBalance: bigint
+    }[] = []
+    for (const { address, chainId } of safes) {
+      const tokenAddress = this.tokens[token][chainId]
+
+      // Fetch balance
       const balance = await this.ethereumERC20Service.getBalance({
         chainId,
-        token: this.tokens[token][chainId] as Address,
+        token: tokenAddress,
         account: address
       })
-      return { balance, chainId }
-    })
 
-    const balances = await Promise.all(balanceRequests)
+      // Fetch pending settlements
+      const pendingSettlements = await this.settlementPersistence.getProcessingBySafeAndToken(address, token, chainId)
+      const totalPendingSettlements = pendingSettlements.reduce((acc, { amount }) => acc + amount, 0n)
 
-    // Fetch processing payment/settlement
-    const pendingPayment = await this.settlementPersistence
-      .getProcessingBySafeAndToken(accountHandle, token)
-      .then((processingSettlements) => processingSettlements.reduce((prev, curr) => prev + curr.amount, 0n))
+      // Fetch allowances with values
+      const allowancesWithValues = await this.allowanceService.loadAllowancesWithValues(chainId, address, tokenAddress)
+      const totalAllowanceValue = allowancesWithValues.reduce((acc, { value }) => acc + value, 0n) // warning: can be higher than 2^256 - 1
 
-    // Available Safenet balance corresponds to
-    // + your balance on all chains (amount that could be pre-fund by the processor)
-    // - the amount pre-funded by the processor and not settled yet
-    const availableBalance =
-      // Balance on all chains
-      balances.reduce((acc, { balance }) => acc + balance, 0n) -
-      // minus pending payment
-      pendingPayment
+      // Safenet available balance is the balance minus the pending settlements and the allowances to prevent double spending
+      const totalAvailableBalance = balance - totalPendingSettlements - totalAllowanceValue
+
+      balances.push({
+        chainId,
+        safe: address,
+        token: tokenAddress,
+        balance,
+        pendingSettlements: totalPendingSettlements,
+        allowances: totalAllowanceValue,
+        totalAvailableBalance: totalAvailableBalance < 0n ? 0n : totalAvailableBalance // Ensure totalAvailableBalance is not negative
+      })
+    }
 
     return {
-      availableBalance,
-      pendingPayment,
-      breakdown: balances.reduce((prev, { balance, chainId }) => ({ ...prev, [chainId]: balance }), {})
+      availableBalance: balances.reduce((acc, { totalAvailableBalance }) => acc + totalAvailableBalance, 0n),
+      pendingPayment: balances.reduce((acc, { pendingSettlements }) => acc + pendingSettlements, 0n),
+      breakdown: balances.reduce(
+        (prev, { totalAvailableBalance, chainId }) => ({ ...prev, [chainId]: totalAvailableBalance }),
+        {}
+      )
     }
   }
 }

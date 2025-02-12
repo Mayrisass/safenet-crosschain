@@ -15,9 +15,9 @@ import {
   EntryPointAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
-import { SmartContractConfig } from 'src/libs/config/config.schema'
 import { Address, encodeFunctionData, Hash, Hex, parseAbiItem } from 'viem'
 
+import { SmartContractConfig } from '../../libs/config/config.schema'
 import { AccountService } from '../account/account.service'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { SafeNotFoundException } from '../persistence/persistence.error'
