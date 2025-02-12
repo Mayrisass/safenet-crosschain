@@ -1,35 +1,83 @@
-import { ethers } from 'hardhat'
+import { DeployFunction } from 'hardhat-deploy/types'
+import { HardhatRuntimeEnvironment } from 'hardhat/types'
 
-import { CCIPMessageReceiver } from '../typechain-types'
-import { deterministicDeployment } from './util/create2'
+import { getCCIPChainConfigFromChainId, getCCIPSelectorConfig } from '../lib/deployment/ccip'
+import {
+  fetchChainIdFromNetwork,
+  getActionNetworksFromHardhatConfig,
+  getCCIPMessageSenderAddressFromDeployments,
+  getHomeChainIdFromHardhatConfig
+} from '../lib/deployment/utils'
 
-export type DeployOptions = {
-  router: string
+type Arguments = {
   messageSenders: string[]
   chainIds: bigint[]
-  chainSelectors: bigint[]
+  chainSelectors: string[]
 }
 
-export async function deploy({ router, messageSenders, chainIds, chainSelectors }: DeployOptions) {
-  router = await ethers.resolveAddress(router)
-  const resolvedMessageSenders: string[] = []
-  for (const messageSender of messageSenders) {
-    resolvedMessageSenders.push(await ethers.resolveAddress(messageSender))
+/**
+ * Get the arguments for the action chain receiver.
+ * It only needs to receive messages from the home chain,
+ * so the action chain receiver should contain only the selector for the home chain
+ * @param homeChainId The chainId of the home chain
+ * @returns The arguments for the action chain receiver
+ */
+function getActionChainArguments(homeChainId: bigint): Arguments {
+  const homeChainSelectorConfig = getCCIPSelectorConfig(homeChainId.toString())
+  if (!homeChainSelectorConfig) {
+    throw new Error(`No selector config found for chainId: ${homeChainId}`)
   }
-  if (resolvedMessageSenders.length !== chainIds.length || resolvedMessageSenders.length !== chainSelectors.length) {
-    throw new Error('messageSenders, chainIds, and chainSelectors must have the same length')
-  }
-
-  const CCIPMessageReceiverFactory = await ethers.getContractFactory('CCIPMessageReceiver')
-  const ccipMessageReceiver = (await deterministicDeployment(CCIPMessageReceiverFactory, [
-    router,
-    resolvedMessageSenders,
-    chainIds,
-    chainSelectors
-  ])) as unknown as CCIPMessageReceiver
+  const homeChainMessageSenderAddress = getCCIPMessageSenderAddressFromDeployments(homeChainId)
 
   return {
-    options: { router, resolvedMessageSenders, chainIds, chainSelectors },
-    ccipMessageReceiver
+    chainIds: [homeChainId],
+    chainSelectors: [homeChainSelectorConfig.selector],
+    messageSenders: [homeChainMessageSenderAddress]
   }
 }
+
+/**
+ * Get the arguments for the home chain receiver.
+ * The home chain receiver should contain all the selectors for the action chains
+ * @param hre The hardhat runtime environment
+ * @returns The arguments for the home chain receiver
+ */
+async function getHomeChainArguments(hre: HardhatRuntimeEnvironment): Promise<Arguments> {
+  const actionNetworks = getActionNetworksFromHardhatConfig(hre.config.networks)
+  const chainIds = await Promise.all(
+    actionNetworks.map(async (network) => {
+      return fetchChainIdFromNetwork(network)
+    })
+  )
+  const messageSenders = chainIds.map((chainId) => getCCIPMessageSenderAddressFromDeployments(chainId))
+  const chainSelectors = chainIds.map((chainId) => getCCIPSelectorConfig(chainId.toString()).selector)
+  return {
+    chainIds,
+    chainSelectors,
+    messageSenders
+  }
+}
+
+const deploy: DeployFunction = async (hre) => {
+  const { deployer } = await hre.getNamedAccounts()
+  const { deploy } = hre.deployments
+  const chainId = await hre.getChainId()
+  const homeChainId = await getHomeChainIdFromHardhatConfig(hre.config.networks)
+
+  const isHomeChain = BigInt(chainId) === homeChainId
+  const ccipChainConfig = getCCIPChainConfigFromChainId(chainId)
+  const { messageSenders, chainIds, chainSelectors } = isHomeChain
+    ? await getHomeChainArguments(hre)
+    : getActionChainArguments(homeChainId)
+
+  await deploy('CCIPMessageReceiver', {
+    from: deployer,
+    args: [ccipChainConfig.router.address, messageSenders, chainIds, chainSelectors],
+    log: true,
+    deterministicDeployment: true
+  })
+}
+
+deploy.tags = ['CCIPMessageReceiver']
+
+export default deploy

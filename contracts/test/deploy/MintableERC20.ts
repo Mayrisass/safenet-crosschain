@@ -1,6 +1,6 @@
 import { ethers } from 'hardhat'
 
-import { MintableERC20 } from '../typechain-types'
+import { MintableERC20 } from '../../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {

@@ -2,6 +2,7 @@ import { loadFixture, impersonateAccount, setBalance, time } from '@nomicfoundat
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
+import { Attestation } from '../typechain-types/src/test/TestAttestation'
 import {
   deployAttestationHandler,
   deployEntryPoint,
@@ -9,8 +10,7 @@ import {
   deployUserGuaranteesHandler,
   deployProtocolGuarantees,
   deployLocalMessageReceiver
-} from '../deploy'
-import { Attestation } from '../typechain-types/src/test/TestAttestation'
+} from './deploy'
 import { RecordKind } from './utils/attestation'
 
 describe('SafenetProtocolGuarantees', function () {

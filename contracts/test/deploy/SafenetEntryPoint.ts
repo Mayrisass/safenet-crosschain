@@ -1,7 +1,7 @@
 import { ethers } from 'hardhat'
 
-import { SafenetEntryPoint } from '../typechain-types'
-import { HOME_CHAIN_ID } from './util/constants'
+import { SafenetEntryPoint } from '../../typechain-types'
+import { DEFAULT_HOME_CHAIN_ID } from './util/constants'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
@@ -23,7 +23,7 @@ export async function deploy({
 
   relayer = await ethers.resolveAddress(relayer ?? deployer)
   attestationHandler = await ethers.resolveAddress(attestationHandler)
-  homeChainId = homeChainId ?? HOME_CHAIN_ID
+  homeChainId = homeChainId ?? DEFAULT_HOME_CHAIN_ID
   messageSender = await ethers.resolveAddress(messageSender)
   messageReceiver = await ethers.resolveAddress(messageReceiver)
 

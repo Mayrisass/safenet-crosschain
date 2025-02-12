@@ -1,13 +1,17 @@
-import { ethers } from 'hardhat'
+import { DeployFunction } from 'hardhat-deploy/types'
 
-import { SafenetSetup } from '../typechain-types'
-import { deterministicDeployment } from './util/create2'
+const deploy: DeployFunction = async function ({ getNamedAccounts, deployments }) {
+  const { deploy } = deployments
+  const { deployer } = await getNamedAccounts()
 
-export async function deploy() {
-  const SafenetSetupFactory = await ethers.getContractFactory('SafenetSetup')
-  const safenetSetup = (await deterministicDeployment(SafenetSetupFactory, [])) as unknown as SafenetSetup
-
-  return {
-    safenetSetup
-  }
+  await deploy('SafenetSetup', {
+    from: deployer,
+    args: [],
+    log: true,
+    deterministicDeployment: true
+  })
 }
+
+deploy.tags = ['SafenetSetup']
+
+export default deploy

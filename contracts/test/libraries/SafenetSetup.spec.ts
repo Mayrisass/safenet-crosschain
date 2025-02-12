@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import hre, { ethers } from 'hardhat'
 
-import { deployGuard, deploySafe, deploySafenetSetup } from '../../deploy'
+import { deployGuard, deploySafe, deploySafenetSetup } from '../deploy'
 import { createSafe, GUARD_STORAGE_SLOT } from '../utils/safe'
 import { sameHexString } from '../utils/strings'
 

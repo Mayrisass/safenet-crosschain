@@ -74,9 +74,9 @@ interface ISafenetEntryPoint {
     error InvalidHomeChainId();
 
     /**
-     * @notice Error indicating invalid message receiver.
+     * @notice Error indicating invalid home chain message receiver.
      */
-    error InvalidMessageReceiver();
+    error InvalidHomeChainMessageReceiver();
 
     /**
      * @notice Error indicating invalid message sender.

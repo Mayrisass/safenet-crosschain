@@ -8,8 +8,7 @@ The Execution is represented by an [Attestation](./docs/attestation.md), which i
 
 ![Separation of Execution and Settlement](./docs/separation_execution_settlement.jpg)
 
-
-The default path to handle a Safenet action is to take a signed Safe transaction and call the Entrypoint (`executeSafenetAction(...)`) . The Entrypoint will emit the Attestation information (`SafenetAttestation(...)` event) on successful execution of the Safe transaction. These are used to call the [Settlement Engine](./docs/settlement_engine.md) to settle/finalize the Safenet action and debit the user account. It is important that the link between Attestation and Settlement is verified. To incentivize the correctness of this, a collateral has to be provided when triggering the Settlement. 
+The default path to handle a Safenet action is to take a signed Safe transaction and call the Entrypoint (`executeSafenetAction(...)`) . The Entrypoint will emit the Attestation information (`SafenetAttestation(...)` event) on successful execution of the Safe transaction. These are used to call the [Settlement Engine](./docs/settlement_engine.md) to settle/finalize the Safenet action and debit the user account. It is important that the link between Attestation and Settlement is verified. To incentivize the correctness of this, a collateral has to be provided when triggering the Settlement.
 
 ![Execution and Settlement flow](./docs/execution_settlement_flow.jpg)
 
@@ -17,11 +16,12 @@ The default path to handle a Safenet action is to take a signed Safe transaction
 
 The settlement can be initiated during the init period. This is specified to avoid having a processor holding onto a user's funds for indefinite period. This period is set in the [Settlement Engine](./docs/settlement_engine.md).
 
-Verifying the link between Attestation and Settlement is not always directly possible onchain. Therefore, the Settlement will only be executed after a challenge period. During this period, it is possible to challenge the Settlement on the [Settlement Engine](./docs/settlement_engine.md). It is required to provide collateral when challenging a Settlement to avoid a denial of service attack. 
+Verifying the link between Attestation and Settlement is not always directly possible onchain. Therefore, the Settlement will only be executed after a challenge period. During this period, it is possible to challenge the Settlement on the [Settlement Engine](./docs/settlement_engine.md). It is required to provide collateral when challenging a Settlement to avoid a denial of service attack.
 
 When the Settlement has been challenged, the proof period starts. Now it is necessary for the Processor to prove the link between the Attestation and the Settlement. For this it is possible to request the Entrypoint to send the information to the Settlement Engine contract. As multiple Settlements (on different networks) can be linked to a single Attestation, this process is proxied through an [Attestation Handler](./docs/attestation_handler.md). The Attestation Handler will verify the information from the Entrypoint and signal the different Settlement Engines that the Settlement is valid. These and some additional requirements are handled in the [Protocol Guarantees](./docs/protocol_guarantees.md).
 
 When the settlement is ready to be finalized, which means that it is either:
+
 1. **Initialized & executed without a challenge:** The settlement can be executed by the processor to debit the user.
 2. **Challenged and proven>** The settlement can be executed by the processor to debit the user.
 3. **Challenged and not proven:** the settlement can be invalidated by the challenger to get back the collateral (of both challenger & initiator).
@@ -56,7 +56,97 @@ To communicate the attestation hash and settlement hash across chain (i.e. betwe
 
 The delay between execution and settlement introduces the risk that the account state may change, potentially making the settlement execution impossible. To ensure predictable settlement execution, it is crucial to maintain the integrity of the account state. The [Guard](./docs/guard.md) is used to prevent any actions that could invalidate pending settlements. This process is monitored by a Guarantor. Additionally, the Guard can be disabled after a specified delay, allowing for the finalization of pending settlements.
 
-
 ### Deployment Considerations
 
 To deploy Safes that are immediately Safenet-enabled, it is necessary to provide a [SafenetSetup](./docs/setup.md) contract. To ensure the same address for the Safes across multiple networks, the SafenetSetup contract must be deployed at the same address on each network. The SafenetSetup contract is responsible for setting the Guard and adding the Settlement Engine as a module on the Safe account. Since the addresses of the Settlement Engine cannot be guaranteed to remain the same across networks (due to dependencies on bridges), different configurations for supported chains are hardcoded inside the contract (`getSafenetContracts(...)`).
+
+### Deployment instructions
+
+The Safenet contract suite requires a multi-step deployment process because of the dependencies between the contracts. Sometimes these dependencies span across multiple networks, so please follow the instructions carefully.
+
+Before the deployment you should know which networks you're deploying to, it's a little bit cumbersome to add new networks because of the configurations stored in the contracts.
+
+#### Prerequisites
+
+- Configure the deployer mnemonic or private key in the `.env` file.
+- Configure required variables in the `.env` file.
+- Configure the networks you're deploying to in the `hardhat.config.ts` file and make sure to specify correct tags for the networks:
+
+```
+networks: {
+  <network>: {
+    tags: ['action-chain']
+  },
+  <network>: {
+    tags: ['home-chain', 'action-chain']
+  }
+}
+```
+
+##### Option 1: Manual deployment (Recommended)
+
+It is recommended to deploy the contracts step by step to get a better overview of the contract hierarchy and dependencies.
+
+1. Deploy the CCIP Sender Contracts
+
+Run:
+
+```
+npm run deploy:ccip-senders
+```
+
+This will deploy the CCIP Sender contracts for all the networks specified in the `hardhat.config.ts` file.
+
+2. Deploy the CCIP Receiver Contract
+
+Run:
+
+```
+npm run deploy:ccip-receivers
+```
+
+This will deploy the CCIP Receiver contract for all the networks specified in the `hardhat.config.ts` file. The CCIP Receiver contract depends on the CCIP Sender contracts. During the deployment, the Sender Contract addresses are fetched from the deployments directory, so make sure to keep the deployments directory.
+
+3. Deploy Safenet contracts
+
+Configure the required parameters for the contracts in the `.env` file and run
+
+```
+npm run deploy:safenet-contracts
+```
+
+4. Deploy Safenet Setup contract
+
+Fill in the addresses of the contracts deployed in the previous steps to the `SafenetSetup` contract and run:
+
+```
+npm run deploy:safenet-setup
+```
+
+5. Verify the deployment
+
+Use etherscan or automated tests [TODO] to verify the deployment and configuration.
+
+##### Option 2: Automated deployment
+
+Run:
+
+```
+npm run deploy:all
+```
+
+This will deploy all the contracts for all the networks specified in the `hardhat.config.ts` file.
+
+It will not deploy the `SafenetSetup` contract because it needs to be manually edited with the correct addresses.
+
+##### Logging deployment block numbers
+
+Sometimes it is useful to know the block number at which a contract was deployed (for example, for indexing purposes). This can be done by running the following command:
+
+Run:
+
+```
+npm run log-deployment-block-numbers
+```
+
+This will only work if the deployment artifacts contain the receipt with the block number. This is not the case for deployments done by other people, because the receipt is only available on the machine that did the deployment.

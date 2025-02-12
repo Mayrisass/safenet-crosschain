@@ -11,7 +11,13 @@
     "lint:fix": "npm run lint:fix:sol && npm run lint:fix:ts",
     "lint:fix:sol": "prettier -w src/ && solhint 'src/**/*.sol' --fix --noPrompt",
     "lint:fix:ts": "eslint --fix",
-    "deploy": "hardhat run script/deploy.ts",
+    "deploy": "hardhat deploy --network",
+    "deploy:all": "hardhat deploy-all",
+    "deploy:ccip-senders": "hardhat deploy-ccip-senders",
+    "deploy:ccip-receivers": "hardhat deploy-ccip-receivers",
+    "deploy:safenet-contracts": "hardhat deploy-safenet-contracts",
+    "deploy:safenet-setup": "hardhat deploy-safenet-setup",
+    "log-deployment-block-numbers": "hardhat log-deployment-block-numbers",
     "test": "hardhat test",
     "test:gas": "SAFENET_CONTRACTS_REPORT_GAS=1 hardhat test",
     "test:bench": "hardhat test --grep '@bench'",
@@ -19,18 +25,21 @@
     "test:e2e:setup": "hardhat run script/e2e/setup.ts"
   },
   "dependencies": {
-    "@openzeppelin/contracts": "^5.1.0",
     "@chainlink/contracts-ccip": "^1.5.1-beta.0",
+    "@openzeppelin/contracts": "^5.1.0",
     "@safe-global/safe-contracts": "^1.4.1-2",
-    "ethers": "^6.13.5"
+    "ethers": "^6.13.5",
+    "hardhat-deploy": "^0.14.0"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
-    "@safe-global/safenet-nestjs-shared": "file:../nestjs-shared",
+    "@nomicfoundation/hardhat-ethers": "^3.0.8",
     "@safe-global/mock-contract": "^4.1.0",
-    "@safe-global/safe-singleton-factory": "^1.0.36",
+    "@safe-global/safe-singleton-factory": "^1.0.38",
+    "@safe-global/safenet-nestjs-shared": "file:../nestjs-shared",
     "dotenv": "^16.4.5",
     "hardhat": "^2.22.16",
+    "yaml": "^2.7.0",
     "solhint": "^5.0.5",
     "solhint-plugin-prettier": "^0.1.0"
   },

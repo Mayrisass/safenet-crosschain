@@ -3,9 +3,9 @@ import { expect } from 'chai'
 import { keccak256 } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployCCIPMessageReceiver, deployCCIPMessageSender } from '../deploy'
 import { TestCCIPRouter } from '../typechain-types'
 import { Client } from '../typechain-types/src/test/TestCCIPRouter'
+import { deployCCIPMessageReceiver, deployCCIPMessageSender } from './deploy'
 
 describe('CCIPMessageSender', function () {
   async function fixture() {

@@ -1,8 +1,8 @@
 import type { AddressLike, BigNumberish, BytesLike, Signer, TypedDataDomain, TypedDataField } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deploySafe } from '../../deploy'
 import { ISafe, SafenetGuard, SafenetSetup } from '../../typechain-types'
+import { deploySafe } from '../deploy/'
 
 export enum Operation {
   Call = 0,

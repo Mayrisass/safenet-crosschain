@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0
+// SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.28;
 
 import {ISafenetAttestationHandler} from "./interfaces/ISafenetAttestationHandler.sol";
@@ -374,14 +374,14 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
                 abi.encode(Settlement.getSettlementHash(settlementDomainSeparator, settlement))
             );
 
-            uint256 messageFee = IMessageSender(messageSender).getMessageFee(
+            uint256 messageFee = messageSender.getMessageFee(
                 attestation.debits[i].chainId,
                 settlementChannel.messageReceiver,
                 data
             );
             require(msg.value >= messageFee, InsufficientMessageFee(messageFee));
 
-            IMessageSender(messageSender).sendMessage{value: messageFee}(
+            messageSender.sendMessage{value: messageFee}(
                 attestation.debits[i].chainId, // Settlement Chain ID where the debit should occur.
                 settlementChannel.messageReceiver, // Message Receiver in the settlement chain.
                 data

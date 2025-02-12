@@ -2,14 +2,14 @@ import { loadFixture, impersonateAccount, setBalance, time } from '@nomicfoundat
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
+import { MockContract, TestProtocolGuarantee, TestUserGuarantee } from '../typechain-types'
 import {
   deployAttestationHandler,
   deployEntryPoint,
   deployLocalMessageReceiver,
   deployLocalMessageSender,
   deployUserGuaranteesHandler
-} from '../deploy'
-import { MockContract, TestProtocolGuarantee, TestUserGuarantee } from '../typechain-types'
+} from './deploy'
 import { RecordKind } from './utils/attestation'
 import {
   getEntryPointsUpdateConfigStructFromContractOutput,

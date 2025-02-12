@@ -1,7 +1,7 @@
 import { ethers } from 'hardhat'
 
-import { SafenetAttestationHandler } from '../typechain-types'
-import { ONE_DAY } from './util/constants'
+import { ONE_DAY_IN_SECONDS } from '../../lib/utils'
+import { SafenetAttestationHandler } from '../../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
@@ -28,7 +28,7 @@ export async function deploy({
   userGuaranteesHandler = await ethers.resolveAddress(userGuaranteesHandler)
   messageSender = await ethers.resolveAddress(messageSender)
   messageReceiver = await ethers.resolveAddress(messageReceiver)
-  delay = delay ?? ONE_DAY
+  delay = delay ?? ONE_DAY_IN_SECONDS
 
   const SafenetAttestationHandler = await ethers.getContractFactory('SafenetAttestationHandler')
   const attestationHandler = (await deterministicDeployment(SafenetAttestationHandler, [

@@ -2,7 +2,7 @@ import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
 import type { Contract, Signer } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployGuard } from '../deploy'
+import { deployGuard } from './deploy'
 import {
   createSafe,
   execTransactionParameters,

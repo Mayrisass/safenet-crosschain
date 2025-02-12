@@ -9,7 +9,7 @@ import {
   deployGuard,
   deployProtocolGuarantees,
   deployLocalMessageSender
-} from '../deploy'
+} from './deploy'
 
 describe('Ownable', function () {
   async function fixture() {

@@ -1,6 +1,6 @@
 import { ethers } from 'hardhat'
 
-import { SafenetUserGuaranteesHandler } from '../typechain-types'
+import { SafenetUserGuaranteesHandler } from '../../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {

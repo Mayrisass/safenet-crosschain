@@ -2,7 +2,6 @@ import { loadFixture, time, impersonateAccount, setBalance } from '@nomicfoundat
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
-import { deployLocalMessageReceiver, deployLocalMessageSender, deploySettlementEngine } from '../deploy'
 import {
   TestERC20,
   TestERC20WithReturnData,
@@ -12,6 +11,7 @@ import {
 } from '../typechain-types'
 import { Settlement } from '../typechain-types/src/SafenetSettlementEngine'
 import { TestSettlement } from '../typechain-types/src/test/TestSettlement'
+import { deployLocalMessageReceiver, deployLocalMessageSender, deploySettlementEngine } from './deploy'
 import { createSafe } from './utils/safe'
 import {
   getSettlementEngineParamsAsStructOutput,

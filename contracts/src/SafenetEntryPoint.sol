@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0
+// SPDX-License-Identifier: LGPL-3.0-only
 pragma solidity 0.8.28;
 
 import {ISafenetEntryPoint} from "./interfaces/ISafenetEntryPoint.sol";
@@ -44,7 +44,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
     /**
      * @notice The address of the message receiver on the home chain.
      */
-    address public immutable MESSAGE_RECEIVER;
+    address public immutable HOME_CHAIN_MESSAGE_RECEIVER;
 
     /**
      * @notice Mapping from an attestation hash and the timestamp when it was recorded.
@@ -55,18 +55,20 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
      * @param relayer The address of the account that relays Safenet actions.
      * @param attestationHandler The address of the verifying contract in Home Chain (Guarantee Engine).
      * @param homeChainId The chain ID of the home chain.
+     * @param messageSender The address of the message sender on the current chain.
+     * @param homeChainMessageReceiver The address of the message receiver on the home chain.
      */
     constructor(
         address relayer,
         address attestationHandler,
         uint256 homeChainId,
         address messageSender,
-        address messageReceiver
+        address homeChainMessageReceiver
     ) {
         require(relayer != address(0), InvalidRelayer());
         require(attestationHandler != address(0), InvalidAttestationHandler());
         require(homeChainId != 0, InvalidHomeChainId());
-        require(messageReceiver != address(0), InvalidMessageReceiver());
+        require(homeChainMessageReceiver != address(0), InvalidHomeChainMessageReceiver());
         require(messageSender != address(0), InvalidMessageSender());
 
         RELAYER = relayer;
@@ -74,7 +76,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
         ATTESTATION_DOMAIN = Attestation.getDomainSeparator(homeChainId, attestationHandler);
         HOME_CHAIN_ID = homeChainId;
         MESSAGE_SENDER = messageSender;
-        MESSAGE_RECEIVER = messageReceiver;
+        HOME_CHAIN_MESSAGE_RECEIVER = homeChainMessageReceiver;
     }
 
     /**
@@ -138,10 +140,14 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
 
         // Get's the message fee for the message sender. If the message sender is the same as the current chain, the
         // message fee is 0. Otherwise, the message fee is fetched in message sender contract from the message bridge.
-        uint256 messageFee = IMessageSender(MESSAGE_SENDER).getMessageFee(HOME_CHAIN_ID, MESSAGE_RECEIVER, data);
+        uint256 messageFee = IMessageSender(MESSAGE_SENDER).getMessageFee(
+            HOME_CHAIN_ID,
+            HOME_CHAIN_MESSAGE_RECEIVER,
+            data
+        );
         require(msg.value >= messageFee, InsufficientMessageFee(messageFee));
 
-        IMessageSender(MESSAGE_SENDER).sendMessage{value: messageFee}(HOME_CHAIN_ID, MESSAGE_RECEIVER, data);
+        IMessageSender(MESSAGE_SENDER).sendMessage{value: messageFee}(HOME_CHAIN_ID, HOME_CHAIN_MESSAGE_RECEIVER, data);
     }
 
     /**

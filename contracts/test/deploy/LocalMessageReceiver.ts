@@ -1,6 +1,6 @@
 import { ethers } from 'hardhat'
 
-import { LocalMessageReceiver } from '../typechain-types'
+import { LocalMessageReceiver } from '../../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {

@@ -10,7 +10,7 @@ import {
   deployLocalMessageSender,
   deployMintableERC20,
   deployUserGuaranteesHandler
-} from '../deploy'
+} from './deploy'
 import { attestationToArgs, hashAttestation, RecordKind } from './utils/attestation'
 import { createSafe, EMPTY_SAFE_TX, getSafeTxHash, SafeTxParameters, signSafeTx } from './utils/safe'
 
@@ -129,7 +129,7 @@ describe('SafenetEntryPoint', function () {
         })
       )
       expect(await entryPoint.MESSAGE_SENDER()).to.equal(await messageSender.getAddress())
-      expect(await entryPoint.MESSAGE_RECEIVER()).to.equal(await messageReceiver.getAddress())
+      expect(await entryPoint.HOME_CHAIN_MESSAGE_RECEIVER()).to.equal(await messageReceiver.getAddress())
     })
 
     it('Should revert on invalid relayer address', async function () {
@@ -169,7 +169,7 @@ describe('SafenetEntryPoint', function () {
       const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
       await expect(
         SafenetEntryPoint.deploy(relayer, attestationHandler, chainId, messageSender, ethers.ZeroAddress)
-      ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidMessageReceiver')
+      ).to.be.revertedWithCustomError(SafenetEntryPoint, 'InvalidHomeChainMessageReceiver')
     })
   })
 

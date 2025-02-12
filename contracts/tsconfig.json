@@ -2,6 +2,6 @@
   "compilerOptions": {
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["test/**/*", "./hardhat.config.ts"],
+  "include": ["test/**/*", "./hardhat.config.ts", "./deploy/**/*", "./tasks/**/*"],
   "extends": "../tsconfig.global.json"
 }

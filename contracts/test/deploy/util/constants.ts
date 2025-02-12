@@ -1,0 +1,3 @@
+const DEFAULT_HOME_CHAIN_ID = 1n
+
+export { DEFAULT_HOME_CHAIN_ID }

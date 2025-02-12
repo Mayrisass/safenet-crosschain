@@ -1,7 +1,8 @@
 import { ethers } from 'hardhat'
 
-import { SafenetSettlementEngine } from '../typechain-types'
-import { HOME_CHAIN_ID, ONE_DAY } from './util/constants'
+import { ONE_DAY_IN_SECONDS } from '../../lib/utils'
+import { SafenetSettlementEngine } from '../../typechain-types'
+import { DEFAULT_HOME_CHAIN_ID } from './util/constants'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
@@ -12,10 +13,10 @@ export type DeployOptions = {
 }
 
 const DEFAULT_PARAMS: SafenetSettlementEngine.SettlementEngineParamsStruct = {
-  proofPeriod: ONE_DAY,
-  initPeriod: ONE_DAY,
-  challengePeriod: ONE_DAY,
-  executionPeriod: ONE_DAY,
+  proofPeriod: ONE_DAY_IN_SECONDS,
+  initPeriod: ONE_DAY_IN_SECONDS,
+  challengePeriod: ONE_DAY_IN_SECONDS,
+  executionPeriod: ONE_DAY_IN_SECONDS,
   collateral: ethers.parseEther('0.1')
 }
 
@@ -26,7 +27,7 @@ export async function deploy({
   messageReceiver
 }: DeployOptions) {
   attestationHandler = await ethers.resolveAddress(attestationHandler)
-  homeChainId = homeChainId ?? HOME_CHAIN_ID
+  homeChainId = homeChainId ?? DEFAULT_HOME_CHAIN_ID
   messageReceiver = await ethers.resolveAddress(messageReceiver)
 
   const SafenetSettlementEngine = await ethers.getContractFactory('SafenetSettlementEngine')

@@ -2,8 +2,8 @@ import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
-import { deployUserGuaranteesHandler } from '../deploy'
 import { Attestation } from '../typechain-types/src/SafenetUserGuaranteesHandler'
+import { deployUserGuaranteesHandler } from './deploy'
 
 describe('SafenetUserGuaranteesHandler', function () {
   async function fixture() {

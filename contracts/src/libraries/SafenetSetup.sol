@@ -83,7 +83,7 @@ contract SafenetSetup is SafeStorage {
             return (0x0000000000000000000000000000000000000000, 0x0000000000000000000000000000000000000000); // TODO changeme
         // Hardhat
         if (chainId == 31337)
-            return (0x41619Cb965574675e6fBbf97EDF2577D3089f472, 0x0F223D9032288A0db8F2c72813a50B885fC2dB96); // TODO changeme
+            return (0x41619Cb965574675e6fBbf97EDF2577D3089f472, 0xAE3C5d70Fa0652B50B295A368c1bc1bd5eCa9484); // TODO changeme
 
         return (address(0), address(0));
     }
