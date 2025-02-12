@@ -1,25 +1,19 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import {
-  CHAINS,
-  randomHex,
-  EthereumService,
-  Event,
-  waitForJobToComplete,
-  RelayerService,
-  SettlementEngineAbi
-} from '@safe-global/safenet-nestjs-shared'
-import { Address, Block, Hash, Hex, padHex, zeroAddress } from 'viem'
+import { CHAINS, EthereumService, waitForJobToComplete, RelayerService } from '@safe-global/safenet-nestjs-shared'
+import { Address } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
 import { FEE_BENEFICIARY } from '../transaction/transaction.multisigtx.parser'
+import { SettlementEventsListener } from './settlement.events-listener'
 import { SettlementModule } from './settlement.module'
 import { SettlementScheduler } from './settlement.scheduler'
 import { SettlementService } from './settlement.service'
+import { makeSettlementExecutedEvent, makeSettlementInitEvent } from './settlement.test.utils'
 
 const token = 'USDC'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
@@ -86,46 +80,9 @@ const DTO: ExecTransactionDTO = {
   records: []
 }
 
-const makeSettlementInitEvent = (chainId: number, settlementHash: Hash, txHash: Hash) =>
-  ({
-    chainId,
-    eventName: 'SettlementInitiated',
-    address: zeroAddress, // SettlementEngine address,
-    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
-    blockNumber: 5338747n,
-    block: createMock<Block>({ timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
-    data: '0x',
-    logIndex: 65,
-    removed: false,
-    topics: [randomHex(), padHex(settlementHash as Hex, { size: 32 })],
-    transactionHash: txHash,
-    transactionIndex: 50,
-    args: {
-      settlementHash
-    }
-  }) as Event<typeof SettlementEngineAbi, 'SettlementInitiated'>
-
-const makeSettlementExecutedEvent = (chainId: number, settlementHash: Hash, txHash: Hash) =>
-  ({
-    chainId,
-    eventName: 'SettlementExecuted',
-    address: zeroAddress, // SettlementEngine address,
-    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
-    blockNumber: 5338747n,
-    block: createMock<Block>({ timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
-    data: '0x',
-    logIndex: 65,
-    removed: false,
-    topics: [randomHex(), padHex(settlementHash as Hex, { size: 32 })],
-    transactionHash: txHash,
-    transactionIndex: 50,
-    args: {
-      settlementHash
-    }
-  }) as Event<typeof SettlementEngineAbi, 'SettlementExecuted'>
-
 describe('SettlementScheduler', () => {
   let settlementScheduler: SettlementScheduler
+  let settlementEventsListener: SettlementEventsListener
   let settlementPersistence: SettlementPersistence
   let settlementService: SettlementService
   let transactionPersistence: TransactionPersistence
@@ -146,6 +103,7 @@ describe('SettlementScheduler', () => {
     await app.init()
 
     settlementScheduler = app.get(SettlementScheduler)
+    settlementEventsListener = app.get(SettlementEventsListener)
     settlementService = app.get(SettlementService)
     settlementPersistence = app.get(SettlementPersistence)
     transactionPersistence = app.get(TransactionPersistence)
@@ -199,10 +157,20 @@ describe('SettlementScheduler', () => {
       expect(job2.data.debitId).toEqual(tx.debits![1].id)
 
       // Simulate Events
-      const event1 = makeSettlementInitEvent(CHAINS.CHIADO, SETTLEMENT_HASH1, SETTLEMENT_INIT_TX_HASH1)
-      await settlementService.onSettlementInit(event1)
-      const event2 = makeSettlementInitEvent(CHAINS.OP_SEPOLIA, SETTLEMENT_HASH2, SETTLEMENT_INIT_TX_HASH2)
-      await settlementService.onSettlementInit(event2)
+      const event1 = makeSettlementInitEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash: SETTLEMENT_HASH1,
+        transactionHash: SETTLEMENT_INIT_TX_HASH1
+      })
+      const event2 = makeSettlementInitEvent({
+        chainId: CHAINS.OP_SEPOLIA,
+        settlementHash: SETTLEMENT_HASH2,
+        transactionHash: SETTLEMENT_INIT_TX_HASH2
+      })
+      await Promise.all([
+        settlementEventsListener.onSettlementInit(event1),
+        settlementEventsListener.onSettlementInit(event2)
+      ])
 
       // Check that the settlement was initiated
       tx = await transactionPersistence.getById(tx.id)
@@ -241,10 +209,20 @@ describe('SettlementScheduler', () => {
       expect(job4.data.debitId).toEqual(tx.debits![0].id)
 
       // Simulate Events
-      const event3 = makeSettlementExecutedEvent(CHAINS.CHIADO, SETTLEMENT_HASH1, SETTLEMENT_EXEC_TX_HASH1)
-      await settlementService.onSettlementExecuted(event3)
-      const event4 = makeSettlementExecutedEvent(CHAINS.OP_SEPOLIA, SETTLEMENT_HASH2, SETTLEMENT_EXEC_TX_HASH2)
-      await settlementService.onSettlementExecuted(event4)
+      const event3 = makeSettlementExecutedEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash: SETTLEMENT_HASH1,
+        transactionHash: SETTLEMENT_EXEC_TX_HASH1
+      })
+      const event4 = makeSettlementExecutedEvent({
+        chainId: CHAINS.OP_SEPOLIA,
+        settlementHash: SETTLEMENT_HASH2,
+        transactionHash: SETTLEMENT_EXEC_TX_HASH2
+      })
+      await Promise.all([
+        settlementEventsListener.onSettlementExecuted(event3),
+        settlementEventsListener.onSettlementExecuted(event4)
+      ])
 
       // Check that the settlement was executed
       tx = await transactionPersistence.getById(tx.id)

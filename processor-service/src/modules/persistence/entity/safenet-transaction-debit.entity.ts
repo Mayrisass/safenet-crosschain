@@ -6,11 +6,13 @@ import {
   Entity,
   JoinColumn,
   ManyToOne,
+  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn
 } from 'typeorm'
 import { Address, Hash } from 'viem'
 
+import { SafenetTransactionChallengeEntity } from './safenet-transaction-challenge.entity'
 import { SafenetTransactionEntity } from './safenet-transaction.entity'
 
 @Entity('safenet_transaction_debit')
@@ -26,8 +28,15 @@ export class SafenetTransactionDebitEntity {
   @JoinColumn([{ name: 'txId', referencedColumnName: 'id' }])
   transaction!: SafenetTransactionEntity
 
+  @OneToOne(() => SafenetTransactionChallengeEntity, (c) => c.debit, {
+    cascade: ['insert', 'update', 'remove']
+  })
+  challenge?: SafenetTransactionChallengeEntity
+
   @Column()
   chainId!: number
+  @Column()
+  safe!: Address
   @Column()
   token!: Token
   @Column({ type: 'bigint', transformer: bigintTransformer })
@@ -50,6 +59,4 @@ export class SafenetTransactionDebitEntity {
   executionTxHash?: Hash
   @Column({ nullable: true })
   executedAt?: Date
-  @Column()
-  safe!: Address
 }

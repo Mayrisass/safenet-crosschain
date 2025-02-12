@@ -1,22 +1,20 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
-  SettlementStruct,
   EthereumService,
-  Event,
-  EthereumEventListenerService,
   QueueManager,
   hashDebit,
   RelayerService,
   SettlementEngineAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { Job, Queue } from 'bullmq'
-import { Address, encodeFunctionData, Hash, Hex, parseAbiItem } from 'viem'
+import { Address, encodeFunctionData, Hash, Hex } from 'viem'
 
 import { SmartContractConfig } from '../../libs/config/config.schema'
+import { ChallengePersistence } from '../persistence/challenge.persistence'
+import { ChallengeStatus } from '../persistence/entity/safenet-transaction-challenge.entity'
 import { SafenetTransactionDebitEntity } from '../persistence/entity/safenet-transaction-debit.entity'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
-import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { ExecuteSettlementRequestDTO, InitSettlementRequestDTO } from './dto/initsettlement.dto'
 import {
   DebitNotExecutableError,
@@ -48,16 +46,14 @@ export class SettlementService implements OnModuleInit {
     readonly configService: ConfigService,
     @Inject(SettlementPersistence)
     private readonly settlementPersistence: SettlementPersistence,
-    @Inject(TransactionPersistence)
-    private readonly transactionPersistence: TransactionPersistence,
+    @Inject(ChallengePersistence)
+    private readonly challengePersistence: ChallengePersistence,
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService,
     @Inject(RelayerService)
     private readonly relayerService: RelayerService,
     @Inject(QueueManager)
-    private readonly queueManager: QueueManager,
-    @Inject(EthereumEventListenerService)
-    private readonly ethereumEventListenerService: EthereumEventListenerService
+    private readonly queueManager: QueueManager
   ) {
     this.chainIds = configService.getOrThrow<number[]>('chains')
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
@@ -86,57 +82,109 @@ export class SettlementService implements OnModuleInit {
         }
       }
     })
+  }
 
-    // Register event listeners for Settlement events
-    for (const chainId of this.chainIds) {
-      await this.ethereumEventListenerService.registerEventListener({
-        jobName: 'safenet_settlement_init',
-        chainId,
-        onEventCallback: this.onSettlementInit.bind(this),
-        eventDefinition: {
-          address: this.settlementEngine[chainId].address,
-          event: parseAbiItem([...SettlementStruct, 'event SettlementInitiated(bytes32 settlementHash)'])
-        },
-        options: {
-          startBlock: this.settlementEngine[chainId].start_block
-        }
-      })
-      await this.ethereumEventListenerService.registerEventListener({
-        jobName: 'safenet_settlement_executed',
-        chainId,
-        onEventCallback: this.onSettlementExecuted.bind(this),
-        eventDefinition: {
-          address: this.settlementEngine[chainId].address,
-          event: parseAbiItem(['event SettlementExecuted(bytes32 settlementHash)'])
-        },
-        options: {
-          startBlock: this.settlementEngine[chainId].start_block
-        }
-      })
+  //////////////////////////////////////////////////////////////
+  /////////////////////////// HANDLERS ////////////////////////
+  //////////////////////////////////////////////////////////////
+
+  /**
+   * Handle `SettlementInitiated` event to mark the debit as INITIATED after the settlement tx is successfully initiated
+   * @param event The event
+   * @throws SettlementNotFoundException
+   * @throws InvalidDebitError
+   */
+  async handleSettlementInitiated({
+    chainId,
+    settlementHash,
+    transactionHash,
+    transactionDate
+  }: {
+    chainId: number
+    settlementHash: Hash
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    const debit = await this.settlementPersistence.getBySettlementHash(chainId, settlementHash)
+    const debitIndex = debit.index
+
+    const tx = debit.transaction
+
+    if (debit.status !== 'READY') {
+      throw new InvalidDebitError(chainId, tx.id, debitIndex)
     }
+
+    // Mark debit as INITIATED
+    await this.settlementPersistence.markAsInitiated(debit.id, {
+      initTxHash: transactionHash,
+      initAt: transactionDate
+    })
   }
 
   /**
-   * Get all debits that are READY for settlement
-   * @returns List of debits READY
+   * Handle the SettlementChallenged event
+   * @param event The event
+   * @throws SettlementNotFoundException
    */
-  async findAllReadyDebits(): Promise<SafenetTransactionDebitEntity[]> {
-    return this.settlementPersistence.getAllReady()
+  async handleSettlementChallenged({
+    chainId,
+    settlementHash,
+    challenger,
+    transactionHash,
+    transactionDate
+  }: {
+    chainId: number
+    settlementHash: Hash
+    challenger: Address
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    const debit = await this.settlementPersistence.getBySettlementHash(chainId, settlementHash)
+
+    // Mark debit as CHALLENGED
+    await this.settlementPersistence.markAsChallenged(debit.id)
+
+    // Store the challenge
+    await this.challengePersistence.create({
+      debit,
+      settlementHash,
+      chainId,
+      status: ChallengeStatus.PENDING,
+      challengedBy: challenger,
+      challengedTxHash: transactionHash,
+      challengedAt: transactionDate
+    })
   }
 
   /**
-   * Get all debits that are INITIATED and have passed the challenge period
-   * @returns List of debits INITIATED with challenge period passed
+   * Handle the SettlementExecuted event
+   * and mark the debit as EXECUTED after the settlement tx is successfully executed
+   * @param event The event
+   * @throws SettlementNotFoundException
    */
-  async findAllInitiatedDebitsWithChallengePeriodPassed(): Promise<SafenetTransactionDebitEntity[]> {
-    const results = await Promise.all(
-      this.chainIds.map(async (chainId) => {
-        const challengePeriod = this.settlementEngine[chainId].challenge_period
-        return this.settlementPersistence.getAllInitiatedWithDelayPassed(chainId, challengePeriod)
-      })
-    )
-    return results.flat()
+  async handleSettlementExecuted({
+    chainId,
+    settlementHash,
+    transactionHash,
+    transactionDate
+  }: {
+    chainId: number
+    settlementHash: Hash
+    transactionHash: Hash
+    transactionDate: Date
+  }): Promise<void> {
+    const debit = await this.settlementPersistence.getBySettlementHash(chainId, settlementHash)
+
+    // Mark debit as EXECUTED
+    await this.settlementPersistence.markAsExecuted(debit.id, {
+      executionTxHash: transactionHash,
+      executedAt: transactionDate
+    })
   }
+
+  //////////////////////////////////////////////////////////////
+  //////////// QUEUE PUBLISHERS & CONSUMERS ////////////////////
+  //////////////////////////////////////////////////////////////
 
   /**
    * Add a debit to the settlement queue
@@ -230,36 +278,6 @@ export class SettlementService implements OnModuleInit {
   }
 
   /**
-   * Handle the SettlementInit event
-   * and mark the debit as INITIATED after the settlement tx is successfully initiated
-   * @param event The event
-   * @throws TransactionNotFoundException
-   * @throws DebitNotFoundError
-   * @throws InvalidDebitError
-   */
-  async onSettlementInit(event: Event<typeof SettlementEngineAbi, 'SettlementInitiated'>) {
-    this.logger.log({ msg: 'onSettlementInit', event })
-
-    const chainId = event.chainId
-    const settlementHash = event.args.settlementHash
-    const debit = await this.settlementPersistence.getBySettlementHash(settlementHash)
-    const debitIndex = debit.index
-    const blockTime = new Date(Number(event.block.timestamp) * 1000)
-
-    const tx = debit.transaction
-
-    if (debit.status !== 'READY' || debit.chainId !== chainId) {
-      throw new InvalidDebitError(chainId, tx.id, debitIndex)
-    }
-
-    // Mark debit as INITIATED
-    await this.settlementPersistence.markAsInitiated(debit.id, {
-      initTxHash: event.transactionHash,
-      initAt: blockTime
-    })
-  }
-
-  /**
    * Execute a settlement
    * after a settlement has been initiated and the delay has passed without being challenged
    * @param debitId The ID of the debit
@@ -335,22 +353,29 @@ export class SettlementService implements OnModuleInit {
     return hash
   }
 
+  //////////////////////////////////////////////////////////////
+  /////////////////////////// UTILS ///////////////////////////
+  //////////////////////////////////////////////////////////////
+
   /**
-   * Handle the SettlementExecuted event
-   * and mark the debit as EXECUTED after the settlement tx is successfully executed
-   * @param event The event
-   * @throws SettlementNotFoundException
+   * Get all debits that are READY for settlement
+   * @returns List of debits READY
    */
-  async onSettlementExecuted(event: Event<typeof SettlementEngineAbi, 'SettlementExecuted'>) {
-    this.logger.log({ msg: 'onSettlementExecuted', event })
+  async findAllReadyDebits(): Promise<SafenetTransactionDebitEntity[]> {
+    return this.settlementPersistence.getAllReady()
+  }
 
-    const settlementHash = event.args.settlementHash
-    const debit = await this.settlementPersistence.getBySettlementHash(settlementHash)
-
-    // Mark debit as EXECUTED
-    await this.settlementPersistence.markAsExecuted(debit.id, {
-      executionTxHash: event.transactionHash,
-      executedAt: new Date(Number(event.block.timestamp) * 1000)
-    })
+  /**
+   * Get all debits that are INITIATED and have passed the challenge period
+   * @returns List of debits INITIATED with challenge period passed
+   */
+  async findAllInitiatedDebitsWithChallengePeriodPassed(): Promise<SafenetTransactionDebitEntity[]> {
+    const results = await Promise.all(
+      this.chainIds.map(async (chainId) => {
+        const challengePeriod = this.settlementEngine[chainId].challenge_period
+        return this.settlementPersistence.getAllInitiatedWithDelayPassed(chainId, challengePeriod)
+      })
+    )
+    return results.flat()
   }
 }

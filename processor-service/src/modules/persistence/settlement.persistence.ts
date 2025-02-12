@@ -23,7 +23,7 @@ export class SettlementPersistence {
    * @throws SettlementNotFoundException
    */
   async getById(id: string): Promise<SafenetTransactionDebitEntity> {
-    const tx = await this.repository.findOne({ where: { id }, relations: { transaction: true } })
+    const tx = await this.repository.findOne({ where: { id }, relations: { transaction: true, challenge: true } })
     if (!tx) {
       throw new SettlementNotFoundException({ id })
     }
@@ -44,14 +44,18 @@ export class SettlementPersistence {
 
   /**
    * Get a settlement by its settlement hash
+   * @param chainId The chain ID
    * @param settlementHash The hash of the settlement
    * @returns The settlement
    * @throws SettlementNotFoundException
    */
-  async getBySettlementHash(settlementHash: Hash): Promise<SafenetTransactionDebitEntity> {
-    const debit = await this.repository.findOne({ where: { settlementHash }, relations: { transaction: true } })
+  async getBySettlementHash(chainId: number, settlementHash: Hash): Promise<SafenetTransactionDebitEntity> {
+    const debit = await this.repository.findOne({
+      where: { settlementHash, chainId },
+      relations: { transaction: true, challenge: true }
+    })
     if (!debit) {
-      throw new SettlementNotFoundException({ settlementHash })
+      throw new SettlementNotFoundException({ chainId, settlementHash })
     }
     return debit
   }
@@ -98,6 +102,16 @@ export class SettlementPersistence {
   }
 
   /**
+   * Mark a debit as CHALLENGED
+   * @param id The ID of the debit
+   * @returns The number of debits marked as CHALLENGED
+   */
+  async markAsChallenged(id: string): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'CHALLENGED' })
+    return result.affected ?? 0
+  }
+
+  /**
    * Mark a debit as EXECUTED
    * @param id The ID of the debit
    * @param params The parameters to persist
@@ -126,10 +140,10 @@ export class SettlementPersistence {
     chainId?: number
   ): Promise<SafenetTransactionDebitEntity[]> {
     const settlements = await this.repository.findBy({
-      transaction: { safe },
-      ...(chainId ? { chainId } : {}),
+      safe,
       token,
-      status: In(['PENDING', 'READY', 'INITIATED', 'CHALLENGED'])
+      status: In(['PENDING', 'READY', 'INITIATED', 'CHALLENGED']),
+      ...(chainId ? { chainId } : {})
     })
     return settlements
   }

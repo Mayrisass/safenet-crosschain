@@ -13,7 +13,6 @@ import {
   waitForJobToComplete,
   RelayerService,
   EntryPointAbi,
-  SettlementEngineAbi,
   randomBigInt
 } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
@@ -27,7 +26,9 @@ import { TestConfigModule, TestDbModule } from '../src/libs/test/test.module'
 import { AccountService } from '../src/modules/account/account.service'
 import { AllowanceService } from '../src/modules/allowance/allowance.service'
 import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
+import { SettlementEventsListener } from '../src/modules/settlement/settlement.events-listener'
 import { SettlementService } from '../src/modules/settlement/settlement.service'
+import { makeSettlementInitEvent } from '../src/modules/settlement/settlement.test.utils'
 import { TransactionService } from '../src/modules/transaction/transaction.service'
 
 const SRC_CHAIN_ID = CHAINS.SEPOLIA
@@ -131,25 +132,6 @@ const makeSafenetAttestationEvent = (chainId: number, safeTxHash: Hash) =>
     }
   }) as Event<typeof EntryPointAbi, 'SafenetAttestation'>
 
-const makeSettlementInitEvent = (chainId: number, settlementHash: string) =>
-  ({
-    chainId,
-    eventName: 'SettlementInitiated',
-    address: zeroAddress, // SettlementEngine address,
-    blockHash: '0x2375f55aa3ecebc275d5d631e8d100818b4f5a1659437290edc97aa550b6d2ee',
-    blockNumber: 5338747n,
-    block: createMock<Block>({ timestamp: BigInt(SETTLEMENT_INIT_BLOCK_TIME) }),
-    data: '0x',
-    logIndex: 65,
-    removed: false,
-    topics: [padHex(settlementHash as Hex, { size: 32 }), randomHex()],
-    transactionHash: SETTLEMENT_INIT_TX_HASH,
-    transactionIndex: 50,
-    args: {
-      settlementHash
-    }
-  }) as Event<typeof SettlementEngineAbi, 'SettlementInitiated'>
-
 describe('SafenetController (e2e)', () => {
   let app: INestApplication
   let configService: ConfigService
@@ -158,6 +140,7 @@ describe('SafenetController (e2e)', () => {
   let transactionService: TransactionService
   let transactionPersistence: TransactionPersistence
   let settlementService: SettlementService
+  let settlementEventsListener: SettlementEventsListener
   let ethereumService: EthereumService
   let relayerService: RelayerService
   let addTxToExecQueueSpy: jest.SpyInstance
@@ -240,6 +223,7 @@ describe('SafenetController (e2e)', () => {
     transactionService = app.get<TransactionService>(TransactionService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     settlementService = app.get<SettlementService>(SettlementService)
+    settlementEventsListener = app.get<SettlementEventsListener>(SettlementEventsListener)
     ethereumService = app.get<EthereumService>(EthereumService)
     relayerService = app.get<RelayerService>(RelayerService)
 
@@ -358,7 +342,14 @@ describe('SafenetController (e2e)', () => {
     await waitForJobToComplete(jobSettlementInit)
 
     // Simulate the SettlementInit event
-    await settlementService.onSettlementInit(makeSettlementInitEvent(SRC_CHAIN_ID, tx.debits![0].settlementHash!))
+    await settlementEventsListener.onSettlementInit(
+      makeSettlementInitEvent({
+        chainId: SRC_CHAIN_ID,
+        settlementHash: tx.debits![0].settlementHash!,
+        transactionHash: SETTLEMENT_INIT_TX_HASH,
+        transactionDate: new Date(SETTLEMENT_INIT_BLOCK_TIME * 1000)
+      })
+    )
 
     // Check that the debit is INITIATED
     tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)

@@ -14,6 +14,13 @@ export const SmartContractConfigSchema = z.object({
 })
 export type SmartContractConfig = z.infer<typeof SmartContractConfigSchema>
 
+export const SettlementEngineConfigSchema = SmartContractConfigSchema.extend({
+  collateral: zc.bigint(),
+  challenge_period: z.coerce.number(),
+  proof_period: z.coerce.number()
+})
+export type SettlementEngineConfig = z.infer<typeof SettlementEngineConfigSchema>
+
 export const ConfigSchema = z
   .object({
     node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
@@ -67,14 +74,7 @@ export const ConfigSchema = z
     }),
     guarantee_engine: SmartContractConfigSchema,
     entrypoints: z.record(z.coerce.number(), SmartContractConfigSchema),
-    settlement_engine: z.record(
-      z.coerce.number(),
-      SmartContractConfigSchema.extend({
-        collateral: zc.bigint(),
-        challenge_period: z.coerce.number(),
-        proof_period: z.coerce.number()
-      })
-    ),
+    settlement_engine: z.record(z.coerce.number(), SettlementEngineConfigSchema),
     safenet_setup: zc.address(),
     guards: z.record(z.coerce.number(), SmartContractConfigSchema),
     rpc_endpoints: z.record(z.coerce.number(), z.string().url()),

@@ -104,7 +104,10 @@ describe('SettlementPersistence', () => {
   describe('getBySettlementHash', () => {
     it('should throw a SettlementNotFoundException', async () => {
       await expect(
-        settlementPersistence.getBySettlementHash('0x0000000000000000000000000000000000000000000000000000000000000000')
+        settlementPersistence.getBySettlementHash(
+          CHAINS.SEPOLIA,
+          '0x0000000000000000000000000000000000000000000000000000000000000000'
+        )
       ).rejects.toThrow(SettlementNotFoundException)
     })
 
@@ -114,7 +117,7 @@ describe('SettlementPersistence', () => {
 
       await settlementPersistence.addSettlementHash(tx.debits![0].id, settlementHash)
 
-      const debit = await settlementPersistence.getBySettlementHash(settlementHash)
+      const debit = await settlementPersistence.getBySettlementHash(CHAINS.CHIADO, settlementHash)
       expect(debit).toBeDefined()
       expect(debit.transaction).toBeDefined()
     })
