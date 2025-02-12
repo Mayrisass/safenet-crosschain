@@ -11,7 +11,7 @@ import { Job, Queue } from 'bullmq'
 import { Address, encodeFunctionData, Hash, Hex } from 'viem'
 
 import { SmartContractConfig } from '../../libs/config/config.schema'
-import { ChallengePersistence } from '../persistence/challenge.persistence'
+import { ChallengeService } from '../challenge/challenge.service'
 import { ChallengeStatus } from '../persistence/entity/safenet-transaction-challenge.entity'
 import { SafenetTransactionDebitEntity } from '../persistence/entity/safenet-transaction-debit.entity'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
@@ -46,8 +46,8 @@ export class SettlementService implements OnModuleInit {
     readonly configService: ConfigService,
     @Inject(SettlementPersistence)
     private readonly settlementPersistence: SettlementPersistence,
-    @Inject(ChallengePersistence)
-    private readonly challengePersistence: ChallengePersistence,
+    @Inject(ChallengeService)
+    private readonly challengeService: ChallengeService,
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService,
     @Inject(RelayerService)
@@ -125,6 +125,7 @@ export class SettlementService implements OnModuleInit {
    * Handle the SettlementChallenged event
    * @param event The event
    * @throws SettlementNotFoundException
+   * @throws InvalidDebitError
    */
   async handleSettlementChallenged({
     chainId,
@@ -140,12 +141,15 @@ export class SettlementService implements OnModuleInit {
     transactionDate: Date
   }): Promise<void> {
     const debit = await this.settlementPersistence.getBySettlementHash(chainId, settlementHash)
+    if (!debit.transaction.attestationHash) {
+      throw new InvalidDebitError(chainId, debit.transaction.id, debit.index)
+    }
 
     // Mark debit as CHALLENGED
     await this.settlementPersistence.markAsChallenged(debit.id)
 
     // Store the challenge
-    await this.challengePersistence.create({
+    await this.challengeService.storeChallenge({
       debit,
       settlementHash,
       chainId,
@@ -153,6 +157,12 @@ export class SettlementService implements OnModuleInit {
       challengedBy: challenger,
       challengedTxHash: transactionHash,
       challengedAt: transactionDate
+    })
+
+    // Bridge the attestation
+    await this.challengeService.bridgeAttestation({
+      chainId,
+      attestationHash: debit.transaction.attestationHash
     })
   }
 

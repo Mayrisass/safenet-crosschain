@@ -480,15 +480,37 @@ export class TransactionService implements OnModuleInit {
     return tx
   }
 
+  /**
+   * Get a transaction by its safe-tx-hash
+   * @param chainId The chain ID of the transaction
+   * @param safeTxHash The safe-tx-hash of the transaction
+   * @returns The transaction details
+   */
   async getTransactionByHash(chainId: number, safeTxHash: Hash): Promise<TransactionDetailsDTO> {
     const transaction = await this.transactionPersistence.getBySafeTxHash(chainId, safeTxHash)
     return mapTransactionDetails(transaction, this.tokens)
   }
 
+  /**
+   * Get a transaction by its settlement execution tx-hash
+   * @param chainId The chain ID of the transaction
+   * @param settlementTxHash The settlement execution tx-hash of the transaction
+   * @returns The transaction details
+   */
   async getTransactionBySettlementTxHash(chainId: number, settlementTxHash: Hash): Promise<TransactionDetailsDTO> {
     return this.settlementPersistence
       .getByExecutionTxHash(chainId, settlementTxHash)
       .then((settlement) => this.transactionPersistence.getById(settlement.transaction.id))
       .then((tx) => mapTransactionDetails(tx, this.tokens))
+  }
+
+  /**
+   * Get a transaction by its attestation hash
+   * @param attestationHash The attestation hash of the transaction
+   * @returns The transaction details
+   */
+  async getTransactionByAttestationHash(attestationHash: Hash): Promise<TransactionDetailsDTO> {
+    const tx = await this.transactionPersistence.getByAttestationHash(attestationHash)
+    return mapTransactionDetails(tx, this.tokens)
   }
 }

@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, randomHex } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, generateAccount, randomHex } from '@safe-global/safenet-nestjs-shared'
 import { Address, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
@@ -89,22 +89,41 @@ describe('ChallengePersistence', () => {
     await app.close()
   })
 
+  const prepare = async () => {
+    const challengedBy = generateAccount().address
+    const challengedTxHash = randomHex()
+    const challengedAt = new Date()
+    const settlementHash = randomHex()
+    const attestationHash = randomHex()
+
+    // Load transaction in the database
+    const tx = await transactionPersistence.store(DTO)
+
+    const debitId = tx.debits![0].id
+
+    // Store settlement hash
+    await settlementPersistence.addSettlementHash(debitId, settlementHash)
+
+    // Store attestation hash
+    await transactionPersistence.markAsExecuted(tx.id, attestationHash, new Date())
+
+    const debit = await settlementPersistence.getById(debitId)
+
+    return { debit, challengedBy, challengedTxHash, challengedAt, settlementHash, attestationHash }
+  }
+
   describe('create', () => {
     it('should create a new challenge', async () => {
-      const settlementHash = randomHex()
-      const tx = await transactionPersistence.store(DTO)
-      const debitId = tx.debits![0].id
-      await settlementPersistence.addSettlementHash(debitId, settlementHash)
+      const { debit, challengedBy, challengedTxHash, challengedAt, settlementHash } = await prepare()
 
-      const debit = await settlementPersistence.getById(debitId)
       const challenge = {
         debit,
         chainId: debit.chainId,
         status: ChallengeStatus.PENDING,
         settlementHash,
-        challengedBy: PROCESSOR_ADDR,
-        challengedTxHash: randomHex(),
-        challengedAt: new Date()
+        challengedBy,
+        challengedTxHash,
+        challengedAt
       }
       // Create the challenge
       const createdChallenge = await challengePersistence.create(challenge)
@@ -119,9 +138,110 @@ describe('ChallengePersistence', () => {
         chainId: debit.chainId,
         status: ChallengeStatus.PENDING,
         settlementHash: settlementHash!,
-        challengedBy: challenge.challengedBy,
-        challengedTxHash: challenge.challengedTxHash,
-        challengedAt: challenge.challengedAt
+        challengedBy,
+        challengedTxHash,
+        challengedAt
+      })
+    })
+  })
+
+  describe('updateStatus', () => {
+    it('should update the status of a challenge', async () => {
+      const { debit, challengedBy, challengedTxHash, challengedAt, settlementHash } = await prepare()
+
+      const challenge = {
+        debit,
+        chainId: debit.chainId,
+        status: ChallengeStatus.PENDING,
+        settlementHash,
+        challengedBy,
+        challengedTxHash,
+        challengedAt
+      }
+      // Create the challenge
+      const createdChallenge = await challengePersistence.create(challenge)
+
+      // Update the status of the challenge
+      const affected = await challengePersistence.updateStatus(createdChallenge.id, ChallengeStatus.WAITING)
+
+      // Check that the challenge was updated
+      expect(affected).toBe(1)
+      expect(await challengePersistence.getBySettlementHash(debit.chainId, settlementHash)).toMatchObject({
+        chainId: debit.chainId,
+        settlementHash,
+        challengedBy,
+        challengedTxHash,
+        challengedAt,
+        status: ChallengeStatus.WAITING
+      })
+    })
+  })
+
+  describe('getBySettlementHash', () => {
+    it('should return null if the challenge does not exist', async () => {
+      const settlementHash = randomHex()
+      const challenge = await challengePersistence.getBySettlementHash(CHAINS.CHIADO, settlementHash)
+      expect(challenge).toBeNull()
+    })
+
+    it('should get a challenge by its settlement hash', async () => {
+      const { debit, challengedBy, challengedTxHash, challengedAt, settlementHash } = await prepare()
+      const challenge = {
+        debit,
+        chainId: debit.chainId,
+        status: ChallengeStatus.PENDING,
+        settlementHash,
+        challengedBy,
+        challengedTxHash,
+        challengedAt
+      }
+      // Create the challenge
+      await challengePersistence.create(challenge)
+
+      // Get the challenge by its settlement hash
+      const foundChallenge = await challengePersistence.getBySettlementHash(debit.chainId, settlementHash)
+      expect(foundChallenge).toMatchObject({
+        chainId: debit.chainId,
+        settlementHash,
+        challengedBy,
+        challengedTxHash,
+        challengedAt,
+        status: ChallengeStatus.PENDING
+      })
+    })
+  })
+
+  describe('getByAttestationHash', () => {
+    it('should return an empty array if the challenge does not exist', async () => {
+      const attestationHash = randomHex()
+      const challenges = await challengePersistence.getByAttestationHash(attestationHash)
+      expect(challenges).toEqual([])
+    })
+
+    it('should get all challenges by their attestation hash', async () => {
+      const { debit, challengedBy, challengedTxHash, challengedAt, settlementHash, attestationHash } = await prepare()
+      const challenge = {
+        debit,
+        chainId: debit.chainId,
+        status: ChallengeStatus.PENDING,
+        settlementHash,
+        challengedBy,
+        challengedTxHash,
+        challengedAt
+      }
+      // Create the challenge
+      await challengePersistence.create(challenge)
+
+      // Get all challenges by their attestation hash
+      const challenges = await challengePersistence.getByAttestationHash(attestationHash)
+      expect(challenges.length).toBe(1)
+      expect(challenges[0]).toMatchObject({
+        chainId: debit.chainId,
+        status: ChallengeStatus.PENDING,
+        settlementHash,
+        challengedBy,
+        challengedTxHash,
+        challengedAt
       })
     })
   })

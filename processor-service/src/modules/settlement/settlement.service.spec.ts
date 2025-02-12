@@ -13,6 +13,7 @@ import { Job } from 'bullmq'
 import { Address } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
+import { ChallengeService } from '../challenge/challenge.service'
 import { ChallengeStatus } from '../persistence/entity/safenet-transaction-challenge.entity'
 import { SettlementNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
@@ -104,6 +105,7 @@ describe('SettlementService', () => {
   let settlementEventsListener: SettlementEventsListener
   let settlementPersistence: SettlementPersistence
   let transactionPersistence: TransactionPersistence
+  let challengeService: ChallengeService
   let ethereumService: EthereumService
   let relayerService: RelayerService
   let app: INestApplication
@@ -123,6 +125,7 @@ describe('SettlementService', () => {
     settlementEventsListener = app.get<SettlementEventsListener>(SettlementEventsListener)
     settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
+    challengeService = app.get<ChallengeService>(ChallengeService)
     ethereumService = app.get<EthereumService>(EthereumService)
     relayerService = app.get<RelayerService>(RelayerService)
     configService = app.get<ConfigService>(ConfigService)
@@ -430,6 +433,9 @@ describe('SettlementService', () => {
 
       // Handle the SettlementInitiated event
       await settlementEventsListener.onSettlementInit(settlementInitiatedEvent)
+
+      // Mock the challenge service to bridge the attestation
+      jest.spyOn(challengeService, 'bridgeAttestation').mockResolvedValueOnce(randomHex())
 
       // Generate SettlementChallenged event
       const challenger = generateAccount().address

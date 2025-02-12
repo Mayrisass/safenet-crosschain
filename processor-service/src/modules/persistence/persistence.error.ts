@@ -3,6 +3,7 @@ import { DomainException } from '@safe-global/safenet-nestjs-shared'
 import { FindOptionsWhere } from 'typeorm'
 import { Address } from 'viem'
 
+import { SafenetTransactionChallengeEntity } from './entity/safenet-transaction-challenge.entity'
 import { SafenetTransactionDebitEntity } from './entity/safenet-transaction-debit.entity'
 import { SafenetTransactionEntity } from './entity/safenet-transaction.entity'
 
@@ -60,6 +61,14 @@ export class SettlementNotFoundException extends DomainException {
   }
 }
 
+export class ChallengeNotFoundException extends DomainException {
+  constructor(criteria: FindOptionsWhere<SafenetTransactionChallengeEntity>) {
+    super('Challenge not found', {
+      suggestedHttpStatus: HttpStatus.NOT_FOUND,
+      context: { criteria }
+    })
+  }
+}
 export class GuaranteeAlreadyActiveException extends DomainException {
   constructor(safe: Address, guarantee: Address) {
     super('Guarantee already active', {

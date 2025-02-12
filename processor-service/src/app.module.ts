@@ -18,6 +18,7 @@ import { DbModule } from './libs/db/db.module'
 import { AccountModule } from './modules/account/account.module'
 import { AllowanceModule } from './modules/allowance/allowance.module'
 import { BalanceModule } from './modules/balance/balance.module'
+import { ChallengeModule } from './modules/challenge/challenge.module'
 import { JSONRPCModule } from './modules/json-rpc/json-rpc.module'
 import { PersistenceModule } from './modules/persistence/persistence.module'
 import { SettlementModule } from './modules/settlement/settlement.module'
@@ -78,6 +79,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module'
     AccountModule,
     AllowanceModule,
     BalanceModule,
+    ChallengeModule,
     PersistenceModule,
     JSONRPCModule,
     TransactionModule,

@@ -32,7 +32,7 @@ export class SettlementService {
   private readonly logger = new Logger(SettlementService.name)
 
   private readonly chainIds: Array<number>
-  private readonly homechain: number
+  private readonly homeChain: number
   private readonly validatorAccount: { privateKey: Hex; address: Address }
   private readonly safenetProtocolGuarantees: SmartContractConfig
   private readonly settlementEngine: Record<number, SettlementEngineConfig>
@@ -49,7 +49,7 @@ export class SettlementService {
     private readonly relayerService: RelayerService
   ) {
     this.chainIds = configService.getOrThrow<number[]>('chains')
-    this.homechain = configService.getOrThrow<number>('home_chain')
+    this.homeChain = configService.getOrThrow<number>('home_chain')
     const validatorPK = configService.getOrThrow<Hex>('validator.private_key')
     this.validatorAccount = {
       privateKey: validatorPK,
@@ -325,7 +325,7 @@ export class SettlementService {
 
     // Load fee config from Safenet Protocol Guarantees
     const [feeBeneficiary, flat, ratio] = await this.ethereumService.readContract({
-      chainId: this.homechain,
+      chainId: this.homeChain,
       address: this.safenetProtocolGuarantees.address,
       abi: SafenetProtocolGuaranteesAbi,
       method: 'fees',

@@ -4,11 +4,12 @@ import { OmitDBKeysRecursively } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 import { Hash } from 'viem'
 
-import { SafenetTransactionChallengeEntity } from './entity/safenet-transaction-challenge.entity'
+import { ChallengeStatus, SafenetTransactionChallengeEntity } from './entity/safenet-transaction-challenge.entity'
 
 @Injectable()
 export class ChallengePersistence {
   private logger: Logger = new Logger(ChallengePersistence.name)
+
   constructor(
     @InjectRepository(SafenetTransactionChallengeEntity)
     private readonly challengeRepository: Repository<SafenetTransactionChallengeEntity>
@@ -26,10 +27,39 @@ export class ChallengePersistence {
     return entity
   }
 
+  /**
+   * Update the status of a challenge
+   * @param challengeId The ID of the challenge
+   * @param status The new status of the challenge
+   * @returns The number of affected rows
+   */
+  async updateStatus(challengeId: string, status: ChallengeStatus): Promise<number> {
+    const result = await this.challengeRepository.update(challengeId, { status })
+    return result.affected ?? 0
+  }
+
+  /**
+   * Get a challenge by its settlement hash
+   * @param chainId The chain ID of the challenge
+   * @param settlementHash The settlement hash of the challenge
+   * @returns The challenge
+   */
   async getBySettlementHash(chainId: number, settlementHash: Hash): Promise<SafenetTransactionChallengeEntity | null> {
     const challenge = await this.challengeRepository.findOne({
       where: { settlementHash, chainId }
     })
     return challenge
+  }
+
+  /**
+   * Get all challenges by their attestation hash
+   * @param attestationHash The attestation hash of the transaction
+   * @returns The challenges
+   */
+  async getByAttestationHash(attestationHash: Hash): Promise<SafenetTransactionChallengeEntity[]> {
+    const challenges = await this.challengeRepository.find({
+      where: { debit: { transaction: { attestationHash } } }
+    })
+    return challenges
   }
 }

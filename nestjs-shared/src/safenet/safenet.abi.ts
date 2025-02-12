@@ -34,6 +34,7 @@ const SafenetSetupAbi = parseAbi(['function optIn()'] as const)
 
 const EntryPointAbi = parseAbi([
   'function executeSafenetAction(SafeTx calldata safeTx, Spend[] calldata spends, Debit[] calldata debits, Record[] calldata records, address liquidityProvider) external nonpayable',
+  'function sendAttestation(bytes32 attestationHash) external payable',
   'event SafenetAttestation(bytes32 indexed attestationHash, AttestationV1 attestation)',
   'struct SafeTx { address safe; address to; uint256 value; bytes data; uint8 operation; uint256 safeTxGas; uint256 baseGas; uint256 gasPrice; address gasToken; address refundReceiver; bytes signatures; }',
   ...AttestationV1Struct
@@ -57,6 +58,12 @@ const SafenetProtocolGuaranteesAbi = parseAbi([
   'function fees(uint256 chainId, address token) external view returns (address beneficiary, uint256 flat, uint256 ratio)'
 ])
 
+const SafenetAttestationHandlerAbi = parseAbi(['event SafenetAttestationRecorded(bytes32 attestationHash)'])
+
+const MessageSenderAbi = parseAbi([
+  'function getMessageFee(uint256 chainId, address to, bytes calldata data) external view returns (uint256)'
+])
+
 export {
   AttestationV1Struct,
   SettlementStruct,
@@ -65,5 +72,7 @@ export {
   SettlementEngineAbi,
   SafenetProtocolGuaranteesAbi,
   GuaranteeEngineAbi,
-  SafenetSetupAbi
+  SafenetSetupAbi,
+  SafenetAttestationHandlerAbi,
+  MessageSenderAbi
 }
