@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "@chainlink/contracts-ccip": "^1.5.1-beta.0",
-    "@openzeppelin/contracts": "^5.1.0",
+    "@openzeppelin/contracts": "^5.2.0",
     "@safe-global/safe-contracts": "^1.4.1-2",
     "ethers": "^6.13.5",
     "hardhat-deploy": "^0.14.0"
@@ -35,10 +35,10 @@
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
     "@nomicfoundation/hardhat-ethers": "^3.0.8",
     "@safe-global/mock-contract": "^4.1.0",
-    "@safe-global/safe-singleton-factory": "^1.0.38",
+    "@safe-global/safe-singleton-factory": "^1.0.39",
     "@safe-global/safenet-nestjs-shared": "file:../nestjs-shared",
-    "dotenv": "^16.4.5",
-    "hardhat": "^2.22.16",
+    "dotenv": "^16.4.7",
+    "hardhat": "^2.22.18",
     "yaml": "^2.7.0",
     "solhint": "^5.0.5",
     "solhint-plugin-prettier": "^0.1.0"
