@@ -68,7 +68,8 @@ const config: HardhatUserConfig = {
   },
   deterministicDeployment,
   gasReporter: {
-    enabled: Boolean(process.env.SAFENET_CONTRACTS_REPORT_GAS)
+    enabled: Boolean(process.env.SAFENET_CONTRACTS_REPORT_GAS),
+    excludeContracts: ['test', 'mock']
   },
   paths: {
     sources: 'src'

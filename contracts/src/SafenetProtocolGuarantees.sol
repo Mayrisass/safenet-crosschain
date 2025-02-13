@@ -58,20 +58,16 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
      * @inheritdoc ISafenetProtocolGuarantees
      */
     function finalizeFeeUpdate(uint256 chainId, address token) external {
-        // Store the storage pointer in memory
-        ScheduledFeeConfigUpdate storage update = scheduledFeeUpdates[chainId][token];
-        uint256 validAt = update.validAt;
+        ScheduledFeeConfigUpdate memory config = scheduledFeeUpdates[chainId][token];
 
-        require(validAt != 0, FeeUpdateNotScheduled());
-        require(validAt <= block.timestamp, FeeUpdateNotReadyYet(block.timestamp, validAt));
+        require(config.validAt != 0, FeeUpdateNotScheduled());
+        require(config.validAt <= block.timestamp, FeeUpdateNotReadyYet(block.timestamp, config.validAt));
 
-        // Cache the fee config in memory
-        FeeConfig memory newFeeConfig = update.newFeeConfig;
-        fees[chainId][token] = newFeeConfig;
+        fees[chainId][token] = config.newFeeConfig;
 
         delete scheduledFeeUpdates[chainId][token];
 
-        emit FeeSet(chainId, token, newFeeConfig);
+        emit FeeSet(chainId, token, config.newFeeConfig);
     }
 
     /**
@@ -136,7 +132,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
         require(spendSum == debitSum, InvalidSpendSum(spendSum, debitSum));
 
         provenAttestations[attestationHandle.attestationHash] = true;
-        emit ProtocolGuaranteeProven(attestationHandle.attestationHash);
+        emit ProtocolGuaranteesProven(attestationHandle.attestationHash);
     }
 
     /**

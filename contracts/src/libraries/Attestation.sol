@@ -185,10 +185,45 @@ library Attestation {
      * @notice Returns the domain separator for the Home Chain contract, as defined in the EIP-712 standard.
      * @param homeChainId The chain ID of the home chain.
      * @param attestationHandler The address of the attestation handler contract.
-     * @return bytes32 The domain separator hash.
+     * @return domainSeparator The domain separator hash.
      */
-    function getDomainSeparator(uint256 homeChainId, address attestationHandler) internal pure returns (bytes32) {
-        return keccak256(abi.encode(DOMAIN_SEPARATOR_TYPEHASH, homeChainId, attestationHandler));
+    function getDomainSeparator(
+        uint256 homeChainId,
+        address attestationHandler
+    ) internal pure returns (bytes32 domainSeparator) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(abi.encode(DOMAIN_SEPARATOR_TYPEHASH, homeChainId, attestationHandler));
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, DOMAIN_SEPARATOR_TYPEHASH)
+            mstore(add(data, 0x20), homeChainId)
+            mstore(add(data, 0x40), attestationHandler)
+            // Hash the packed data (0x60 = 96 bytes total)
+            domainSeparator := keccak256(data, 0x60)
+        }
+        /* solhint-enable no-inline-assembly */
+    }
+
+    /**
+     * @notice Returns the hash of the spend.
+     * @param spend The spend information.
+     * @return hash The hash of the spend.
+     */
+    function hashSpend(Spend memory spend) internal pure returns (bytes32 hash) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(abi.encode(SPEND_TYPEHASH, spend.token, spend.amount));
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, SPEND_TYPEHASH)
+            mstore(add(data, 0x20), mload(spend)) // token
+            mstore(add(data, 0x40), mload(add(spend, 0x20))) // amount
+            // Hash the packed data (0x60 = 96 bytes total)
+            hash := keccak256(data, 0x60)
+        }
+        /* solhint-enable no-inline-assembly */
+        return hash;
     }
 
     /**
@@ -199,29 +234,38 @@ library Attestation {
     function hashSpends(Spend[] memory spends) internal pure returns (bytes32) {
         bytes32[] memory hashes = new bytes32[](spends.length);
         for (uint256 i = 0; i < spends.length; i++) {
-            hashes[i] = keccak256(abi.encode(SPEND_TYPEHASH, spends[i].token, spends[i].amount));
+            hashes[i] = hashSpend(spends[i]);
         }
-        return keccak256(abi.encodePacked(hashes));
+        return encodePackedHash(hashes);
     }
 
     /**
      * @notice Returns the hash of the debit.
      * @param debit The debit information.
-     * @return The hash of the debit.
+     * @return hash The hash of the debit.
      */
-    function hashDebit(Attestation.Debit memory debit) internal pure returns (bytes32) {
-        return
-            keccak256(
-                abi.encode(
-                    Attestation.DEBIT_TYPEHASH,
-                    debit.chainId,
-                    debit.safe,
-                    debit.token,
-                    debit.amount,
-                    debit.feeBeneficiary,
-                    debit.feeAmount
-                )
-            );
+    function hashDebit(Debit memory debit) internal pure returns (bytes32 hash) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(
+        //     abi.encode(
+        //         DEBIT_TYPEHASH, debit.chainId, debit.safe, debit.token, debit.amount, debit.feeBeneficiary, debit.feeAmount
+        //     )
+        // );
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, DEBIT_TYPEHASH)
+            mstore(add(data, 0x20), mload(debit)) // chainId
+            mstore(add(data, 0x40), mload(add(debit, 0x20))) // safe
+            mstore(add(data, 0x60), mload(add(debit, 0x40))) // token
+            mstore(add(data, 0x80), mload(add(debit, 0x60))) // amount
+            mstore(add(data, 0xa0), mload(add(debit, 0x80))) // feeBeneficiary
+            mstore(add(data, 0xc0), mload(add(debit, 0xa0))) // feeAmount
+            // Hash the packed data (0xe0 = 224 bytes total)
+            hash := keccak256(data, 0xe0)
+        }
+        /* solhint-enable no-inline-assembly */
+        return hash;
     }
 
     /**
@@ -234,7 +278,31 @@ library Attestation {
         for (uint256 i = 0; i < debits.length; i++) {
             hashes[i] = hashDebit(debits[i]);
         }
-        return keccak256(abi.encodePacked(hashes));
+        return encodePackedHash(hashes);
+    }
+
+    /**
+     * @notice Returns the hash of the record.
+     * @param record The record information.
+     * @return hash The hash of the record.
+     */
+    function hashRecord(Record memory record) internal pure returns (bytes32 hash) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(abi.encode(RECORD_TYPEHASH, record.kind, record.recorder, keccak256(record.data)));
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, RECORD_TYPEHASH)
+            mstore(add(data, 0x20), mload(record)) // kind
+            mstore(add(data, 0x40), mload(add(record, 0x20))) // recorder
+            let recordDataPtr := mload(add(record, 0x40)) //  as data is in bytes, we get the offset
+            let recordDataLength := mload(recordDataPtr) // get the length of the data
+            mstore(add(data, 0x60), keccak256(add(recordDataPtr, 0x20), recordDataLength)) // hashed data
+            // Hash the packed data (0x80 = 128 bytes total)
+            hash := keccak256(data, 0x80)
+        }
+        /* solhint-enable no-inline-assembly */
+        return hash;
     }
 
     /**
@@ -245,11 +313,56 @@ library Attestation {
     function hashRecords(Record[] memory records) internal pure returns (bytes32) {
         bytes32[] memory hashes = new bytes32[](records.length);
         for (uint256 i = 0; i < records.length; i++) {
-            hashes[i] = keccak256(
-                abi.encode(RECORD_TYPEHASH, records[i].kind, records[i].recorder, keccak256(records[i].data))
-            );
+            hashes[i] = hashRecord(records[i]);
         }
-        return keccak256(abi.encodePacked(hashes));
+        return encodePackedHash(hashes);
+    }
+
+    /**
+     * @notice Returns the hash of the packed data.
+     * @param hashes The array of hashes to be packed.
+     * @return hash The hash of the packed data.
+     */
+    function encodePackedHash(bytes32[] memory hashes) internal pure returns (bytes32 hash) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(abi.encodePacked(hashes));
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            for {
+                let i := 0
+            } lt(i, mload(hashes)) {
+                i := add(i, 1)
+            } {
+                mstore(add(data, mul(i, 0x20)), mload(add(hashes, mul(add(i, 1), 0x20))))
+            }
+            // Hash the packed data
+            hash := keccak256(data, mul(mload(hashes), 0x20))
+        }
+        /* solhint-enable no-inline-assembly */
+        return hash;
+    }
+
+    /**
+     * @notice Returns the EIP712 hash of the packed data.
+     * @param domainSeparator The domain separator hash.
+     * @param toHash The data to be hashed.
+     * @return hash The EIP712 hash of the packed data.
+     */
+    function eip712Hash(bytes32 domainSeparator, bytes32 toHash) internal pure returns (bytes32 hash) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, toHash))
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            // Store 0x1901 as 2 bytes at the start
+            mstore(data, shl(240, 0x1901))
+            mstore(add(data, 0x02), domainSeparator)
+            mstore(add(data, 0x22), toHash)
+            // Hash the packed data (0x42 = 66 bytes total: 2 + 32 + 32)
+            hash := keccak256(data, 0x42)
+        }
+        /* solhint-enable no-inline-assembly */
     }
 
     /**
@@ -261,20 +374,41 @@ library Attestation {
      *      Also we could use assembly for better gas efficiency.
      */
     function getAttestationHash(bytes32 domainSeparator, V1 memory attestation) internal pure returns (bytes32) {
-        bytes32 hash = keccak256(
-            abi.encode(
-                ATTESTATION_TYPEHASH,
-                attestation.entryPoint,
-                attestation.safe,
-                attestation.timestamp,
-                attestation.safeTxHash,
-                attestation.liquidityProvider,
-                hashSpends(attestation.spends),
-                hashDebits(attestation.debits),
-                hashRecords(attestation.records)
-            )
-        );
-        return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
+        bytes32 hash;
+        bytes32 spendsHash = hashSpends(attestation.spends);
+        bytes32 debitsHash = hashDebits(attestation.debits);
+        bytes32 recordsHash = hashRecords(attestation.records);
+        /* solhint-disable no-inline-assembly */
+        // keccak256(
+        //     abi.encode(
+        //         ATTESTATION_TYPEHASH,
+        //         attestation.entryPoint,
+        //         attestation.safe,
+        //         attestation.timestamp,
+        //         attestation.safeTxHash,
+        //         attestation.liquidityProvider,
+        //         hashSpends(attestation.spends),
+        //         hashDebits(attestation.debits),
+        //         hashRecords(attestation.records)
+        //     )
+        // );
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, ATTESTATION_TYPEHASH)
+            mstore(add(data, 0x20), mload(attestation)) // entryPoint
+            mstore(add(data, 0x40), mload(add(attestation, 0x20))) // safe
+            mstore(add(data, 0x60), mload(add(attestation, 0x40))) // timestamp
+            mstore(add(data, 0x80), mload(add(attestation, 0x60))) // safeTxHash
+            mstore(add(data, 0xa0), mload(add(attestation, 0x80))) // liquidityProvider
+            mstore(add(data, 0xc0), spendsHash) // spendsHash
+            mstore(add(data, 0xe0), debitsHash) // debitsHash
+            mstore(add(data, 0x100), recordsHash) // recordsHash
+            // Hash the packed data (0x120 = 288 bytes total)
+            hash := keccak256(data, 0x120)
+        }
+        /* solhint-enable no-inline-assembly */
+        return eip712Hash(domainSeparator, hash);
     }
 
     /**
@@ -283,19 +417,37 @@ library Attestation {
      * @return The partial attestation hash.
      */
     function getAttestationHeaderHash(AttestationHeader memory attestation) internal pure returns (bytes32) {
-        bytes32 hash = keccak256(
-            abi.encode(
-                ATTESTATION_TYPEHASH,
-                attestation.entryPoint,
-                attestation.safe,
-                attestation.timestamp,
-                attestation.safeTxHash,
-                attestation.liquidityProvider,
-                attestation.spendsRoot,
-                attestation.debitsRoot,
-                attestation.recordsRoot
-            )
-        );
-        return keccak256(abi.encodePacked(bytes2(0x1901), attestation.domainSeparator, hash));
+        bytes32 hash;
+        /* solhint-disable no-inline-assembly */
+        // keccak256(
+        //     abi.encode(
+        //         ATTESTATION_TYPEHASH,
+        //         attestation.entryPoint,
+        //         attestation.safe,
+        //         attestation.timestamp,
+        //         attestation.safeTxHash,
+        //         attestation.liquidityProvider,
+        //         attestation.spendsRoot,
+        //         attestation.debitsRoot,
+        //         attestation.recordsRoot
+        //     )
+        // );
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, ATTESTATION_TYPEHASH)
+            mstore(add(data, 0x20), mload(add(attestation, 0x20))) // entryPoint
+            mstore(add(data, 0x40), mload(add(attestation, 0x40))) // safe
+            mstore(add(data, 0x60), mload(add(attestation, 0x60))) // timestamp
+            mstore(add(data, 0x80), mload(add(attestation, 0x80))) // safeTxHash
+            mstore(add(data, 0xa0), mload(add(attestation, 0xa0))) // liquidityProvider
+            mstore(add(data, 0xc0), mload(add(attestation, 0xc0))) // spendsRoot
+            mstore(add(data, 0xe0), mload(add(attestation, 0xe0))) // debitsRoot
+            mstore(add(data, 0x100), mload(add(attestation, 0x100))) // recordsRoot
+            // Hash the packed data (0x120 = 288 bytes total)
+            hash := keccak256(data, 0x120)
+        }
+        /* solhint-enable no-inline-assembly */
+        return eip712Hash(attestation.domainSeparator, hash);
     }
 }

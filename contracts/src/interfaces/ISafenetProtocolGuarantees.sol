@@ -59,7 +59,7 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
      * @notice Event emitted when a protocol guarantee is proven.
      * @param attestationHash The hash of the attestation.
      */
-    event ProtocolGuaranteeProven(bytes32 attestationHash);
+    event ProtocolGuaranteesProven(bytes32 attestationHash);
 
     /**
      * @notice Attempt to prove a protocol guarantee that has already been proven.

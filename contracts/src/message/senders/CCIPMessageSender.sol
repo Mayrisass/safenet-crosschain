@@ -71,14 +71,22 @@ contract CCIPMessageSender is IMessageSender {
      */
     function sendMessage(uint256 chainId, address to, bytes memory data) external payable {
         bytes memory dataWithMsgSender = abi.encode(data, msg.sender);
+        bytes memory _to;
+        /* solhint-disable no-inline-assembly */
+        assembly ("memory-safe") {
+            // assembly for abi.encode(to)
+            mstore(_to, 0x20) // length of to
+            mstore(add(_to, 0x20), to) // to address
+        }
+        /* solhint-enable no-inline-assembly */
         if (chainId == block.chainid) {
             // current chain id
             IMessageReceiver(to).receiveMessage(chainId, msg.sender, dataWithMsgSender);
-            emit LocalMessageSent(abi.encode(to));
+            emit LocalMessageSent(_to);
         } else {
             uint64 destinationChainSelector = CHAIN_SELECTORS[chainId];
             Client.EVM2AnyMessage memory message = Client.EVM2AnyMessage({
-                receiver: abi.encode(to),
+                receiver: _to,
                 data: dataWithMsgSender,
                 tokenAmounts: new Client.EVMTokenAmount[](0),
                 extraArgs: bytes(""), // TODO: Need to update this based on gas usage.

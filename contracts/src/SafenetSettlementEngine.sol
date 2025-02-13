@@ -63,12 +63,6 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
     SettlementEngineParams public settlementEngineParams;
 
     /**
-     * @notice The address of the settlement receiver. The receiver is the address
-     *         which will receive the debited amount and the collateral in case of a successful settlement.
-     */
-    address public immutable SETTLEMENT_RECEIVER;
-
-    /**
      * @notice The address of the attestation handler.
      */
     address public immutable ATTESTATION_HANDLER;
@@ -133,9 +127,10 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @inheritdoc ISettlementEngine
      */
     function init(Settlement.V1Header memory settlement) external payable onlyWithCollateral {
+        SettlementEngineParams memory params = settlementEngineParams;
         require(
             block.timestamp > settlement.attestationTimestamp &&
-                block.timestamp < settlement.attestationTimestamp + settlementEngineParams.initPeriod,
+                block.timestamp < settlement.attestationTimestamp + params.initPeriod,
             InvalidAttestationTimestamp()
         );
         bytes32 settlementHash = Settlement.getSettlementHeaderHash(
@@ -145,7 +140,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
 
         require(_settlements[settlementHash].finalizedAt == 0, SettlementAlreadyInitialized());
         _settlements[settlementHash] = SettlementState({
-            finalizedAt: block.timestamp + settlementEngineParams.challengePeriod,
+            finalizedAt: block.timestamp + params.challengePeriod,
             initiator: msg.sender,
             status: Settlement.State.INITIALIZED,
             challenger: address(0)
@@ -158,12 +153,13 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @inheritdoc ISettlementEngine
      */
     function challenge(bytes32 settlementHash) external payable onlyWithCollateral {
-        require(_settlements[settlementHash].status == Settlement.State.INITIALIZED, InvalidStateForChallenge());
-        require(block.timestamp < _settlements[settlementHash].finalizedAt, SettlementAlreadyFinalized());
+        SettlementState memory settlement = _settlements[settlementHash];
+        require(settlement.status == Settlement.State.INITIALIZED, InvalidStateForChallenge());
+        require(block.timestamp < settlement.finalizedAt, SettlementAlreadyFinalized());
 
         _settlements[settlementHash] = SettlementState({
             finalizedAt: block.timestamp + settlementEngineParams.proofPeriod,
-            initiator: _settlements[settlementHash].initiator,
+            initiator: settlement.initiator,
             challenger: msg.sender,
             status: Settlement.State.CHALLENGED
         });
@@ -184,17 +180,16 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
             Settlement.getDomainSeparator(block.chainid, address(this)),
             settlement
         );
+        SettlementState memory settlementState = _settlements[settlementHash];
 
-        Settlement.State settlementStatus = _settlements[settlementHash].status;
         require(
-            settlementStatus == Settlement.State.INITIALIZED || settlementStatus == Settlement.State.PROVEN,
+            settlementState.status == Settlement.State.INITIALIZED || settlementState.status == Settlement.State.PROVEN,
             InvalidStateForExecution()
         );
 
-        uint256 settlementFinalizedAt = _settlements[settlementHash].finalizedAt;
         require(
-            block.timestamp >= settlementFinalizedAt &&
-                block.timestamp <= settlementFinalizedAt + settlementEngineParams.executionPeriod,
+            block.timestamp >= settlementState.finalizedAt &&
+                block.timestamp <= settlementState.finalizedAt + settlementEngineParams.executionPeriod,
             InvalidExecutionPeriod()
         );
 
@@ -202,7 +197,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
 
         // Transfer the amount to the receiver. If the settlement was challenged,
         // the challenger's collateral is returned to the receiver.
-        bool wasChallenged = _settlements[settlementHash].challenger != address(0);
+        bool wasChallenged = settlementState.challenger != address(0);
         _returnCollateral(_settlements[settlementHash].initiator, wasChallenged);
 
         // Transfer the settlement amount to the receiver
@@ -234,16 +229,17 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @inheritdoc ISettlementEngine
      */
     function finishChallenge(bytes32 settlementHash) external {
-        require(_settlements[settlementHash].status == Settlement.State.CHALLENGED, InvalidStateForChallengeFinish());
+        SettlementState memory settlement = _settlements[settlementHash];
+        require(settlement.status == Settlement.State.CHALLENGED, InvalidStateForChallengeFinish());
         require(
-            block.timestamp >= _settlements[settlementHash].finalizedAt &&
-                block.timestamp <= _settlements[settlementHash].finalizedAt + settlementEngineParams.executionPeriod,
+            block.timestamp >= settlement.finalizedAt &&
+                block.timestamp <= settlement.finalizedAt + settlementEngineParams.executionPeriod,
             InvalidExecutionPeriod()
         );
 
         _settlements[settlementHash].status = Settlement.State.INVALID;
 
-        _returnCollateral(_settlements[settlementHash].challenger, true);
+        _returnCollateral(settlement.challenger, true);
         emit SettlementInvalidated(settlementHash);
     }
 
@@ -305,12 +301,12 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @param settlementHash The hash of the settlement
      */
     function _proveSettlement(bytes32 settlementHash) internal {
+        SettlementState memory settlement = _settlements[settlementHash];
         require(
-            _settlements[settlementHash].status == Settlement.State.CHALLENGED ||
-                _settlements[settlementHash].status == Settlement.State.INITIALIZED,
+            settlement.status == Settlement.State.CHALLENGED || settlement.status == Settlement.State.INITIALIZED,
             InvalidStateForProof()
         );
-        require(block.timestamp < _settlements[settlementHash].finalizedAt, InvalidProofPeriod());
+        require(block.timestamp < settlement.finalizedAt, InvalidProofPeriod());
 
         _settlements[settlementHash].status = Settlement.State.PROVEN;
         _settlements[settlementHash].finalizedAt = block.timestamp;
@@ -325,7 +321,13 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
         require(chainId == HOME_CHAIN_ID, InvalidSourceChainIdForCrossChainMessage());
         require(from == ATTESTATION_HANDLER, InvalidSender(from));
         require(data.length == 32, InvalidCrossChainMessageDataLength());
-        bytes32 settlementHash = abi.decode(data, (bytes32));
+        bytes32 settlementHash;
+        /* solhint-disable no-inline-assembly */
+        // abi.decode(data, (bytes32));
+        assembly ("memory-safe") {
+            settlementHash := mload(add(data, 32))
+        }
+        /* solhint-enable no-inline-assembly */
         _proveSettlement(settlementHash);
     }
 

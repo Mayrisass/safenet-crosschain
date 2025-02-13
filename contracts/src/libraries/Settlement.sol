@@ -79,10 +79,46 @@ library Settlement {
      * @notice Returns the domain separator, as defined in the EIP-712 standard.
      * @param chainId The chain ID of the chain.
      * @param settlementEngine The address of the settlement engine contract.
-     * @return bytes32 The domain separator hash.
+     * @return domainSeparator The domain separator hash.
      */
-    function getDomainSeparator(uint256 chainId, address settlementEngine) internal pure returns (bytes32) {
-        return keccak256(abi.encode(DOMAIN_SEPARATOR_TYPEHASH, chainId, settlementEngine));
+    function getDomainSeparator(
+        uint256 chainId,
+        address settlementEngine
+    ) internal pure returns (bytes32 domainSeparator) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(abi.encode(DOMAIN_SEPARATOR_TYPEHASH, chainId, settlementEngine));
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, DOMAIN_SEPARATOR_TYPEHASH)
+            mstore(add(data, 0x20), chainId)
+            mstore(add(data, 0x40), settlementEngine)
+            // Hash the packed data (0x60 = 96 bytes total)
+            domainSeparator := keccak256(data, 0x60)
+        }
+        /* solhint-enable no-inline-assembly */
+    }
+
+    /**
+     * @notice Returns the EIP712 hash of the packed data.
+     * @param domainSeparator The domain separator hash.
+     * @param toHash The data to be hashed.
+     * @return hash The EIP712 hash of the packed data.
+     */
+    function eip712Hash(bytes32 domainSeparator, bytes32 toHash) internal pure returns (bytes32 hash) {
+        /* solhint-disable no-inline-assembly */
+        // keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, toHash))
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            // Store 0x1901 as 2 bytes at the start
+            mstore(data, shl(240, 0x1901))
+            mstore(add(data, 0x02), domainSeparator)
+            mstore(add(data, 0x22), toHash)
+            // Hash the packed data (0x42 = 66 bytes total: 2 + 32 + 32)
+            hash := keccak256(data, 0x42)
+        }
+        /* solhint-enable no-inline-assembly */
     }
 
     /**
@@ -94,17 +130,22 @@ library Settlement {
      *      Also we could use assembly for better gas efficiency.
      */
     function getSettlementHash(bytes32 domainSeparator, V1 memory settlement) internal pure returns (bytes32) {
-        bytes32 hash = keccak256(
-            abi.encode(
-                SETTLEMENT_TYPEHASH,
-                settlement.attestationHash,
-                settlement.attestationTimestamp,
-                settlement.debitIndex,
-                Attestation.hashDebit(settlement.debit),
-                settlement.liquidityProvider
-            )
-        );
-        return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
+        bytes32 hash;
+        bytes32 debitHash = Attestation.hashDebit(settlement.debit);
+        /* solhint-disable no-inline-assembly */
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, SETTLEMENT_TYPEHASH)
+            mstore(add(data, 0x20), mload(settlement)) // attestationHash
+            mstore(add(data, 0x40), mload(add(settlement, 0x20))) // attestationTimestamp
+            mstore(add(data, 0x60), mload(add(settlement, 0x40))) // debitIndex
+            mstore(add(data, 0x80), debitHash) // debitHash
+            mstore(add(data, 0xa0), mload(add(settlement, 0x80))) // liquidityProvider
+            hash := keccak256(data, 0xc0)
+        }
+        /* solhint-enable no-inline-assembly */
+        return eip712Hash(domainSeparator, hash);
     }
 
     /**
@@ -119,17 +160,21 @@ library Settlement {
         bytes32 domainSeparator,
         V1Header memory settlement
     ) internal pure returns (bytes32) {
-        bytes32 hash = keccak256(
-            abi.encode(
-                SETTLEMENT_TYPEHASH,
-                settlement.attestationHash,
-                settlement.attestationTimestamp,
-                settlement.debitIndex,
-                settlement.debitRootHash,
-                settlement.liquidityProvider
-            )
-        );
-        return keccak256(abi.encodePacked(bytes2(0x1901), domainSeparator, hash));
+        bytes32 hash;
+        /* solhint-disable no-inline-assembly */
+        assembly ("memory-safe") {
+            // Create the hash data
+            let data := mload(0x40)
+            mstore(data, SETTLEMENT_TYPEHASH)
+            mstore(add(data, 0x20), mload(settlement)) // attestationHash
+            mstore(add(data, 0x40), mload(add(settlement, 0x20))) // attestationTimestamp
+            mstore(add(data, 0x60), mload(add(settlement, 0x40))) // debitIndex
+            mstore(add(data, 0x80), mload(add(settlement, 0x60))) // debitRootHash
+            mstore(add(data, 0xa0), mload(add(settlement, 0x80))) // liquidityProvider
+            hash := keccak256(data, 0xc0)
+        }
+        /* solhint-enable no-inline-assembly */
+        return eip712Hash(domainSeparator, hash);
     }
 
     /**

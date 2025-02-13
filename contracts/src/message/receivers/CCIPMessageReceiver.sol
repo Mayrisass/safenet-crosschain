@@ -87,11 +87,18 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
         address /* from */,
         bytes memory data
     ) external onlyTrustedSender(chainId) {
+        bytes memory msgSender;
+        /* solhint-disable no-inline-assembly */
+        assembly ("memory-safe") {
+            mstore(msgSender, 0x20) // length
+            mstore(add(msgSender, 0x20), caller()) // msg.sender
+        }
+        /* solhint-enable no-inline-assembly */
         _processReceivedMessage(
             Client.Any2EVMMessage({
                 messageId: bytes32(0),
                 sourceChainSelector: CHAIN_SELECTORS[chainId],
-                sender: abi.encode(msg.sender),
+                sender: msgSender,
                 data: data,
                 destTokenAmounts: new Client.EVMTokenAmount[](0)
             })
@@ -102,6 +109,16 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
      * @inheritdoc CCIPReceiver
      */
     function _ccipReceive(Client.Any2EVMMessage memory message) internal override {
+        address messageSender;
+        /* solhint-disable no-inline-assembly */
+        assembly ("memory-safe") {
+            // assembly for abi.decode(message.sender, (address))
+            // mload(add(message, 0x40)) = offset of message.sender
+            // add(mload(add(message, 0x40)), 0x20) = offset of message.sender data part (skipping length)
+            messageSender := mload(add(mload(add(message, 0x40)), 0x20))
+        }
+        /* solhint-enable no-inline-assembly */
+        require(messageSender == MESSAGE_SENDERS[message.sourceChainSelector], InvalidSender());
         _processReceivedMessage(message);
     }
 
@@ -111,10 +128,6 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
      * @dev Decodes the incoming message and calls the processMessageFromReceiver function of the `to` address.
      */
     function _processReceivedMessage(Client.Any2EVMMessage memory message) internal {
-        address messageSender = abi.decode(message.sender, (address));
-
-        require(messageSender == MESSAGE_SENDERS[message.sourceChainSelector], InvalidSender());
-
         (bytes memory toAndData, address from) = abi.decode(message.data, (bytes, address));
         (address to, bytes memory data) = abi.decode(toAndData, (address, bytes));
         // Here we are not checking the `to` address, as we trust the sender to provide the correct address.

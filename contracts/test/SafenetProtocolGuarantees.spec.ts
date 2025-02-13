@@ -337,7 +337,7 @@ describe('SafenetProtocolGuarantees', function () {
         .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
 
       await expect(protocolGuarantees.prove(attestationHandleV1, data))
-        .to.emit(protocolGuarantees, 'ProtocolGuaranteeProven')
+        .to.emit(protocolGuarantees, 'ProtocolGuaranteesProven')
         .withArgs(attestationHandleV1.attestationHash)
     })
 
