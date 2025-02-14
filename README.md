@@ -20,4 +20,5 @@ This repository contains code for the Safenet project.
 - [Overview](./contracts/README.md)
 - [Governance](./contracts/docs/dao_governance.md)
 - [Flow](./contracts/docs/flow.md)
+- [Time Periods](./contracts/docs/time_periods.md)
 - [Assumption & Worst Case Scenarios](./contracts/docs/assumption.md)

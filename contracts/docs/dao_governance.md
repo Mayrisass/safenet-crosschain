@@ -4,7 +4,11 @@
 Safenet governance is executed on the home chain, where governance oversees several smart contracts responsible for managing user and protocol guarantees. Additionally, it maintains control over contracts deployed on execution and settlement chains, albeit indirectly through the **Attestation Handler**, which ensures that these contracts are properly enabled within the challenge flow.
 
 ## Attestation Handler
-The **Attestation Handler** plays a crucial role in managing governance updates. The DAO retains the authority to update both the **Protocol Guarantees** and the **User Guarantee Handler**, though these updates are subject to predefined delays to ensure stability and security.
+The **Attestation Handler** plays a crucial role in managing governance updates. The DAO retains the authority to update both the **Protocol Guarantees** and the **User Guarantee Handler**, though these updates are subject to predefined delays to ensure stability and security. The DAO is also responsible for updating the **Entrypoint** and **Settlement Channel** (which contains the **Settlement Engine**) details, which is crucial to know the execution detail (attestation) and pass on the settlement detail to the settlement chain (debit chain).
+
+## Safenet Guard
+
+The **Safenet Guard** is a Safe Guard that validates transactions which can be executed in the Safe where it is activated. The DAO can set the `guarantor` (i.e. the processor) who can cosign transactions in that Safe and the `entryPoint`, which ensures transactions originate from a valid starting point (as only the processor can call the `entryPoint.executeSafenetAction(...)`).
 
 ## User Guarantees Handler
 The **User Guarantees Handler** manages guarantees that users can install. The DAO can register guarantees, allowing users to install them as needed. Conversely, it can also unregister guarantees, preventing users from installing them in the future.
