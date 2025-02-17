@@ -14,6 +14,7 @@ export default [
   {
     rules: {
       'no-console': ['error', { allow: ['warn', 'error'] }],
+      '@typescript-eslint/no-shadow': 'error',
       '@typescript-eslint/interface-name-prefix': 'off',
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
@@ -53,7 +54,13 @@ export default [
     files: ['contracts/test/**/*.spec.ts'],
     rules: {
       // Chai assertions can be unused expressions (for example, `to.be.true`).
-      '@typescript-eslint/no-unused-expressions': 'off'
+      '@typescript-eslint/no-unused-expressions': 'off',
+    }
+  },
+  {
+    files: ['contracts/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-shadow': 'off'
     }
   },
   { ignores: ['**/node_modules', '**/.data'] }

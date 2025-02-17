@@ -119,6 +119,8 @@ describe('AccountPersistence', () => {
   describe('saveGuarantee', () => {
     const time1 = new Date('2024-01-01')
     const time2 = new Date('2024-02-01')
+    const time3 = new Date('2024-03-01')
+    const time4 = new Date('2024-04-01')
 
     it('should throw a InvalidTimeWindowException when activeAfter is after inactiveAfter', async () => {
       await expect(
@@ -147,6 +149,24 @@ describe('AccountPersistence', () => {
       expect(await accountPersistence.getAccountByHandle(SAFE_ADDR)).toMatchObject({
         handle: SAFE_ADDR,
         guarantees: [{ guarantee: GUARANTEE_ADDR, activeAfter: time1, inactiveAfter: time2 }]
+      })
+    })
+
+    it('should update a guarantee to an account', async () => {
+      await accountPersistence.createAccount(SAFE_ADDR, [SAFE1])
+      // Create the guarantee
+      await accountPersistence.saveGuarantee(SAFE_ADDR, GUARANTEE_ADDR, {
+        activeAfter: time1,
+        inactiveAfter: time2
+      })
+      // Update the guarantee
+      await accountPersistence.saveGuarantee(SAFE_ADDR, GUARANTEE_ADDR, {
+        activeAfter: time3,
+        inactiveAfter: time4
+      })
+      expect(await accountPersistence.getAccountByHandle(SAFE_ADDR)).toMatchObject({
+        handle: SAFE_ADDR,
+        guarantees: [{ guarantee: GUARANTEE_ADDR, activeAfter: time3, inactiveAfter: time4 }]
       })
     })
   })

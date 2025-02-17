@@ -89,13 +89,13 @@ export class AccountPersistence {
   /**
    * Save a Guarantee for an existing account
    * @param handle Account handle
-   * @param guarantee Guarantee to update
+   * @param guaranteeAddr Guarantee address to safe
    * @param { inactiveAfter, activeAfter }: Time window (epoch) for the guarantee to be active
    * @throws AccountNotFoundException
    */
   async saveGuarantee(
     handle: string,
-    guarantee: Address,
+    guaranteeAddr: Address,
     { activeAfter, inactiveAfter }: { activeAfter: Date; inactiveAfter: Date }
   ): Promise<void> {
     if (activeAfter > inactiveAfter) {
@@ -105,10 +105,10 @@ export class AccountPersistence {
     if (!account) {
       throw new AccountNotFoundException(handle)
     }
-    if (account.guarantees.some(({ guarantee }) => guarantee === guarantee)) {
-      await this.guaranteeRepository.update({ guarantee, account }, { inactiveAfter, activeAfter })
+    if (account.guarantees.some(({ guarantee }) => guarantee === guaranteeAddr)) {
+      await this.guaranteeRepository.update({ guarantee: guaranteeAddr, account }, { inactiveAfter, activeAfter })
     } else {
-      await this.guaranteeRepository.insert({ guarantee, account, inactiveAfter, activeAfter })
+      await this.guaranteeRepository.insert({ guarantee: guaranteeAddr, account, inactiveAfter, activeAfter })
     }
   }
 

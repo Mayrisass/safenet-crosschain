@@ -50,8 +50,8 @@ export class QueueModule {
         },
         {
           provide: QueueManager,
-          useFactory: (options: QueueModuleOptions) => {
-            const queueManager = new QueueManager(options)
+          useFactory: (queueModuleOptions: QueueModuleOptions) => {
+            const queueManager = new QueueManager(queueModuleOptions)
 
             const originalRegisterQueue = queueManager.registerQueue
 

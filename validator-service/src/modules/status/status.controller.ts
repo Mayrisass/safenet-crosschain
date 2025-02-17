@@ -45,12 +45,14 @@ export class StatusController {
     const databaseStatus = await this.statusService.getDatabaseStatus()
     const ethereumNodeStatus = await this.statusService.getEthereumNodeStatus()
 
-    const status = [...Object.values(ethereumNodeStatus), databaseStatus].every((status) => status.status === 'UP')
+    const globalStatus = [...Object.values(ethereumNodeStatus), databaseStatus].every(
+      (status) => status.status === 'UP'
+    )
       ? 'UP'
       : 'DEGRADED'
 
     return {
-      status,
+      status: globalStatus,
       connections: {
         database: databaseStatus,
         rpc: ethereumNodeStatus

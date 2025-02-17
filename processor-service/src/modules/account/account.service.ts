@@ -179,7 +179,7 @@ export class AccountService implements OnModuleInit {
     const account = await this.getAccountByHandle(handle)
 
     // Check if guarantee is not already active for an anterior date
-    const guarantee = account.guarantees.find(({ guarantee }) => guarantee === guaranteeAddress)
+    const guarantee = account.guarantees.find((g) => g.guarantee === guaranteeAddress)
     if (guarantee && guarantee.activeAfter < activeAfter) {
       throw new GuaranteeAlreadyActiveException(handle, guaranteeAddress)
     }
@@ -208,7 +208,7 @@ export class AccountService implements OnModuleInit {
     const account = await this.getAccountByHandle(handle)
 
     // Check if guarantee is already installed
-    const guarantee = account.guarantees.find(({ guarantee }) => guarantee === guaranteeAddress)
+    const guarantee = account.guarantees.find((g) => g.guarantee === guaranteeAddress)
     if (!guarantee) {
       throw new GuaranteeNotFoundException(handle, guaranteeAddress)
     }

@@ -68,7 +68,7 @@ export class StatusService {
    * @returns The status for each JSON-RPC node by chainId
    */
   async getEthereumNodeStatus(): Promise<Record<number, ConnectionStatus>> {
-    const result: [number, ConnectionStatus][] = await Promise.all(
+    const results: [number, ConnectionStatus][] = await Promise.all(
       this.configService.getOrThrow<number[]>('chains').map(async (chainId) => {
         try {
           const latestBlock = await this.ethereumService.getBlockNumber(chainId)
@@ -79,7 +79,7 @@ export class StatusService {
       })
     )
 
-    return result.reduce(
+    return results.reduce(
       (acc, [chainId, result]) => ({
         ...acc,
         [chainId.toString()]: result
