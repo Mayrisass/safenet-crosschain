@@ -4,16 +4,32 @@ import { parseAbi } from 'viem'
 // Structs
 ////////////////////////////////////////////////////////////
 
+const RecordStruct = ['struct Record { uint8 kind; address recorder; bytes data; }'] as const
+
+const SpendStruct = ['struct Spend { address token; uint256 amount; }'] as const
+
+const DebitStruct = [
+  'struct Debit { uint256 chainId; address safe; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }'
+] as const
+
 const AttestationV1Struct = [
-  'struct Record { uint8 kind; address recorder; bytes data; }',
-  'struct Spend { address token; uint256 amount; }',
-  'struct Debit { uint256 chainId; address safe; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }',
-  'struct AttestationV1 { address entryPoint; address safe; uint256 timestamp; bytes32 safeTxHash; address liquidityProvider; Spend[] spends; Debit[] debits; Record[] records; }'
+  'struct AttestationV1 { address entryPoint; address safe; uint256 timestamp; bytes32 safeTxHash; address liquidityProvider; Spend[] spends; Debit[] debits; Record[] records; }',
+  ...RecordStruct,
+  ...SpendStruct,
+  ...DebitStruct
+] as const
+
+const AttestationHandleStruct = [
+  'struct AttestationHandle { bytes32 attestationHash; address safe; uint256 attestationTimestamp; }'
+] as const
+
+const AttestationHeaderStruct = [
+  'struct AttestationHeader { bytes32 domainSeparator; address entryPoint; address safe; uint256 timestamp; bytes32 safeTxHash; address liquidityProvider; bytes32 spendsRoot; bytes32 debitsRoot; bytes32 recordsRoot; }'
 ] as const
 
 const SettlementStruct = [
   'struct Settlement { bytes32 attestationHash; uint256 attestationTimestamp; uint256 debitIndex; Debit debit; address liquidityProvider; }',
-  'struct Debit { uint256 chainId; address safe; address token; uint256 amount; address feeBeneficiary; uint256 feeAmount; }'
+  ...DebitStruct
 ] as const
 
 const SettlementHeaderStruct = [
@@ -55,10 +71,18 @@ const SettlementEngineAbi = parseAbi([
 ])
 
 const SafenetProtocolGuaranteesAbi = parseAbi([
-  'function fees(uint256 chainId, address token) external view returns (address beneficiary, uint256 flat, uint256 ratio)'
+  'function fees(uint256 chainId, address token) external view returns (address beneficiary, uint256 flat, uint256 ratio)',
+  'function prove(AttestationHandle memory attestationHandle, bytes calldata data) external',
+  'event ProtocolGuaranteeProven(bytes32 attestationHash)',
+  ...AttestationHandleStruct
 ])
 
-const SafenetAttestationHandlerAbi = parseAbi(['event SafenetAttestationRecorded(bytes32 attestationHash)'])
+const SafenetAttestationHandlerAbi = parseAbi([
+  'function getDomainSeparator(uint256 homeChainId, address attestationHandler) pure returns (bytes32)',
+  'function bridgeVerificationReceipt(AttestationV1 memory attestation) external payable',
+  'event SafenetAttestationRecorded(bytes32 attestationHash)',
+  ...AttestationV1Struct
+])
 
 const MessageSenderAbi = parseAbi([
   'function getMessageFee(uint256 chainId, address to, bytes calldata data) external view returns (uint256)'
@@ -66,6 +90,11 @@ const MessageSenderAbi = parseAbi([
 
 export {
   AttestationV1Struct,
+  AttestationHeaderStruct,
+  AttestationHandleStruct,
+  RecordStruct,
+  SpendStruct,
+  DebitStruct,
   SettlementStruct,
   SettlementHeaderStruct,
   EntryPointAbi,

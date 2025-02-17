@@ -1,5 +1,5 @@
 import { createMock } from '@golevelup/ts-jest'
-import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, generateAccount, SafenetProtocolGuaranteesAbi } from '@safe-global/safenet-nestjs-shared'
 import { SafenetAttestationHandlerAbi, Event } from '@safe-global/safenet-nestjs-shared'
 import { randomHex } from '@safe-global/safenet-nestjs-shared'
 import { Block, zeroAddress } from 'viem'
@@ -52,21 +52,12 @@ export const makeExecTransactionDTO = ({
   ],
   debits: [
     {
-      chainId: CHAINS.CHIADO,
+      chainId: CHAINS.SEPOLIA,
       amount: 4950n,
       token,
       feeBeneficiary,
       feeAmount: 0n,
       index: 0,
-      safe
-    },
-    {
-      chainId: CHAINS.OP_SEPOLIA,
-      amount: 5050n,
-      token,
-      feeBeneficiary,
-      feeAmount: 0n,
-      index: 1,
       safe
     }
   ],
@@ -90,6 +81,28 @@ export const makeSafenetAttestationRecorded = ({
     chainId,
     eventName: 'SafenetAttestationRecorded',
     address: attestationHandlerAddress,
+    block: createMock<Block>({ timestamp: BigInt(Math.floor(transactionDate.getTime() / 1000)) }),
+    transactionHash: transactionHash,
+    args: { attestationHash }
+  })
+
+export const makeProtocolGuaranteeProven = ({
+  chainId,
+  protocolGuaranteeAddress = generateAccount().address,
+  attestationHash = randomHex({ size: 32 }),
+  transactionHash = randomHex({ size: 32 }),
+  transactionDate = new Date()
+}: {
+  chainId: number
+  protocolGuaranteeAddress?: Address
+  attestationHash?: Hash
+  transactionHash?: Hash
+  transactionDate?: Date
+}) =>
+  createMock<Event<typeof SafenetProtocolGuaranteesAbi, 'ProtocolGuaranteeProven'>>({
+    chainId,
+    eventName: 'ProtocolGuaranteeProven',
+    address: protocolGuaranteeAddress,
     block: createMock<Block>({ timestamp: BigInt(Math.floor(transactionDate.getTime() / 1000)) }),
     transactionHash: transactionHash,
     args: { attestationHash }

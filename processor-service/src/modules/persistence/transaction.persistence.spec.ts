@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { CHAINS } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, RecordKind } from '@safe-global/safenet-nestjs-shared'
 import { Address, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
@@ -64,7 +64,7 @@ const DTO: ExecTransactionDTO = {
   ],
   records: [
     {
-      kind: 'PRE',
+      kind: RecordKind.PRE,
       recorder: '0x00000000000000000000000000000000000000aa',
       data: '0x1122'
     }

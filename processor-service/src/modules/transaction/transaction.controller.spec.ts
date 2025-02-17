@@ -400,6 +400,8 @@ describe('TransactionController', () => {
             safe: SAFE_ADDR,
             status: 'PENDING',
             token: tokens['USDC'][CHAINS.BASE_SEPOLIA],
+            index: 0,
+            settlementHash: null,
             executedAt: null,
             executionTxHash: null,
             initAt: null,
@@ -412,9 +414,11 @@ describe('TransactionController', () => {
             amount: '420'
           }
         ],
+        records: [],
         safe: SAFE_ADDR,
         chainId: CHAINS.SEPOLIA,
-        safeTxHash: mockSafeTxHash
+        safeTxHash: mockSafeTxHash,
+        liquidityProvider: storedTx.liquidityProvider
       })
       const mockAttestationHash = randomHex({ size: 32 })
       const mockSettlementHash = randomHex({ size: 32 })
@@ -449,6 +453,8 @@ describe('TransactionController', () => {
             safe: SAFE_ADDR,
             status: 'EXECUTED',
             token: tokens['USDC'][CHAINS.BASE_SEPOLIA],
+            index: 0,
+            settlementHash: mockSettlementHash,
             executedAt: expect.any(String),
             executionTxHash: mockExecutionHash,
             initAt: expect.any(String),
@@ -461,9 +467,11 @@ describe('TransactionController', () => {
             amount: '420'
           }
         ],
+        records: [],
         safe: SAFE_ADDR,
         chainId: CHAINS.SEPOLIA,
-        safeTxHash: mockSafeTxHash
+        safeTxHash: mockSafeTxHash,
+        liquidityProvider: storedTx.liquidityProvider
       })
     })
   })

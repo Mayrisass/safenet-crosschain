@@ -1,3 +1,4 @@
+import { RecordKind } from '@safe-global/safenet-nestjs-shared'
 import {
   Column,
   CreateDateColumn,
@@ -29,5 +30,5 @@ export class SafenetTransactionRecordEntity {
   @Column()
   data!: Hex
   @Column()
-  kind!: 'DATA' | 'PRE' | 'POST'
+  kind!: RecordKind
 }

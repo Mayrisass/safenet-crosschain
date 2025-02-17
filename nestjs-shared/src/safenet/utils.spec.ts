@@ -1,4 +1,5 @@
-import { hashDebit, hashSettlement } from './utils'
+import { RecordKind } from './safenet.type'
+import { hashDebit, hashDebits, hashRecord, hashRecords, hashSettlement, hashSpends } from './utils'
 
 describe('persistence util', () => {
   /**
@@ -48,5 +49,83 @@ describe('persistence util', () => {
     })
 
     expect(debitHash).toEqual('0x5bc047296341ebfa7dc6f103636d38aec1b372259005fc9164fcaf1d5f921dc9')
+  })
+
+  it('should compute multiple debits hash', () => {
+    const debitsHash = hashDebits([
+      {
+        chainId: 1,
+        safe: '0xff1c9c14c5db4f0f44a5325725a62523dbeb421d',
+        token: '0x59b53514499d2b7e76156914a583732523dcc33c',
+        amount: 1000000000000000000n,
+        feeBeneficiary: '0xcc244e7ad5a84697f14862a74440a05e9c4960ce',
+        feeAmount: 1000000000000000000n,
+        index: 0
+      },
+      {
+        chainId: 2,
+        safe: '0x80f76068c5e6809123076129cf5e6bc78d4ca09a',
+        token: '0x86f64a080761014c11695a507fdf944c4e71d26a',
+        amount: 1000000000000000000n,
+        feeBeneficiary: '0x7b028a44849e029cb47419b76ff65720069255ad',
+        feeAmount: 1000000000000000000n,
+        index: 1
+      }
+    ])
+
+    expect(debitsHash).toEqual('0x8c3d73dabfc7646a2918f2888bcbb61f42494446ed217dc22a8218b53e81721d')
+  })
+
+  it('should compute the correct record hash', () => {
+    const recordHash = hashRecord({
+      kind: RecordKind.PRE,
+      recorder: '0x3f89c88f1926e39e1567907490e854c88116f82a',
+      data: '0x1c04abeaac3f5f838eab84b04e86af2db1e9247107f9b9c1433d1cf2eb887685'
+    })
+
+    expect(recordHash).toEqual('0x173027406275c146dd9428f271be82504c6261c387fd7ae9914011f0405883c9')
+  })
+
+  it('should compute multiple records hash', () => {
+    const recordsHash = hashRecords([
+      {
+        kind: RecordKind.PRE,
+        recorder: '0x3f89c88f1926e39e1567907490e854c88116f82a',
+        data: '0x1c04abeaac3f5f838eab84b04e86af2db1e9247107f9b9c1433d1cf2eb887685'
+      },
+      {
+        kind: RecordKind.POST,
+        recorder: '0xcc14d8475fe342355cc430e5533ccd39a9268ec3',
+        data: '0x1881e3f444e3ebd4a679ce4991e889d969aed3e884a3df589ac7aa24392f70df'
+      }
+    ])
+
+    expect(recordsHash).toEqual('0x8ab89bc6fc2519197636f3a2c73b80547ff941b896ea4aa6daf565abe39164da')
+  })
+
+  it('should compute the correct spends hash', () => {
+    const spendsHash = hashSpends([
+      {
+        token: '0xb83c27859bc8f736767ce0e5273658f6ebb41f26',
+        amount: 1000000000000000000n
+      }
+    ])
+
+    expect(spendsHash).toEqual('0xc37bba6a9052ba501d54d1f9dd5f919211ab4fdee850db4364b77a7b379ae01e')
+  })
+
+  it('should compute multiple spends hash', () => {
+    const spendsHash = hashSpends([
+      {
+        token: '0xb83c27859bc8f736767ce0e5273658f6ebb41f26',
+        amount: 1000000000000000000n
+      },
+      {
+        token: '0xdc666a644d41e6be43b01989886d79c767e75a23',
+        amount: 1000000000000000000n
+      }
+    ])
+
+    expect(spendsHash).toEqual('0x47f8e988e17d1f85a1aba3fc834167c50e456c6763d8f022114bdfbbed9ca075')
   })
 })

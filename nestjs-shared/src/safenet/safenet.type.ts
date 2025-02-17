@@ -83,9 +83,15 @@ export type Settlement = {
  * @param recorder - The address of the recorder
  * @param data - The data of the record
  */
+export enum RecordKind {
+  DATA = 0,
+  PRE = 1,
+  POST = 2
+}
+
 export const RecordSchema = z.object({
   recorder: zc.address(),
   data: zc.hex(),
-  kind: z.enum(['DATA', 'PRE', 'POST'])
+  kind: z.nativeEnum(RecordKind)
 })
 export type Record = z.infer<typeof RecordSchema>

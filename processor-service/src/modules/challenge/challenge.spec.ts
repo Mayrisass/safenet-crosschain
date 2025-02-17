@@ -1,5 +1,5 @@
 import { createMock } from '@golevelup/ts-jest'
-import { INestApplication } from '@nestjs/common'
+import { INestApplication, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import {
@@ -11,7 +11,7 @@ import {
   randomHex,
   RelayerService
 } from '@safe-global/safenet-nestjs-shared'
-import { encodeFunctionData } from 'viem'
+import { encodeFunctionData, parseEther } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { ChallengePersistence } from '../persistence/challenge.persistence'
@@ -19,10 +19,15 @@ import { ChallengeStatus } from '../persistence/entity/safenet-transaction-chall
 import { ChallengeNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { InsufficientETHBalanceError } from './challenge.error'
 import { ChallengeEventsListener } from './challenge.events-listener'
 import { ChallengeModule } from './challenge.module'
 import { ChallengeService } from './challenge.service'
-import { makeSafenetAttestationRecorded, makeExecTransactionDTO } from './challenge.test.utils'
+import {
+  makeSafenetAttestationRecorded,
+  makeExecTransactionDTO,
+  makeProtocolGuaranteeProven
+} from './challenge.test.utils'
 
 describe('ChallengeService', () => {
   let challengeService: ChallengeService
@@ -33,6 +38,7 @@ describe('ChallengeService', () => {
   let configService: ConfigService
   let transactionPersistence: TransactionPersistence
   let settlementPersistence: SettlementPersistence
+  let logger: Logger
   let app: INestApplication
 
   beforeEach(async () => {
@@ -54,6 +60,12 @@ describe('ChallengeService', () => {
     configService = app.get<ConfigService>(ConfigService)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
+
+    logger = new Logger('TestLogger')
+
+    // Spy on logger.log
+    jest.spyOn(logger, 'log').mockImplementation()
+    ;(challengeService as any).logger = logger
   })
 
   afterEach(async () => {
@@ -63,9 +75,9 @@ describe('ChallengeService', () => {
   describe('bridgeAttestation', () => {
     it('should successfully bridge an attestation', async () => {
       const MESSAGE_FEE = 10000000000000000n // 0.01 ETH
-      const spyOnReadContract = jest.spyOn(ethereumService, 'readContract').mockResolvedValue(MESSAGE_FEE)
+      const spyOnReadContract = jest.spyOn(ethereumService, 'readContract').mockResolvedValueOnce(MESSAGE_FEE)
       const TX_HASH = randomHex()
-      const spyOnRelaySafeTx = jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValue(TX_HASH)
+      const spyOnRelaySafeTx = jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(TX_HASH)
 
       // Inputs
       const attestationHash = randomHex()
@@ -138,7 +150,7 @@ describe('ChallengeService', () => {
       ).rejects.toThrow(ChallengeNotFoundException)
     })
 
-    it('should successfully handle an attestation recorded', async () => {
+    it('should throw InsufficientETHBalanceError if the processor-safe has insufficient ETH balance', async () => {
       // Prepare a transaction and associated settlement and challenges
       const tx = await transactionPersistence.store(
         makeExecTransactionDTO({
@@ -146,8 +158,9 @@ describe('ChallengeService', () => {
         })
       )
       const ATTESTATION_HASH = randomHex()
+      const ATTESTATION_TIMESTAMP = new Date()
       const SETTLEMENT_HASH = randomHex()
-      await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, new Date())
+      await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
 
       const debit = tx.debits![0]
       await settlementPersistence.addSettlementHash(debit.id, SETTLEMENT_HASH)
@@ -159,8 +172,54 @@ describe('ChallengeService', () => {
         challengedAt: new Date(),
         challengedTxHash: randomHex(),
         status: ChallengeStatus.PENDING,
-        debit: tx.debits![0]
+        debit
       })
+
+      // Mock contract calls for proving the attestation and bridging the proof
+      jest.spyOn(ethereumService, 'getNativeBalance').mockResolvedValueOnce(parseEther('0.001'))
+      jest.spyOn(ethereumService, 'readContract').mockResolvedValueOnce(randomHex())
+      const messageFee = parseEther('0.01')
+      jest.spyOn(ethereumService, 'readContract').mockResolvedValueOnce(messageFee)
+
+      // Trigger the event onSafenetAttestationRecorded
+      await expect(
+        challengeEventsListener.onSafenetAttestationRecorded(
+          makeSafenetAttestationRecorded({ chainId: CHAINS.BASE_SEPOLIA, attestationHash: ATTESTATION_HASH })
+        )
+      ).rejects.toThrow(InsufficientETHBalanceError)
+    })
+
+    it('should successfully handle an attestation recorded', async () => {
+      // Prepare a transaction and associated settlement and challenges
+      const tx = await transactionPersistence.store(
+        makeExecTransactionDTO({
+          chainId: CHAINS.BASE_SEPOLIA
+        })
+      )
+      const ATTESTATION_HASH = randomHex()
+      const ATTESTATION_TIMESTAMP = new Date()
+      const SETTLEMENT_HASH = randomHex()
+      await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
+
+      const debit = tx.debits![0]
+      await settlementPersistence.addSettlementHash(debit.id, SETTLEMENT_HASH)
+
+      await challengeService.storeChallenge({
+        chainId: CHAINS.BASE_SEPOLIA,
+        settlementHash: SETTLEMENT_HASH,
+        challengedBy: tx.safe,
+        challengedAt: new Date(),
+        challengedTxHash: randomHex(),
+        status: ChallengeStatus.PENDING,
+        debit
+      })
+
+      // Mock contract calls for proving the attestation and bridging the proof
+      jest.spyOn(ethereumService, 'getNativeBalance').mockResolvedValueOnce(parseEther('10'))
+      jest.spyOn(ethereumService, 'readContract').mockResolvedValueOnce(randomHex())
+      const messageFee = parseEther('0.01')
+      jest.spyOn(ethereumService, 'readContract').mockResolvedValueOnce(messageFee)
+      const spyOnRelaySafeTx = jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(randomHex())
 
       // Trigger the event onSafenetAttestationRecorded
       await challengeEventsListener.onSafenetAttestationRecorded(
@@ -173,6 +232,45 @@ describe('ChallengeService', () => {
       expect(challenges[0]).toMatchObject({
         status: ChallengeStatus.WAITING,
         settlementHash: SETTLEMENT_HASH
+      })
+
+      // Assert that the relayer service is called with the correct arguments
+      // for the transaction to prove the attestation and bridge the proof
+      expect(spyOnRelaySafeTx).toHaveBeenCalledWith({
+        chainId: CHAINS.SEPOLIA,
+        safeAddress: configService.get('processors.safes.11155111'),
+        signerKey: configService.get('processors.signing_key'),
+        transactions: [
+          // prove
+          {
+            to: configService.get('protocol_guarantees.address'),
+            value: '0',
+            data: expect.any(String)
+          },
+          // bridge
+          {
+            to: configService.get('attestation_handler.address'),
+            value: messageFee.toString(),
+            data: expect.any(String)
+          }
+        ]
+      })
+    })
+  })
+
+  describe('onProtocolGuaranteeProven', () => {
+    it('should successfully handle a protocol guarantee proven', async () => {
+      const ATTESTATION_HASH = randomHex()
+
+      await challengeEventsListener.onProtocolGuaranteeProven(
+        makeProtocolGuaranteeProven({ chainId: CHAINS.BASE_SEPOLIA, attestationHash: ATTESTATION_HASH })
+      )
+
+      // Currently do nothing  but could be extended in the future
+      // Assert that the logger is called with the correct arguments
+      expect(logger.log).toHaveBeenCalledWith({
+        msg: 'handleProtocolGuaranteeProven',
+        attestationHash: ATTESTATION_HASH
       })
     })
   })
