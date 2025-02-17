@@ -31,7 +31,9 @@ import { SettlementService } from './settlement.service'
 import {
   makeSettlementInitEvent,
   makeSettlementExecutedEvent,
-  makeSettlementChallengedEvent
+  makeSettlementChallengedEvent,
+  makeSettlementProvenEvent,
+  makeSettlementInvalidatedEvent
 } from './settlement.test.utils'
 
 const token = 'USDC'
@@ -390,6 +392,7 @@ describe('SettlementService', () => {
       })
       await expect(settlementEventsListener.onSettlementChallenged(event)).rejects.toThrow(SettlementNotFoundException)
     })
+
     it('should successfully record a challenge and mark the debit as CHALLENGED', async () => {
       // Create a transaction with a debit
       const tx = await transactionPersistence.store(DTO)
@@ -461,6 +464,82 @@ describe('SettlementService', () => {
         challengedTxHash: SETTLEMENT_CHALLENGE_TX_HASH,
         challengedAt: SETTLEMENT_CHALLENGE_BLOCK_TIME
       })
+    })
+  })
+
+  describe('handleSettlementProven', () => {
+    it('should throw a SettlementNotFoundException error if the settlement is not found', async () => {
+      // Create a transaction with a debit
+      const tx = await transactionPersistence.store(DTO)
+      const debitId = tx.debits![0].id
+
+      // Mark the transaction as executed
+      await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
+      await settlementPersistence.markAsReady(tx.id)
+
+      // Pre-compute hash and store it
+      let debit = tx.debits![0]
+      const settlementHash = hashSettlement({
+        chainId: debit.chainId,
+        settlement: {
+          attestationHash: ATTESTATION_HASH,
+          attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime() / 1000),
+          debitIndex: 0n,
+          debit: {
+            amount: debit.amount,
+            chainId: debit.chainId,
+            feeAmount: debit.feeAmount,
+            feeBeneficiary: debit.feeBeneficiary,
+            index: debit.index,
+            safe: tx.safe,
+            token: tokens[debit.token][debit.chainId]
+          },
+          liquidityProvider: tx.liquidityProvider
+        },
+        settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
+      })
+
+      await settlementPersistence.addSettlementHash(debit.id, settlementHash)
+
+      // Generate SettlementInitiated event
+      const settlementInitiatedEvent = makeSettlementInitEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash,
+        transactionHash: SETTLEMENT_INIT_TX_HASH,
+        transactionDate: SETTLEMENT_INIT_BLOCK_TIME
+      })
+
+      // Handle the SettlementInitiated event
+      await settlementEventsListener.onSettlementInit(settlementInitiatedEvent)
+
+      // Mock the challenge service to bridge the attestation
+      jest.spyOn(challengeService, 'bridgeAttestation').mockResolvedValueOnce(randomHex())
+
+      // Generate SettlementChallenged event
+      const challenger = generateAccount().address
+      const settlementChallengedEvent = makeSettlementChallengedEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash,
+        challenger,
+        transactionHash: SETTLEMENT_CHALLENGE_TX_HASH,
+        transactionDate: SETTLEMENT_CHALLENGE_BLOCK_TIME
+      })
+
+      // Handle the SettlementChallenged event
+      await settlementEventsListener.onSettlementChallenged(settlementChallengedEvent)
+
+      // Generate SettlementProven event
+      const settlementProvenEvent = makeSettlementProvenEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash
+      })
+
+      await settlementEventsListener.onSettlementProven(settlementProvenEvent)
+
+      // Assert the challenge and debit
+      debit = await settlementPersistence.getById(debitId)
+      expect(debit.status).toEqual('PROVEN')
+      expect(debit.challenge?.status).toEqual(ChallengeStatus.INVALID)
     })
   })
 
@@ -612,6 +691,82 @@ describe('SettlementService', () => {
       expect(debit.status).toEqual('EXECUTED')
       expect(debit.executionTxHash).toEqual(SETTLEMENT_EXEC_TX_HASH)
       expect(debit.executedAt).toEqual(SETTLEMENT_EXEC_BLOCK_TIME)
+    })
+  })
+
+  describe('handleSettlementInvalidated', () => {
+    it('should throw a SettlementNotFoundException error if the settlement is not found', async () => {
+      // Create a transaction with a debit
+      const tx = await transactionPersistence.store(DTO)
+      const debitId = tx.debits![0].id
+
+      // Mark the transaction as executed
+      await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
+      await settlementPersistence.markAsReady(tx.id)
+
+      // Pre-compute hash and store it
+      let debit = tx.debits![0]
+      const settlementHash = hashSettlement({
+        chainId: debit.chainId,
+        settlement: {
+          attestationHash: ATTESTATION_HASH,
+          attestationTimestamp: BigInt(ATTESTATION_TIMESTAMP.getTime() / 1000),
+          debitIndex: 0n,
+          debit: {
+            amount: debit.amount,
+            chainId: debit.chainId,
+            feeAmount: debit.feeAmount,
+            feeBeneficiary: debit.feeBeneficiary,
+            index: debit.index,
+            safe: tx.safe,
+            token: tokens[debit.token][debit.chainId]
+          },
+          liquidityProvider: tx.liquidityProvider
+        },
+        settlementEngineAddress: SETTLEMENT_ENGINE_ADDRESS
+      })
+
+      await settlementPersistence.addSettlementHash(debit.id, settlementHash)
+
+      // Generate SettlementInitiated event
+      const settlementInitiatedEvent = makeSettlementInitEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash,
+        transactionHash: SETTLEMENT_INIT_TX_HASH,
+        transactionDate: SETTLEMENT_INIT_BLOCK_TIME
+      })
+
+      // Handle the SettlementInitiated event
+      await settlementEventsListener.onSettlementInit(settlementInitiatedEvent)
+
+      // Mock the challenge service to bridge the attestation
+      jest.spyOn(challengeService, 'bridgeAttestation').mockResolvedValueOnce(randomHex())
+
+      // Generate SettlementChallenged event
+      const challenger = generateAccount().address
+      const settlementChallengedEvent = makeSettlementChallengedEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash,
+        challenger,
+        transactionHash: SETTLEMENT_CHALLENGE_TX_HASH,
+        transactionDate: SETTLEMENT_CHALLENGE_BLOCK_TIME
+      })
+
+      // Handle the SettlementChallenged event
+      await settlementEventsListener.onSettlementChallenged(settlementChallengedEvent)
+
+      // Generate SettlementProven event
+      const settlementInvalidatedEvent = makeSettlementInvalidatedEvent({
+        chainId: CHAINS.CHIADO,
+        settlementHash
+      })
+
+      await settlementEventsListener.onSettlementInvalidated(settlementInvalidatedEvent)
+
+      // Assert the challenge and debit
+      debit = await settlementPersistence.getById(debitId)
+      expect(debit.status).toEqual('FAILED')
+      expect(debit.challenge?.status).toEqual(ChallengeStatus.VALID)
     })
   })
 })

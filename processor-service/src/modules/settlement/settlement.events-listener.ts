@@ -69,6 +69,30 @@ export class SettlementEventsListener implements OnModuleInit {
           startBlock: this.settlementEngine[chainId].start_block
         }
       })
+      await this.ethereumEventListenerService.registerEventListener({
+        jobName: 'safenet_settlement_proven',
+        chainId,
+        onEventCallback: this.onSettlementProven.bind(this),
+        eventDefinition: {
+          address: this.settlementEngine[chainId].address,
+          event: parseAbiItem(['event SettlementProven(bytes32 settlementHash)'])
+        },
+        options: {
+          startBlock: this.settlementEngine[chainId].start_block
+        }
+      })
+      await this.ethereumEventListenerService.registerEventListener({
+        jobName: 'safenet_settlement_invalidated',
+        chainId,
+        onEventCallback: this.onSettlementInvalidated.bind(this),
+        eventDefinition: {
+          address: this.settlementEngine[chainId].address,
+          event: parseAbiItem(['event SettlementInvalidated(bytes32 settlementHash)'])
+        },
+        options: {
+          startBlock: this.settlementEngine[chainId].start_block
+        }
+      })
     }
   }
 
@@ -119,6 +143,32 @@ export class SettlementEventsListener implements OnModuleInit {
       challenger: event.args.challenger,
       transactionHash: event.transactionHash,
       transactionDate: new Date(Number(event.block.timestamp) * 1000)
+    })
+  }
+
+  /**
+   * Receives `SettlementProven` event
+   * @param event The event
+   */
+  async onSettlementProven(event: Event<typeof SettlementEngineAbi, 'SettlementProven'>) {
+    this.logger.debug({ msg: 'onSettlementProven', event })
+
+    await this.settlementService.handleSettlementProven({
+      chainId: event.chainId,
+      settlementHash: event.args.settlementHash
+    })
+  }
+
+  /**
+   * Receives `SettlementInvalidated` event
+   * @param event The event
+   */
+  async onSettlementInvalidated(event: Event<typeof SettlementEngineAbi, 'SettlementInvalidated'>) {
+    this.logger.debug({ msg: 'onSettlementInvalidated', event })
+
+    await this.settlementService.handleSettlementInvalidated({
+      chainId: event.chainId,
+      settlementHash: event.args.settlementHash
     })
   }
 }

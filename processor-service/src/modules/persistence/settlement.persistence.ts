@@ -112,6 +112,26 @@ export class SettlementPersistence {
   }
 
   /**
+   * Mark a debit as PROVEN
+   * @param id The ID of the debit
+   * @returns The number of debits marked as PROVEN
+   */
+  async markAsProven(id: string): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'PROVEN' })
+    return result.affected ?? 0
+  }
+
+  /**
+   * Mark a debit as FAILED
+   * @param id The ID of the debit
+   * @returns The number of debits marked as FAILED
+   */
+  async markAsFailed(id: string): Promise<number> {
+    const result = await this.repository.update({ id }, { status: 'FAILED' })
+    return result.affected ?? 0
+  }
+
+  /**
    * Mark a debit as EXECUTED
    * @param id The ID of the debit
    * @param params The parameters to persist
@@ -142,7 +162,7 @@ export class SettlementPersistence {
     const settlements = await this.repository.findBy({
       safe,
       token,
-      status: In(['PENDING', 'READY', 'INITIATED', 'CHALLENGED']),
+      status: In(['PENDING', 'READY', 'INITIATED', 'CHALLENGED', 'PROVEN']),
       ...(chainId ? { chainId } : {})
     })
     return settlements
@@ -161,14 +181,20 @@ export class SettlementPersistence {
   }
 
   /**
-   * Get all debits that are INITIATED and have passed the delay
+   * Get all debits that are PROVEN OR INITIATED and have passed the delay
    * @param chainId The chain ID
    * @param delay The delay in seconds
-   * @returns List of debits INITIATED with delay passed for the given chain
+   * @returns List of debits PROVEN OR INITIATED with delay passed for the given chain
    */
-  async getAllInitiatedWithDelayPassed(chainId: number, delay: number): Promise<SafenetTransactionDebitEntity[]> {
+  async getAllProvenOrInitiatedWithDelayPassed(
+    chainId: number,
+    delay: number
+  ): Promise<SafenetTransactionDebitEntity[]> {
     const settlements = await this.repository.find({
-      where: { status: 'INITIATED', chainId, initAt: LessThan(new Date(Date.now() - delay * 1000)) }
+      where: [
+        { status: 'PROVEN', chainId },
+        { status: 'INITIATED', chainId, initAt: LessThan(new Date(Date.now() - delay * 1000)) }
+      ]
     })
     return settlements
   }

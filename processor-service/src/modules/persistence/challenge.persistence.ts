@@ -29,12 +29,13 @@ export class ChallengePersistence {
 
   /**
    * Update the status of a challenge
-   * @param challengeId The ID of the challenge
+   * @param chainId The chain ID of the challenge
+   * @param settlementHash The settlement hash of the challenge
    * @param status The new status of the challenge
    * @returns The number of affected rows
    */
-  async updateStatus(challengeId: string, status: ChallengeStatus): Promise<number> {
-    const result = await this.challengeRepository.update(challengeId, { status })
+  async updateStatus(chainId: number, settlementHash: Hash, status: ChallengeStatus): Promise<number> {
+    const result = await this.challengeRepository.update({ chainId, settlementHash }, { status })
     return result.affected ?? 0
   }
 

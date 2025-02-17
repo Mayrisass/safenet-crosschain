@@ -48,7 +48,8 @@ export class TransactionPersistence {
   async getById(id: string): Promise<SafenetTransactionEntity> {
     const tx = await this.repository.findOne({
       where: { id },
-      relations: { safeTx: true, spends: true, debits: true, records: true }
+      relations: { safeTx: true, spends: true, debits: true, records: true },
+      order: { debits: { index: 'ASC' } }
     })
     if (!tx) {
       throw new TransactionNotFoundException({ id })
@@ -66,7 +67,8 @@ export class TransactionPersistence {
   async getBySafeTxHash(chainId: number, safeTxHash: Hash): Promise<SafenetTransactionEntity> {
     const tx = await this.repository.findOne({
       where: { chainId, safeTx: { safeTxHash } },
-      relations: { safeTx: true, spends: true, debits: true, records: true }
+      relations: { safeTx: true, spends: true, debits: true, records: true },
+      order: { debits: { index: 'ASC' } }
     })
     if (!tx) {
       throw new TransactionNotFoundException({ chainId, safeTx: { safeTxHash } })
@@ -83,7 +85,8 @@ export class TransactionPersistence {
   async getByAttestationHash(attestationHash: Hash): Promise<SafenetTransactionEntity> {
     const tx = await this.repository.findOne({
       where: { attestationHash },
-      relations: { safeTx: true, spends: true, debits: true, records: true }
+      relations: { safeTx: true, spends: true, debits: true, records: true },
+      order: { debits: { index: 'ASC' } }
     })
     if (!tx) {
       throw new TransactionNotFoundException({ attestationHash })

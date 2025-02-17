@@ -132,7 +132,17 @@ describe('SettlementPersistence', () => {
     })
   })
 
-  describe('getAllInitiatedWithDelayPassed', () => {
+  describe('getAllProvenOrInitiatedWithDelayPassed', () => {
+    it('should return all proven debits without delay', async () => {
+      const tx = await transactionPersistence.store(DTO)
+
+      await settlementPersistence.markAsProven(tx.debits![0].id)
+
+      const debits = await settlementPersistence.getAllProvenOrInitiatedWithDelayPassed(CHAINS.CHIADO, 10)
+      expect(debits.length).toBe(1)
+      expect(debits[0].id).toBe(tx.debits![0].id)
+    })
+
     it('should return all initiated debits with delay passed', async () => {
       const tx = await transactionPersistence.store(DTO)
       const delay = 10 // sec
@@ -157,11 +167,11 @@ describe('SettlementPersistence', () => {
         initAt: new Date(Date.now())
       })
 
-      const debits1 = await settlementPersistence.getAllInitiatedWithDelayPassed(CHAINS.CHIADO, delay)
+      const debits1 = await settlementPersistence.getAllProvenOrInitiatedWithDelayPassed(CHAINS.CHIADO, delay)
       expect(debits1.length).toBe(1)
       expect(debits1[0].id).toBe(tx.debits![0].id)
 
-      const debits2 = await settlementPersistence.getAllInitiatedWithDelayPassed(CHAINS.OP_SEPOLIA, delay)
+      const debits2 = await settlementPersistence.getAllProvenOrInitiatedWithDelayPassed(CHAINS.OP_SEPOLIA, delay)
       expect(debits2.length).toBe(0)
     })
   })

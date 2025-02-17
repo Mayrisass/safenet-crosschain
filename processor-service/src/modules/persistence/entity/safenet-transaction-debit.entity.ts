@@ -50,7 +50,7 @@ export class SafenetTransactionDebitEntity {
   @Column({ nullable: true })
   settlementHash?: Hash
   @Column({ default: 'PENDING' })
-  status!: 'PENDING' | 'READY' | 'INITIATED' | 'CHALLENGED' | 'EXECUTED' | 'FAILED'
+  status!: 'PENDING' | 'READY' | 'INITIATED' | 'CHALLENGED' | 'PROVEN' | 'EXECUTED' | 'FAILED'
   @Column({ nullable: true })
   initTxHash?: Hash
   @Column({ nullable: true })

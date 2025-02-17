@@ -76,3 +76,51 @@ export const makeSettlementExecutedEvent = ({
       settlementHash
     }
   })
+
+export const makeSettlementProvenEvent = ({
+  chainId,
+  settlementEngineAddress = generateAccount().address,
+  settlementHash = randomHex({ size: 32 }),
+  transactionHash = randomHex({ size: 32 }),
+  transactionDate = new Date()
+}: {
+  chainId: number
+  settlementEngineAddress?: Address
+  settlementHash?: Hash
+  transactionHash?: Hash
+  transactionDate?: Date
+}) =>
+  createMock<Event<typeof SettlementEngineAbi, 'SettlementProven'>>({
+    chainId,
+    eventName: 'SettlementProven',
+    address: settlementEngineAddress,
+    block: createMock<Block>({ timestamp: BigInt(Math.floor(transactionDate.getTime() / 1000)) }),
+    transactionHash: transactionHash,
+    args: {
+      settlementHash
+    }
+  })
+
+export const makeSettlementInvalidatedEvent = ({
+  chainId,
+  settlementEngineAddress = generateAccount().address,
+  settlementHash = randomHex({ size: 32 }),
+  transactionHash = randomHex({ size: 32 }),
+  transactionDate = new Date()
+}: {
+  chainId: number
+  settlementEngineAddress?: Address
+  settlementHash?: Hash
+  transactionHash?: Hash
+  transactionDate?: Date
+}) =>
+  createMock<Event<typeof SettlementEngineAbi, 'SettlementInvalidated'>>({
+    chainId,
+    eventName: 'SettlementInvalidated',
+    address: settlementEngineAddress,
+    block: createMock<Block>({ timestamp: BigInt(Math.floor(transactionDate.getTime() / 1000)) }),
+    transactionHash: transactionHash,
+    args: {
+      settlementHash
+    }
+  })

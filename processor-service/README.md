@@ -139,7 +139,7 @@ The Processor does nothing, loses its collateral, and the Validator wins the cha
 The Processor must prove the validity of the settlement:
 
 1. Transmit the Attestation from the Spend Chain to the Home Chain via `SafenetEntryPoint.sendAttestation(...)`
-2. Verify the Attestation on the Home Chain `SafenetAttestationHandler.proveProtocolGuarantee(...)`, then bridge the verification proof to the Debit Chain via `SafenetAttestationHandler.bridgeVerificationReceipt(...)`
+2. Verify the Attestation on the Home Chain `SafenetProtocolGuarantees.prove(...)`, then bridge the verification proof to the Debit Chain via `SafenetAttestationHandler.bridgeVerificationReceipt(...)`
 3. Finalize the Settlement: Once verified, the SettlementEngine emits `SettlementProven(settlementHash)`, the Processor then calls `SafenetSettlementEngine.execute(settlementHash)` to refund the liquidity provider and return double the collateral (Processor’s original collateral + Validator’s challenge stake)
 
 
@@ -378,29 +378,28 @@ The following diagram shows the state machine of the settlement process:
 
 **Flow: Sad Path**
 
-If a Validator challenges the settlement within the challenge period, they call `SafenetSettlementEngine.challenge(settlementHash)` which emits `SettlementChallenge(settlementHash)`. The Processor must then take one of two actions:
+If a Validator challenges the settlement within the challenge period, they call `SafenetSettlementEngine.challenge(settlementHash)` which emits `SettlementChallenge(settlementHash)` and store the details of the challenge in the `safenet_transaction_challenge` table. Then the Processor must then take one of two actions:
 
 - **If the Settlement is Invalid**
-The Processor does nothing, loses its collateral, and the Validator wins the challenge.
+The Processor does nothing  and the Validator wait until the Validator finalize the challenge. The Processor must listen for the `SettlementInvalidated(settlementHash)` event and update the `safenet_transaction_debit` table with `safenet_transaction_debit.status=FAILED` and `safenet_transaction_challenge.status=VALID` in order to end the settlement process.
 
 - **If the Settlement is Valid**
 
 <img src="./docs/settlement_challenge.png" width="600">
 
 The Processor must prove the validity of the settlement:
-1. Transmit the Attestation from the Spend Chain to the Home Chain via `SafenetEntryPoint.sendAttestation(...)`
-2. Verify the Attestation on the Home Chain `SafenetAttestationHandler.proveProtocolGuarantee(...)`, then bridge the verification proof to the Debit Chain via `SafenetAttestationHandler.bridgeVerificationReceipt(...)`
-3. Finalize the Settlement: Once verified, the SettlementEngine emits `SettlementProven(settlementHash)`, the Processor then calls `SafenetSettlementEngine.execute(settlementHash)` to refund the liquidity provider and return double the collateral (Processor’s original collateral + Validator’s challenge stake)
+1. Transmit the Attestation from the Spend Chain to the Home Chain via `SafenetEntryPoint.sendAttestation(...)` and mark the challenge as `WAITING` (waiting for the proof)
+2. Verify the Attestation on the Home Chain `SafenetProtocolGuarantees.prove(...)`, then bridge the verification proof to the Debit Chain via `SafenetAttestationHandler.bridgeVerificationReceipt(...)`
+3. Finalize the Settlement: Once verified, the SettlementEngine emits `SettlementProven(settlementHash)`, the Processor can mark the challenge as `INVALID`, the debit as `PROVEN` and then calls `SafenetSettlementEngine.execute(settlementHash)` to refund the liquidity provider and return double the collateral (Processor’s original collateral + Validator’s challenge stake)
+4. The Processor will receive a `SettlementExecuted(settlementHash)` event and update the `safenet_transaction_debit` table with `safenet_transaction_debit.status=EXECUTED` (similar to the happy path)
 
 > _Note: This doesn't include custom guarantees proving_
-
-> TO BE COMPLETED
 
 #### Other modules
 
 ##### `PersistenceModule`
 
-The `PersistenceModule` is used to persist and read from the Database all the entities related to Safenet accounts, Safes, Safenet transactions, settlements, etc, providing utility methods via `AccountPersistence`, `TransactionPersistence` and `SettlementPersistence` services.
+The `PersistenceModule` is used to persist and read from the Database all the entities related to Safenet accounts, Safes, Safenet transactions, settlements, etc, providing utility methods via `AccountPersistence`, `TransactionPersistence`, `SettlementPersistence` and `ChallengePersistence` services.
 
 ##### `JSONRPCModule`
 

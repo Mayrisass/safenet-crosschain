@@ -159,10 +159,10 @@ describe('ChallengePersistence', () => {
         challengedAt
       }
       // Create the challenge
-      const createdChallenge = await challengePersistence.create(challenge)
+      await challengePersistence.create(challenge)
 
       // Update the status of the challenge
-      const affected = await challengePersistence.updateStatus(createdChallenge.id, ChallengeStatus.WAITING)
+      const affected = await challengePersistence.updateStatus(debit.chainId, settlementHash, ChallengeStatus.WAITING)
 
       // Check that the challenge was updated
       expect(affected).toBe(1)

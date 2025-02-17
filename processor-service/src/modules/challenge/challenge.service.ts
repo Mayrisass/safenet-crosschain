@@ -91,7 +91,11 @@ export class ChallengeService {
     }
 
     // Update the status of all the challenges to status WAITING
-    await Promise.all(challenges.map(({ id }) => this.challengePersistence.updateStatus(id, ChallengeStatus.WAITING)))
+    await Promise.all(
+      challenges.map(({ chainId, settlementHash }) =>
+        this.updateStatus(chainId, settlementHash, ChallengeStatus.WAITING)
+      )
+    )
 
     // Prove the attestation and bridge the proof to the debits chain
     await this.proveAttestationAndBridgeProof({ attestationHash })
@@ -119,6 +123,16 @@ export class ChallengeService {
   async storeChallenge(challenge: OmitDBKeysRecursively<SafenetTransactionChallengeEntity>): Promise<void> {
     const entity = await this.challengePersistence.create(challenge)
     this.logger.log({ msg: 'storeChallenge', entity })
+  }
+
+  /**
+   * Updates the status of a challenge
+   * @param chainId The chain ID of the challenge
+   * @param settlementHash The settlement hash of the challenge
+   * @param status The status to update
+   */
+  async updateStatus(chainId: number, settlementHash: Hash, status: ChallengeStatus): Promise<void> {
+    await this.challengePersistence.updateStatus(chainId, settlementHash, status)
   }
 
   /**

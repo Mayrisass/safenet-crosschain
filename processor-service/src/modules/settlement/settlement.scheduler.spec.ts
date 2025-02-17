@@ -1,10 +1,17 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, EthereumService, waitForJobToComplete, RelayerService } from '@safe-global/safenet-nestjs-shared'
+import {
+  CHAINS,
+  EthereumService,
+  waitForJobToComplete,
+  RelayerService,
+  randomHex
+} from '@safe-global/safenet-nestjs-shared'
 import { Address } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
+import { ChallengeService } from '../challenge/challenge.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { ExecTransactionDTO } from '../transaction/dto/exectransaction.dto'
@@ -13,7 +20,12 @@ import { SettlementEventsListener } from './settlement.events-listener'
 import { SettlementModule } from './settlement.module'
 import { SettlementScheduler } from './settlement.scheduler'
 import { SettlementService } from './settlement.service'
-import { makeSettlementExecutedEvent, makeSettlementInitEvent } from './settlement.test.utils'
+import {
+  makeSettlementChallengedEvent,
+  makeSettlementExecutedEvent,
+  makeSettlementInitEvent,
+  makeSettlementProvenEvent
+} from './settlement.test.utils'
 
 const token = 'USDC'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
@@ -85,6 +97,7 @@ describe('SettlementScheduler', () => {
   let settlementEventsListener: SettlementEventsListener
   let settlementPersistence: SettlementPersistence
   let settlementService: SettlementService
+  let challengeService: ChallengeService
   let transactionPersistence: TransactionPersistence
   let ethereumService: EthereumService
   let relayerService: RelayerService
@@ -106,6 +119,7 @@ describe('SettlementScheduler', () => {
     settlementEventsListener = app.get(SettlementEventsListener)
     settlementService = app.get(SettlementService)
     settlementPersistence = app.get(SettlementPersistence)
+    challengeService = app.get(ChallengeService)
     transactionPersistence = app.get(TransactionPersistence)
     ethereumService = app.get(EthereumService)
     relayerService = app.get(RelayerService)
@@ -123,6 +137,7 @@ describe('SettlementScheduler', () => {
   })
 
   afterEach(() => {
+    jest.restoreAllMocks()
     jest.useRealTimers()
   })
 
@@ -234,6 +249,140 @@ describe('SettlementScheduler', () => {
         status: 'EXECUTED',
         executedAt: new Date(Number(event4.block.timestamp) * 1000)
       })
+    })
+  })
+
+  it('should execute a PROVEN settlement', async () => {
+    // Insert a transaction
+    let tx = await transactionPersistence.store(DTO)
+
+    // Mark the transaction as executed
+    await transactionPersistence.markAsExecuted(tx.id, ATTESTATION_HASH, ATTESTATION_TIMESTAMP)
+    await settlementPersistence.markAsReady(tx.id)
+
+    // Set some settlement Hash to find the settlement
+    await settlementPersistence.addSettlementHash(tx.debits![0].id, SETTLEMENT_HASH1)
+    await settlementPersistence.addSettlementHash(tx.debits![1].id, SETTLEMENT_HASH2)
+
+    // Mock getNativeBalance to return enough ETH to cover the collateral
+    jest.spyOn(ethereumService, 'getNativeBalance').mockResolvedValue(COLLATERAL)
+
+    // Mock relaySafeTx to return the settlement init tx hash
+    jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_INIT_TX_HASH1)
+    jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_INIT_TX_HASH2)
+
+    // Manually Trigger the scheduler
+    await settlementScheduler.initPendingSettlements()
+
+    // Wait for the jobs to be processed by the worker
+    expect(addToQueueInitSpy).toHaveBeenCalledTimes(2) // 2 debits
+    const [job1, job2] = await Promise.all(addToQueueInitSpy.mock.results.map(({ value }) => value))
+    await Promise.all([waitForJobToComplete(job1), waitForJobToComplete(job2)])
+    expect(job1.data.debitId).toEqual(tx.debits![0].id)
+    expect(job2.data.debitId).toEqual(tx.debits![1].id)
+
+    // Simulate Events
+    const event1 = makeSettlementInitEvent({
+      chainId: CHAINS.CHIADO,
+      settlementHash: SETTLEMENT_HASH1,
+      transactionHash: SETTLEMENT_INIT_TX_HASH1
+    })
+    const event2 = makeSettlementInitEvent({
+      chainId: CHAINS.OP_SEPOLIA,
+      settlementHash: SETTLEMENT_HASH2,
+      transactionHash: SETTLEMENT_INIT_TX_HASH2
+    })
+    await Promise.all([
+      settlementEventsListener.onSettlementInit(event1),
+      settlementEventsListener.onSettlementInit(event2)
+    ])
+
+    // Check that the settlement was initiated
+    tx = await transactionPersistence.getById(tx.id)
+    expect(tx.debits![0]).toMatchObject({
+      status: 'INITIATED',
+      initTxHash: SETTLEMENT_INIT_TX_HASH1,
+      initAt: new Date(Number(event1.block.timestamp) * 1000),
+      settlementHash: SETTLEMENT_HASH1
+    })
+    expect(tx.debits![1]).toMatchObject({
+      status: 'INITIATED',
+      initTxHash: SETTLEMENT_INIT_TX_HASH2,
+      initAt: new Date(Number(event2.block.timestamp) * 1000),
+      settlementHash: SETTLEMENT_HASH2
+    })
+
+    // Mock challenge service
+    jest.spyOn(challengeService, 'bridgeAttestation').mockResolvedValueOnce(randomHex())
+
+    // Simulate SettlementChallenged event for the first debit
+    const settlementChallengedEvent = makeSettlementChallengedEvent({
+      chainId: CHAINS.CHIADO,
+      settlementHash: SETTLEMENT_HASH1
+    })
+    await settlementEventsListener.onSettlementChallenged(settlementChallengedEvent)
+
+    const debit = await settlementPersistence.getBySettlementHash(CHAINS.CHIADO, SETTLEMENT_HASH1)
+    expect(debit.status).toEqual('CHALLENGED')
+
+    // Processor is proving the validity of the settlement via `ChallengeModule`
+    // and obtaining `SettlementProven` events for all debits
+    const settlementProvenEvent1 = makeSettlementProvenEvent({
+      chainId: CHAINS.CHIADO,
+      settlementHash: SETTLEMENT_HASH1
+    })
+    const settlementProvenEvent2 = makeSettlementProvenEvent({
+      chainId: CHAINS.OP_SEPOLIA,
+      settlementHash: SETTLEMENT_HASH2
+    })
+    await Promise.all([
+      settlementEventsListener.onSettlementProven(settlementProvenEvent1),
+      settlementEventsListener.onSettlementProven(settlementProvenEvent2)
+    ])
+
+    tx = await transactionPersistence.getById(tx.id)
+    expect(tx.debits![0].status).toEqual('PROVEN')
+    expect(tx.debits![1].status).toEqual('PROVEN')
+
+    // Mock relaySafeTx to return the settlement exec tx hash
+    jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_EXEC_TX_HASH1)
+    jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(SETTLEMENT_EXEC_TX_HASH2)
+
+    // Manually Trigger the scheduler again
+    await settlementScheduler.executeSettlements()
+
+    // Wait for the jobs to be processed by the worker
+    expect(addToQueueExecSpy).toHaveBeenCalledTimes(2) // 2 debits
+    const [job3, job4] = await Promise.all(addToQueueExecSpy.mock.results.map(({ value }) => value))
+    await Promise.all([waitForJobToComplete(job3), waitForJobToComplete(job4)])
+    expect(job3.data.debitId).toEqual(tx.debits![1].id)
+    expect(job4.data.debitId).toEqual(tx.debits![0].id)
+
+    // Simulate Events
+    const event3 = makeSettlementExecutedEvent({
+      chainId: CHAINS.CHIADO,
+      settlementHash: SETTLEMENT_HASH1,
+      transactionHash: SETTLEMENT_EXEC_TX_HASH1
+    })
+    const event4 = makeSettlementExecutedEvent({
+      chainId: CHAINS.OP_SEPOLIA,
+      settlementHash: SETTLEMENT_HASH2,
+      transactionHash: SETTLEMENT_EXEC_TX_HASH2
+    })
+    await Promise.all([
+      settlementEventsListener.onSettlementExecuted(event3),
+      settlementEventsListener.onSettlementExecuted(event4)
+    ])
+
+    // Check that the settlement was executed
+    tx = await transactionPersistence.getById(tx.id)
+    expect(tx.debits![0]).toMatchObject({
+      status: 'EXECUTED',
+      executedAt: new Date(Number(event3.block.timestamp) * 1000)
+    })
+    expect(tx.debits![1]).toMatchObject({
+      status: 'EXECUTED',
+      executedAt: new Date(Number(event4.block.timestamp) * 1000)
     })
   })
 })

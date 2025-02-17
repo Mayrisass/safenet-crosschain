@@ -167,6 +167,28 @@ export class SettlementService implements OnModuleInit {
   }
 
   /**
+   * Handle the SettlementProven event
+   * and mark the debit as PROVEN when the proof is received
+   * @param chainId The chain ID
+   * @param settlementHash The settlement hash
+   * @throws SettlementNotFoundException
+   */
+  async handleSettlementProven({ chainId, settlementHash }: { chainId: number; settlementHash: Hash }): Promise<void> {
+    this.logger.debug({ msg: 'onSettlementProven', chainId, settlementHash })
+
+    const debit = await this.settlementPersistence.getBySettlementHash(chainId, settlementHash)
+    if (!debit.transaction.attestationHash) {
+      throw new InvalidDebitError(chainId, debit.transaction.id, debit.index)
+    }
+
+    // Mark debit as PROVEN
+    await this.settlementPersistence.markAsProven(debit.id)
+
+    // Mark the challenge as INVALID
+    await this.challengeService.updateStatus(chainId, settlementHash, ChallengeStatus.INVALID)
+  }
+
+  /**
    * Handle the SettlementExecuted event
    * and mark the debit as EXECUTED after the settlement tx is successfully executed
    * @param event The event
@@ -190,6 +212,34 @@ export class SettlementService implements OnModuleInit {
       executionTxHash: transactionHash,
       executedAt: transactionDate
     })
+  }
+
+  /**
+   * Handle the SettlementInvalidated event
+   * and mark the debit as FAILED when a validator finalizes its challenge
+   * @param chainId The chain ID
+   * @param settlementHash The settlement hash
+   * @throws SettlementNotFoundException
+   */
+  async handleSettlementInvalidated({
+    chainId,
+    settlementHash
+  }: {
+    chainId: number
+    settlementHash: Hash
+  }): Promise<void> {
+    this.logger.debug({ msg: 'onSettlementInvalidated', chainId, settlementHash })
+
+    const debit = await this.settlementPersistence.getBySettlementHash(chainId, settlementHash)
+    if (!debit.transaction.attestationHash) {
+      throw new InvalidDebitError(chainId, debit.transaction.id, debit.index)
+    }
+
+    // Mark debit as FAILED
+    await this.settlementPersistence.markAsFailed(debit.id)
+
+    // Mark the challenge as VALID
+    await this.challengeService.updateStatus(chainId, settlementHash, ChallengeStatus.VALID)
   }
 
   //////////////////////////////////////////////////////////////
@@ -376,14 +426,14 @@ export class SettlementService implements OnModuleInit {
   }
 
   /**
-   * Get all debits that are INITIATED and have passed the challenge period
-   * @returns List of debits INITIATED with challenge period passed
+   * Get all debits that are PROVEN OR INITIATED and have passed the challenge period
+   * @returns List of debits PROVEN OR INITIATED with challenge period passed
    */
-  async findAllInitiatedDebitsWithChallengePeriodPassed(): Promise<SafenetTransactionDebitEntity[]> {
+  async findAllProvenOrInitiatedDebitsWithChallengePeriodPassed(): Promise<SafenetTransactionDebitEntity[]> {
     const results = await Promise.all(
       this.chainIds.map(async (chainId) => {
         const challengePeriod = this.settlementEngine[chainId].challenge_period
-        return this.settlementPersistence.getAllInitiatedWithDelayPassed(chainId, challengePeriod)
+        return this.settlementPersistence.getAllProvenOrInitiatedWithDelayPassed(chainId, challengePeriod)
       })
     )
     return results.flat()

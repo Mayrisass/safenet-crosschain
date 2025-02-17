@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { SafenetTransactionEntity } from '../../persistence/entity/safenet-transaction.entity'
 
 const debitSchema = z.object({
-  status: z.enum(['PENDING', 'READY', 'INITIATED', 'CHALLENGED', 'EXECUTED', 'FAILED']),
+  status: z.enum(['PENDING', 'READY', 'INITIATED', 'CHALLENGED', 'PROVEN', 'EXECUTED', 'FAILED']),
   token: zc.address(),
   amount: zc.bigint(),
   chainId: z.number(),
