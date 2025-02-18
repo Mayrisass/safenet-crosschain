@@ -8,7 +8,8 @@ import {
   generateAccount,
   EthereumERC20Service,
   waitForJobToComplete,
-  RelayerService
+  RelayerService,
+  Safe
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import crypto from 'crypto'
@@ -119,7 +120,13 @@ describe('TransactionScheduler', () => {
   })
 
   beforeEach(async () => {
-    // Skip storage proof check
+    // Mock necessary services
+    jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce(
+      createMock<Safe>({
+        chainId: CHAINS.SEPOLIA,
+        address: SAFE_ADDR
+      })
+    )
     jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
     jest.spyOn(allowanceService, 'loadPastAllowancesSpenders').mockResolvedValue([])
 

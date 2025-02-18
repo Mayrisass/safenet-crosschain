@@ -120,14 +120,10 @@ export class AccountEventsListener implements OnModuleInit {
   async onGuaranteeInstalled(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeInstalled'>): Promise<void> {
     this.logger.debug({ msg: 'onGuaranteeInstalled', event })
 
-    const handle = getAddress(event.args.account)
-    const guaranteeAddress = getAddress(event.args.guarantee)
-    const blockTime = new Date(Number(event.block.timestamp) * 1000)
-
     await this.accountService.handleGuaranteeInstalled({
-      handle,
-      guaranteeAddress,
-      activeAfter: blockTime
+      handle: getAddress(event.args.account),
+      guaranteeAddress: getAddress(event.args.guarantee),
+      activeAfter: new Date(Number(event.block.timestamp) * 1000)
     })
   }
 
@@ -138,14 +134,10 @@ export class AccountEventsListener implements OnModuleInit {
   async onGuaranteeUninstalled(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUninstalled'>): Promise<void> {
     this.logger.debug({ msg: 'onGuaranteeUninstalled', event })
 
-    const handle = getAddress(event.args.account)
-    const guaranteeAddress = getAddress(event.args.guarantee)
-    const blockTime = new Date(Number(event.block.timestamp) * 1000)
-
     await this.accountService.handleGuaranteeUninstalled({
-      handle,
-      guaranteeAddress,
-      inactiveAfter: blockTime
+      handle: getAddress(event.args.account),
+      guaranteeAddress: getAddress(event.args.guarantee),
+      inactiveAfter: new Date(Number(event.block.timestamp) * 1000)
     })
   }
 
@@ -156,12 +148,9 @@ export class AccountEventsListener implements OnModuleInit {
   async onGuaranteeUnregistered(event: Event<typeof GuaranteeEngineAbi, 'GuaranteeUnregistered'>): Promise<void> {
     this.logger.debug({ msg: 'onGuaranteeUnregistered', event })
 
-    const guaranteeAddress = getAddress(event.args.guarantee)
-    const unregisteredFrom = new Date(Number(event.args.unregisteredFrom) * 1000)
-
     await this.accountService.handleGuaranteeUnregistered({
-      guaranteeAddress,
-      unregisteredFrom
+      guaranteeAddress: getAddress(event.args.guarantee),
+      unregisteredFrom: new Date(Number(event.args.unregisteredFrom) * 1000)
     })
   }
 }

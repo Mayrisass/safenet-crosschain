@@ -21,6 +21,12 @@ export const SettlementEngineConfigSchema = SmartContractConfigSchema.extend({
 })
 export type SettlementEngineConfig = z.infer<typeof SettlementEngineConfigSchema>
 
+export const BetaAccessListConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  owners: z.array(zc.address()).default([])
+})
+export type BetaAccessListConfig = z.infer<typeof BetaAccessListConfigSchema>
+
 export const ConfigSchema = z
   .object({
     node_env: z.enum(['development', 'production', 'test']).optional().default('development'),
@@ -89,7 +95,8 @@ export const ConfigSchema = z
       accountName: z.string().default('safe'),
       projectName: z.string().default('safe-apps'),
       accessKey: z.string()
-    })
+    }),
+    beta_access_list: BetaAccessListConfigSchema
   })
   .superRefine((data, ctx) => {
     // We should also validate that everything is correctly configured for a particular chain

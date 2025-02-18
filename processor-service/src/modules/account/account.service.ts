@@ -15,18 +15,23 @@ import {
   SafeTransactionService,
   QueueManager,
   RelayerService,
-  SafenetSetupAbi
+  SafenetSetupAbi,
+  Safe
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
 import { Job, Queue } from 'bullmq'
 import { Address, decodeFunctionData, encodeFunctionData, Hex, parseAbi } from 'viem'
 
-import { SmartContractConfig } from '../../libs/config/config.schema'
+import { BetaAccessListConfig, SmartContractConfig } from '../../libs/config/config.schema'
 import { AllowanceService } from '../allowance/allowance.service'
 import { AccountPersistence } from '../persistence/account.persistence'
 import { AccountNotFoundException } from '../persistence/persistence.error'
 import { GuaranteeAlreadyActiveException, GuaranteeNotFoundException } from '../persistence/persistence.error'
-import { ContractsNotDeployedExeption, StorageProofMismatchError } from './account.error'
+import {
+  ContractsNotDeployedExeption,
+  SafeNotEligibleForBetaAccessError,
+  StorageProofMismatchError
+} from './account.error'
 import {
   DeploySafenetAccountRequestDTO,
   DeploySafenetAccountResponseDTO,
@@ -49,7 +54,6 @@ export class AccountService implements OnModuleInit {
   private readonly settlementEngines: Record<number, SmartContractConfig>
   private readonly safenetSetup: Address
   private readonly homeChainId: number
-
   private deploymentQueue!: Queue<ExecDeploySafenetAccountDTO, string>
 
   constructor(
@@ -104,8 +108,22 @@ export class AccountService implements OnModuleInit {
   }): Promise<void> {
     this.logger.log({ msg: 'Register Safenet account', safeAddress, chainId })
 
+    // Load Safe info
+    // Note: we should load the Safe directly on-chain rather than using the SafeTransactionService
+    // in case the txs-service's indexing job is behind got a newly deployed Safe
+    const safe = await this.safeTransactionService.loadSafe({
+      chainId,
+      safeAddress
+    })
+
+    // Check if Safe is eligible for beta access list
+    const eligible = this.isSafeEligibleForBetaAccess(safe.owners)
+    if (!eligible) {
+      throw new SafeNotEligibleForBetaAccessError(safe.address, safe.owners)
+    }
+
     // Check Safe validity by comparing storage proofs
-    await this.checkAccountStorageProof(chainId, safeAddress, blockNumber)
+    await this.checkAccountStorageProof(safe, blockNumber)
 
     // Load and store existing allowance's spenders
     const allowances = await this.allowanceService.loadPastAllowancesSpenders(safeAddress, chainId)
@@ -123,8 +141,8 @@ export class AccountService implements OnModuleInit {
     }
 
     // Add safe to account if not already added
-    const safe = account.safes.find((s) => s.chainId === chainId && s.address === safeAddress)
-    if (!safe) {
+    const accountSafe = account.safes.find((s) => s.chainId === chainId && s.address === safeAddress)
+    if (!accountSafe) {
       await this.accountPersistence.addSafeToAccount(account.handle, {
         chainId,
         address: safeAddress,
@@ -134,7 +152,7 @@ export class AccountService implements OnModuleInit {
     }
 
     // Activate safe if previously unregistered
-    if (!safe.active) {
+    if (!accountSafe.active) {
       await this.accountPersistence.activateSafe(chainId, safeAddress)
       return
     }
@@ -241,16 +259,12 @@ export class AccountService implements OnModuleInit {
 
   /**
    * Check if the storage proof is correct according to expected values (guard and modules)
-   * @param chainId Chain ID
-   * @param safeAddress Safe Address
+   * @param safe the Safe info
    * @param blockNumber the blockNumber of the ChangedGuard event
    * @throws StorageProofMismatchError
    */
-  async checkAccountStorageProof(chainId: number, safeAddress: Address, blockNumber?: bigint | null): Promise<void> {
-    const safe = await this.safeTransactionService.loadSafe({
-      chainId,
-      safeAddress
-    })
+  async checkAccountStorageProof(safe: Safe, blockNumber?: bigint | null): Promise<void> {
+    const { chainId, address: safeAddress } = safe
 
     // Get current storage proof and expected storage proof
     const [currentStorageProof, expectedStorageProof] = await Promise.all([
@@ -268,6 +282,25 @@ export class AccountService implements OnModuleInit {
     if (currentStorageProof !== expectedStorageProof) {
       throw new StorageProofMismatchError(chainId, safeAddress, currentStorageProof, expectedStorageProof)
     }
+  }
+
+  /**
+   * Check if a Safe is eligible for the beta access list
+   * Compare the owners of the Safe with the owners of the beta access list
+   * @param owners Owners of the Safe
+   * @returns true if the Safe is eligible for the beta access list, false otherwise
+   * @throws SafeNotDeployedError if the Safe is not deployed
+   */
+  isSafeEligibleForBetaAccess(owners: Address[]): boolean {
+    const betaAccessList = this.configService.getOrThrow<BetaAccessListConfig>('beta_access_list')
+
+    // If beta access list is not enabled, all safes are eligible
+    if (!betaAccessList.enabled) {
+      return true
+    }
+
+    // Check if one of the owners of the Safe matches the beta access list owners
+    return owners.some((owner) => betaAccessList.owners.includes(owner))
   }
 
   /**
@@ -300,9 +333,13 @@ export class AccountService implements OnModuleInit {
    *
    * The Safenet setup consists of a MultiSend delegateCall which delegate calls the SafeToL2Setup and SafenetSetup contracts.
    * @param request Safe account configuration (owners and threshold)
+   * @param options { dryRun: boolean }
    * @returns Safe address of the deployed Safes
    */
-  async addSafeToDeploymentQueue(request: DeploySafenetAccountRequestDTO): Promise<
+  async addSafeToDeploymentQueue(
+    request: DeploySafenetAccountRequestDTO,
+    options: { dryRun: boolean } = { dryRun: false }
+  ): Promise<
     DeploySafenetAccountResponseDTO & {
       jobs: Job[]
     }
@@ -366,6 +403,12 @@ export class AccountService implements OnModuleInit {
       saltNonce: request.saltNonce
     })
 
+    // Check if the Safe is eligible for the beta access list
+    const owners = request.account.owners
+    if (!this.isSafeEligibleForBetaAccess(owners)) {
+      throw new SafeNotEligibleForBetaAccessError(safeAddress, owners)
+    }
+
     // We need the deploymentTx to extract the used factoryAddress and masterCopy
     const deploymentTx = await this.safeService.createDeploySafeTransaction({
       chainId: this.homeChainId,
@@ -379,16 +422,19 @@ export class AccountService implements OnModuleInit {
       data: deploymentTx.data as Hex
     }).args[0]
 
-    // Enqueue a job for each chain that deploys the Safe
     const jobs: Job[] = []
-    for (const chainId of this.chainIds) {
-      jobs.push(
-        await this.deploymentQueue.add('safenet_account_deployment_execution', {
-          chainId,
-          safeAccountConfig,
-          saltNonce: request.saltNonce
-        })
-      )
+    // Only enqueue jobs if not in dry run mode
+    if (!options.dryRun) {
+      // Enqueue a job for each chain that deploys the Safe
+      for (const chainId of this.chainIds) {
+        jobs.push(
+          await this.deploymentQueue.add('safenet_account_deployment_execution', {
+            chainId,
+            safeAccountConfig,
+            saltNonce: request.saltNonce
+          })
+        )
+      }
     }
 
     return {

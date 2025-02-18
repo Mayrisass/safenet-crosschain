@@ -18,3 +18,12 @@ export class ContractsNotDeployedExeption extends DomainException {
     })
   }
 }
+
+export class SafeNotEligibleForBetaAccessError extends DomainException {
+  constructor(safe: Address, owners: Address[]) {
+    super('Safe not eligible for beta access list', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { safe, owners }
+    })
+  }
+}

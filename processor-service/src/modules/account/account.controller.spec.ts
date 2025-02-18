@@ -1,7 +1,7 @@
 import { createMock } from '@golevelup/ts-jest'
 import { HttpStatus, INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CHAINS, generateAccount } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, generateAccount, Safe, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import supertest from 'supertest'
 
 import { TestModules } from '../../libs/test/test.module'
@@ -20,6 +20,7 @@ describe('AccountController', () => {
   let accountService: AccountService
   let accountEventsListener: AccountEventsListener
   let allowanceService: AllowanceService
+  let safeTransactionService: SafeTransactionService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -35,6 +36,7 @@ describe('AccountController', () => {
     accountService = app.get(AccountService)
     accountEventsListener = app.get(AccountEventsListener)
     allowanceService = app.get(AllowanceService)
+    safeTransactionService = app.get(SafeTransactionService)
   })
 
   afterEach(async () => {
@@ -58,6 +60,13 @@ describe('AccountController', () => {
     })
 
     it('should return the Safenet account with 2 Safes and no guarantees', async () => {
+      // Mock necessary services
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce(
+        createMock<Safe>({
+          chainId: CHAINS.SEPOLIA,
+          address: SAFE_ADDR
+        })
+      )
       jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
       jest.spyOn(allowanceService, 'loadPastAllowancesSpenders').mockResolvedValue([])
 
@@ -94,7 +103,13 @@ describe('AccountController', () => {
     })
 
     it('should return the Safenet account with guarantees', async () => {
-      // Skip storage proof check
+      // Mock necessary services
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce(
+        createMock<Safe>({
+          chainId: CHAINS.SEPOLIA,
+          address: SAFE_ADDR
+        })
+      )
       jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValueOnce()
       jest.spyOn(allowanceService, 'loadPastAllowancesSpenders').mockResolvedValue([])
 

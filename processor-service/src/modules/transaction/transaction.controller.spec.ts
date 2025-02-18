@@ -11,7 +11,8 @@ import {
   generateAccount,
   SAFE_VERSION,
   TransactionNotFoundError,
-  SafeNotDeployedError
+  SafeNotDeployedError,
+  Safe
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import supertest from 'supertest'
@@ -335,7 +336,13 @@ describe('TransactionController', () => {
     })
 
     it('should return mapped transaction details for existing hashes', async () => {
-      // Create fake account and transaction
+      // Mock necessary services
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce(
+        createMock<Safe>({
+          chainId: CHAINS.SEPOLIA,
+          address: SAFE_ADDR
+        })
+      )
       jest.spyOn(accountService, 'checkAccountStorageProof').mockResolvedValue()
       jest.spyOn(allowanceService, 'loadPastAllowancesSpenders').mockResolvedValue([])
 

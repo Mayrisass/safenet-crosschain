@@ -16,7 +16,7 @@ import {
   GuaranteeAlreadyActiveException,
   GuaranteeNotFoundException
 } from '../persistence/persistence.error'
-import { StorageProofMismatchError } from './account.error'
+import { SafeNotEligibleForBetaAccessError, StorageProofMismatchError } from './account.error'
 import { AccountEventsListener } from './account.events-listener'
 import { AccountModule } from './account.module'
 import { AccountService, DEFAULT_GUARANTEE_DISABLED_AFTER } from './account.service'
@@ -210,6 +210,19 @@ describe('AccountEventsListener', () => {
       )
       await expect(accountEventsListener.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))).rejects.toThrow(
         StorageProofMismatchError
+      )
+    })
+
+    it('should fail if the Safe is not eligible for the beta access list', async () => {
+      // Mock config service to enable beta access list
+      jest.spyOn(configService, 'getOrThrow').mockReturnValue({ enabled: true, owners: [] })
+
+      // Mock storage proof (to mock SafeTransactionService.loadSafe)
+      mockStorageProof(CHAIN_ID_SEPOLIA, SAFE_ADDR, GUARD_ADDR, settlementEngines[CHAIN_ID_SEPOLIA].address)
+
+      // Try to register the Safe
+      await expect(accountEventsListener.onChangedGuard(makeChangedGuardEvent(SAFE_ADDR, GUARD_ADDR))).rejects.toThrow(
+        SafeNotEligibleForBetaAccessError
       )
     })
   })

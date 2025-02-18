@@ -1,5 +1,6 @@
 import { createMock } from '@golevelup/ts-jest'
 import { INestApplication } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import { encodeMultiSendData } from '@safe-global/protocol-kit'
 import {
@@ -22,9 +23,10 @@ import {
   SafenetSetupAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
-import { encodeFunctionData } from 'viem'
+import { encodeFunctionData, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
+import { SafeNotEligibleForBetaAccessError } from './account.error'
 import { AccountModule } from './account.module'
 import { AccountService, SafeProxyFactoryAbi } from './account.service'
 
@@ -32,6 +34,7 @@ describe('AccountService', () => {
   let accountService: AccountService
   let relayerService: RelayerService
   let safeService: SafeService
+  let configService: ConfigService
   let app: INestApplication
 
   beforeEach(async () => {
@@ -47,6 +50,7 @@ describe('AccountService', () => {
     accountService = app.get<AccountService>(AccountService)
     safeService = app.get<SafeService>(SafeService)
     relayerService = app.get<RelayerService>(RelayerService)
+    configService = app.get<ConfigService>(ConfigService)
   })
 
   afterEach(async () => {
@@ -69,6 +73,63 @@ describe('AccountService', () => {
           saltNonce
         })
       ).rejects.toThrow(AccountDeploymentError)
+    })
+
+    it('should throw if the Safe is not eligible for the beta access list', async () => {
+      jest.spyOn(safeService, 'predictSafeAddress').mockResolvedValue(generateAccount().address)
+      jest.spyOn(configService, 'getOrThrow').mockReturnValue({ enabled: true, owners: [] })
+
+      await expect(
+        accountService.addSafeToDeploymentQueue({
+          account: { owners: [generateAccount().address], threshold: 1 },
+          saltNonce: Date.now().toString()
+        })
+      ).rejects.toThrow(SafeNotEligibleForBetaAccessError)
+    })
+
+    it('should dry run the deployment of a new Safe and return its address', async () => {
+      const saltNonce = Date.now().toString()
+      const owner = generateAccount().address
+
+      // TODO: As long as we have no actual deployed contract and RPC to test with, we can't test the actual transaction data and need to mock
+      const mockPredictedSafeAddress = generateAccount().address
+
+      const masterCopyAddress = getSafeSingletonDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address
+
+      jest.spyOn(safeService, 'predictSafeAddress').mockResolvedValue(mockPredictedSafeAddress)
+
+      const mockDeploymentTxData = encodeFunctionData({
+        abi: SafeProxyFactoryAbi,
+        functionName: 'createProxyWithNonce',
+        args: [masterCopyAddress, randomHex({ size: 32 }), BigInt(saltNonce)]
+      })
+      const proxyFactoryAddress = getProxyFactoryDeployments({ version: SAFE_VERSION })!.deployments.canonical!.address
+      jest.spyOn(safeService, 'createDeploySafeTransaction').mockResolvedValue({
+        to: proxyFactoryAddress,
+        data: mockDeploymentTxData,
+        value: '0'
+      })
+
+      jest.spyOn(relayerService, 'relayEthTx').mockResolvedValue(randomHex({ size: 64 }))
+
+      const { safeAddress, masterCopy, factoryAddress, jobs } = await accountService.addSafeToDeploymentQueue(
+        {
+          account: {
+            owners: [owner],
+            threshold: 1
+          },
+          saltNonce
+        },
+        {
+          dryRun: true // DRY RUN MODE
+        }
+      )
+
+      expect(masterCopy).toEqual(masterCopyAddress)
+      expect(factoryAddress).toEqual(proxyFactoryAddress)
+      expect(safeAddress).toEqual(mockPredictedSafeAddress)
+      expect(jobs).toEqual([])
+      expect(relayerService.relayEthTx).not.toHaveBeenCalled()
     })
 
     it('should deploy a new Safe and return its address', async () => {
@@ -160,6 +221,29 @@ describe('AccountService', () => {
         data: mockDeploymentTxData,
         value: 0n
       })
+    })
+  })
+
+  describe('isSafeEligibleForBetaAccess', () => {
+    it('should return true if the beta access list is disabled', async () => {
+      jest.spyOn(configService, 'getOrThrow').mockReturnValue({ enabled: false, owners: [] })
+      const isEligible = accountService.isSafeEligibleForBetaAccess([generateAccount().address])
+      expect(isEligible).toBe(true)
+    })
+
+    it('should return true if the Safe is eligible for the beta access list', async () => {
+      const owner = generateAccount().address
+      jest.spyOn(configService, 'getOrThrow').mockReturnValue({ enabled: true, owners: [owner] })
+
+      const isEligible = accountService.isSafeEligibleForBetaAccess([owner])
+      expect(isEligible).toBe(true)
+    })
+
+    it('should return false if the Safe is not eligible for the beta access list', async () => {
+      jest.spyOn(configService, 'getOrThrow').mockReturnValue({ enabled: true, owners: [zeroAddress] })
+
+      const isEligible = accountService.isSafeEligibleForBetaAccess([generateAccount().address])
+      expect(isEligible).toBe(false)
     })
   })
 })
