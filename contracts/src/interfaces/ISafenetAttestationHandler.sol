@@ -11,6 +11,16 @@ import {ISafenetUserGuaranteesHandler} from "./ISafenetUserGuaranteesHandler.sol
  */
 interface ISafenetAttestationHandler {
     /**
+     * @notice Attestation data.
+     * @custom:member recorded Whether or not the attestation has been recorded.
+     * @custom:member bridged Whether or not the attestation has been bridged.
+     */
+    struct AttestationData {
+        bool recorded;
+        bool bridged;
+    }
+
+    /**
      * @notice Settlement channel for sending messages to settlement contracts in different chains.
      * @custom:member messageReceiver The address of the message receiver in settlement chain.
      * @custom:member settlementContract The address of the settlement contract in settlement chain.
@@ -203,6 +213,11 @@ interface ISafenetAttestationHandler {
     error AttestationNotRecorded();
 
     /**
+     * @notice Attempt to bridge an attestation which is already bridged.
+     */
+    error AttestationAlreadyBridged();
+
+    /**
      * @notice Attempt to prove protocol guarantee without proving the same.
      * @param protocolGuarantees The address of the protocol guarantees.
      */
@@ -358,4 +373,11 @@ interface ISafenetAttestationHandler {
      * @return recorded Whether or not the attestation has been recorded.
      */
     function attestationRecorded(bytes32 attestationHash) external view returns (bool recorded);
+
+    /**
+     * @notice Returns whether or not an attestation has been bridged to the settlement chain.
+     * @param attestationHash The hash of the attestation.
+     * @return bridged Whether or not the attestation has been bridged.
+     */
+    function attestationBridged(bytes32 attestationHash) external view returns (bool bridged);
 }

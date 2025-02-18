@@ -411,6 +411,38 @@ describe('SafenetAttestationHandler', function () {
         .withArgs(newUserGuaranteesHandler)
     })
 
+    it('Should be able to overwrite initiating a new user guarantees handler', async function () {
+      const { owner, other, attestationHandler, delay, newUserGuaranteesHandler } = await loadFixture(fixture)
+
+      let nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
+      await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(newUserGuaranteesHandler)
+
+      expect(
+        getUserGuaranteesUpdateConfigStructFromContractOutput(
+          await attestationHandler.scheduledUserGuaranteesHandlerUpdate()
+        )
+      ).to.deep.equal({
+        userGuaranteesHandler: await newUserGuaranteesHandler.getAddress(),
+        timestamp: nextBlockTimestampWithDelay
+      })
+
+      const { userGuaranteesHandler: anotherUserGuaranteesHandler } = await deployUserGuaranteesHandler({
+        owner: other.address
+      })
+
+      nextBlockTimestampWithDelay = BigInt(await time.latest()) + 1n + BigInt(delay) // +1 for the next block when the transaction is mined
+      await attestationHandler.connect(owner).scheduleUserGuaranteesHandlerUpdate(anotherUserGuaranteesHandler)
+
+      expect(
+        getUserGuaranteesUpdateConfigStructFromContractOutput(
+          await attestationHandler.scheduledUserGuaranteesHandlerUpdate()
+        )
+      ).to.deep.equal({
+        userGuaranteesHandler: await anotherUserGuaranteesHandler.getAddress(),
+        timestamp: nextBlockTimestampWithDelay
+      })
+    })
+
     it('Should not be able to call scheduling with same user guarantees handler', async function () {
       const { owner, attestationHandler, delay, newUserGuaranteesHandler } = await loadFixture(fixture)
 
@@ -1024,6 +1056,69 @@ describe('SafenetAttestationHandler', function () {
       expect(await testMessageProcessor2.hashes(indexHash2)).to.equal(settlementHash2)
     })
 
+    it('Should not bridge a verification receipt twice', async function () {
+      const {
+        chainId,
+        owner,
+        attestationHandler,
+        delay,
+        messageSender,
+        messageReceiverImpersonator,
+        entryPoint,
+        protocolGuarantees,
+        userGuaranteesHandler,
+        userGuarantee,
+        attestationV1,
+        attestationHandleV1
+      } = await loadFixture(fixture)
+
+      const CrossChainMessageReceiverFactory = await ethers.getContractFactory('TestMessageReceiver')
+      const TestMessageProcessorFactory = await ethers.getContractFactory('TestMessageProcessor')
+
+      const crossChainMessageReceiver1 = await CrossChainMessageReceiverFactory.deploy(messageSender)
+      const testMessageProcessor1 = await TestMessageProcessorFactory.deploy(crossChainMessageReceiver1)
+      const settlementChannel1 = {
+        messageReceiver: await crossChainMessageReceiver1.getAddress(),
+        settlementContract: await testMessageProcessor1.getAddress()
+      }
+
+      const crossChainMessageReceiver2 = await CrossChainMessageReceiverFactory.deploy(messageSender)
+      const testMessageProcessor2 = await TestMessageProcessorFactory.deploy(crossChainMessageReceiver2)
+      const settlementChannel2 = {
+        messageReceiver: await crossChainMessageReceiver2.getAddress(),
+        settlementContract: await testMessageProcessor2.getAddress()
+      }
+
+      await attestationHandler
+        .connect(owner)
+        .scheduleAddingSettlementChannelUpdate(attestationV1.debits[0].chainId, settlementChannel1)
+      await attestationHandler
+        .connect(owner)
+        .scheduleAddingSettlementChannelUpdate(attestationV1.debits[1].chainId, settlementChannel2)
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
+
+      await time.increase(delay)
+
+      await attestationHandler.finalizeSettlementChannelUpdate(attestationV1.debits[0].chainId, settlementChannel1)
+      await attestationHandler.finalizeSettlementChannelUpdate(attestationV1.debits[1].chainId, settlementChannel2)
+      await attestationHandler.finalizeEntryPointUpdate(chainId)
+
+      await attestationHandler
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
+
+      await userGuaranteesHandler.proveGuarantee(attestationHandleV1, userGuarantee, ethers.toUtf8Bytes('PROOF'))
+      await protocolGuarantees.connect(owner).prove(attestationHandleV1, ethers.toUtf8Bytes('PROOF'))
+
+      await attestationHandler.bridgeVerificationReceipt(attestationV1)
+
+      expect(await attestationHandler.attestationBridged(attestationHandleV1.attestationHash)).to.be.true
+      await expect(attestationHandler.bridgeVerificationReceipt(attestationV1)).to.be.revertedWithCustomError(
+        attestationHandler,
+        'AttestationAlreadyBridged'
+      )
+    })
+
     it('Should not bridge a verification receipt if attestation from execution chain not received', async function () {
       const { attestationHandler, attestationV1 } = await loadFixture(fixture)
 
@@ -1154,6 +1249,24 @@ describe('SafenetAttestationHandler', function () {
       )
         .to.emit(attestationHandler, 'SafenetAttestationRecorded')
         .withArgs(attestationHash)
+    })
+
+    it('Should revert if the data size is incorrect', async function () {
+      const { chainId, owner, attestationHandler, delay, messageReceiverImpersonator, entryPoint } =
+        await loadFixture(fixture)
+
+      const wrongData = ethers.AbiCoder.defaultAbiCoder().encode(
+        ['bytes32', 'bytes32'],
+        [ethers.id('attestation'), ethers.id('hash')]
+      )
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.finalizeEntryPointUpdate(chainId)
+      await expect(
+        attestationHandler
+          .connect(messageReceiverImpersonator)
+          .processMessageFromReceiver(chainId, entryPoint, wrongData)
+      ).to.be.revertedWithCustomError(attestationHandler, 'InvalidCrossChainMessageDataLength')
     })
 
     it('Should revert if called by an untrusted entrypoint and chain', async function () {

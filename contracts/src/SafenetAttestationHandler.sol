@@ -76,7 +76,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     /**
      * @notice Mapping of recorded attestation hashes known to the attestation handler.
      */
-    mapping(bytes32 attestationHash => bool recorded) private _attestations;
+    mapping(bytes32 attestationHash => AttestationData attestationData) private _attestationDatas;
 
     /**
      * @notice Mapping of settlement channels for sending message to settlement contracts in different chains.
@@ -315,11 +315,14 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         bytes32 attestationDomainSeparator = Attestation.getDomainSeparator(block.chainid, address(this));
         bytes32 attestationHash = Attestation.getAttestationHash(attestationDomainSeparator, attestation);
 
-        // Question: Should there be a check to see if this attestation hash receipt is already propagated to settlement chains?
-        // Or this is the responsibility of the settlement contract? Or both?
+        AttestationData memory attestationData = _attestationDatas[attestationHash];
 
         // Check if the attestation hash is recorded in the attestation handler
-        require(_attestations[attestationHash], AttestationNotRecorded());
+        require(attestationData.recorded, AttestationNotRecorded());
+
+        // Check if the attestation is already bridged
+        require(!attestationData.bridged, AttestationAlreadyBridged());
+        _attestationDatas[attestationHash].bridged = true;
 
         Attestation.Handle memory attestationHandle = Attestation.Handle(
             attestationHash,
@@ -383,7 +386,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
             attestationHash := mload(add(data, 32))
         }
         /* solhint-enable no-inline-assembly */
-        _attestations[attestationHash] = true;
+        _attestationDatas[attestationHash].recorded = true;
 
         emit SafenetAttestationRecorded(attestationHash);
     }
@@ -392,6 +395,13 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      * @inheritdoc ISafenetAttestationHandler
      */
     function attestationRecorded(bytes32 attestationHash) external view returns (bool) {
-        return _attestations[attestationHash];
+        return _attestationDatas[attestationHash].recorded;
+    }
+
+    /**
+     * @inheritdoc ISafenetAttestationHandler
+     */
+    function attestationBridged(bytes32 attestationHash) external view returns (bool) {
+        return _attestationDatas[attestationHash].bridged;
     }
 }
