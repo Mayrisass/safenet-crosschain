@@ -370,8 +370,6 @@ library Attestation {
      * @param domainSeparator The domain separator hash.
      * @param attestation The attestation data.
      * @return The attestation hash.
-     * @dev TODO: Iteration on the hash format is required.
-     *      Also we could use assembly for better gas efficiency.
      */
     function getAttestationHash(bytes32 domainSeparator, V1 memory attestation) internal pure returns (bytes32) {
         bytes32 hash;

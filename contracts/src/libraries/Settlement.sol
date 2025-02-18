@@ -126,8 +126,6 @@ library Settlement {
      * @param domainSeparator The domain separator hash.
      * @param settlement The settlement data.
      * @return The settlement hash.
-     * @dev TODO: Iteration on the hash format is required.
-     *      Also we could use assembly for better gas efficiency.
      */
     function getSettlementHash(bytes32 domainSeparator, V1 memory settlement) internal pure returns (bytes32) {
         bytes32 hash;
@@ -153,8 +151,6 @@ library Settlement {
      * @param domainSeparator The domain separator hash.
      * @param settlement The settlement data.
      * @return The settlement hash.
-     * @dev TODO: Iteration on the hash format is required.
-     *      Also we could use assembly for better gas efficiency.
      */
     function getSettlementHeaderHash(
         bytes32 domainSeparator,
