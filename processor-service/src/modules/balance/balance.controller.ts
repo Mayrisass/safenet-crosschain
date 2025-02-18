@@ -36,7 +36,7 @@ export class BalanceController {
     @Param('handle', new ZodValidationPipe(zc.address()))
     handle: Address
   ): Promise<BalanceDTO> {
-    const balance = await this.balanceService.getBalance(handle)
+    const balance = await this.balanceService.getUserBalance(handle)
     return balance
   }
 }

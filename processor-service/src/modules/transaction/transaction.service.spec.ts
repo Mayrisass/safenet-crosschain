@@ -341,13 +341,24 @@ describe('TransactionService', () => {
       })
       jest.spyOn(transactionMultisigTxParser, 'parse').mockResolvedValueOnce(SPENDS_AND_DEBITS)
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(10000n)
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
-        availableBalance: 10000n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValueOnce({
+        total: 10000n,
         breakdown: {
-          [SRC_CHAIN_ID]: 10000n,
-          [DEST_CHAIN_ID]: 0n
-        },
-        pendingPayment: 0n
+          [SRC_CHAIN_ID]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 10000n,
+            balance: 10000n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [DEST_CHAIN_ID]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
       jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(EXECUTION_HASH)
 

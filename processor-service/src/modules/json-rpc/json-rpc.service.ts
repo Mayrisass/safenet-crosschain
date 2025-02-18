@@ -118,8 +118,8 @@ export class JSONRPCService {
   ): Promise<Hex | undefined> {
     try {
       const account = getAddress(decoded.args[0]!) // TODO: might want to check if the address is a safenet-enabled safe
-      const balance = await this.balanceService.getBalance(account)
-      return numberToHex(balance[token]!, { size: 32 })
+      const balance = await this.balanceService.getUserBalance(account)
+      return numberToHex(balance[token]!.total, { size: 32 })
     } catch (e) {
       this.logger.error(`Error in overrideBalanceOf`, e)
       return

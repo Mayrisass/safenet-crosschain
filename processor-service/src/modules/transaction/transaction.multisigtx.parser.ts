@@ -110,18 +110,18 @@ export class TransactionMultisigTxParser {
    */
   private async findSourcesForFundsRequested(safe: Address, spend: Spend): Promise<Debit[]> {
     // Grab the token balance on all chains
-    const balances = await this.balanceService.getTokenBalanceBreakdown(safe, spend.token)
+    const balances = await this.balanceService.getUserBalanceByToken(safe, spend.token)
 
     // Find the source chains with enough funds
     const fundsSources: Debit[] = []
     let outstandingFunds = spend.amount
-    if (balances.availableBalance < outstandingFunds) {
+    if (balances.total < outstandingFunds) {
       throw new FundsSourceNotFoundError(safe)
     }
 
     // Sort balances breakdown by balance (desc)
-    const sortedBalances = Object.entries(balances.breakdown).sort(([, balanceA], [, balanceB]) =>
-      balanceB > balanceA ? 1 : -1
+    const sortedBalances = Object.entries(balances.breakdown).sort(([, { total: totalA }], [, { total: totalB }]) =>
+      totalB > totalA ? 1 : -1
     )
 
     // Calculate fee
@@ -135,7 +135,7 @@ export class TransactionMultisigTxParser {
 
     let index = 0
     for (const [chainId, balance] of sortedBalances) {
-      if (balance >= outstandingFunds) {
+      if (balance.total >= outstandingFunds) {
         fundsSources.push({
           chainId: Number(chainId),
           amount: outstandingFunds,
@@ -148,12 +148,12 @@ export class TransactionMultisigTxParser {
       } else {
         fundsSources.push({
           chainId: Number(chainId),
-          amount: balance,
+          amount: balance.total,
           index,
           safe,
           ...defaultField
         })
-        outstandingFunds -= balance
+        outstandingFunds -= balance.total
       }
       index++
     }

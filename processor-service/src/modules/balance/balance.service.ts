@@ -6,7 +6,7 @@ import { Address } from 'viem'
 import { AccountService } from '../account/account.service'
 import { AllowanceService } from '../allowance/allowance.service'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
-import { BalanceDTO, TokenBalanceBreakdownDTO } from './dto/balance.dto'
+import { BalanceDTO, TokenBalanceBreakdownDTO, TokenBalanceDTO } from './dto/balance.dto'
 
 @Injectable()
 export class BalanceService {
@@ -32,32 +32,29 @@ export class BalanceService {
   /**
    * Get Safenet balance for a given Safenet Safe
    * @param accountHandle Handle of the Safenet account
-   * @returns BalanceDTO
+   * @returns BalanceDTO { [token: string]: TokenBalanceDTO }
    */
-  async getBalance(accountHandle: Address): Promise<BalanceDTO> {
+  async getUserBalance(accountHandle: Address): Promise<BalanceDTO> {
     const response: BalanceDTO = {}
     for (const token of Object.keys(this.tokens)) {
-      const { availableBalance } = await this.getTokenBalanceBreakdown(accountHandle, token)
-      response[token] = availableBalance
+      response[token] = await this.getUserBalanceByToken(accountHandle, token)
     }
 
     return response
   }
 
-  async getTokenBalanceBreakdown(accountHandle: Address, token: string): Promise<TokenBalanceBreakdownDTO> {
+  /**
+   * Get Safenet balance for a given Safenet Safe and token
+   * @param accountHandle Handle of the Safenet account
+   * @param token Token symbol
+   * @returns TokenBalanceDTO { total: bigint, breakdown: { [chainId: number]: { address: string, total: bigint } } }
+   */
+  async getUserBalanceByToken(accountHandle: Address, token: string): Promise<TokenBalanceDTO> {
     // Retrieve all safenet-enabled safes registered for the given address
     const { safes } = await this.accountService.getAccountByHandle(accountHandle)
 
     // Fetch balances, pending settlements and allowances on all Safes of the account
-    const balances: {
-      chainId: number
-      safe: Address
-      token: Address
-      balance: bigint
-      pendingSettlements: bigint
-      allowances: bigint
-      totalAvailableBalance: bigint
-    }[] = []
+    const balances: Record<number, TokenBalanceBreakdownDTO> = {}
     for (const { address, chainId } of safes) {
       const tokenAddress = this.tokens[token][chainId]
 
@@ -79,24 +76,18 @@ export class BalanceService {
       // Safenet available balance is the balance minus the pending settlements and the allowances to prevent double spending
       const totalAvailableBalance = balance - totalPendingSettlements - totalAllowanceValue
 
-      balances.push({
-        chainId,
-        safe: address,
-        token: tokenAddress,
+      balances[chainId] = {
+        address: tokenAddress,
         balance,
         pendingSettlements: totalPendingSettlements,
         allowances: totalAllowanceValue,
-        totalAvailableBalance: totalAvailableBalance < 0n ? 0n : totalAvailableBalance // Ensure totalAvailableBalance is not negative
-      })
+        total: totalAvailableBalance < 0n ? 0n : totalAvailableBalance // Ensure totalAvailableBalance is not negative
+      }
     }
 
     return {
-      availableBalance: balances.reduce((acc, { totalAvailableBalance }) => acc + totalAvailableBalance, 0n),
-      pendingPayment: balances.reduce((acc, { pendingSettlements }) => acc + pendingSettlements, 0n),
-      breakdown: balances.reduce(
-        (prev, { totalAvailableBalance, chainId }) => ({ ...prev, [chainId]: totalAvailableBalance }),
-        {}
-      )
+      total: Object.values(balances).reduce((acc, { total }) => acc + total, 0n),
+      breakdown: balances
     }
   }
 }

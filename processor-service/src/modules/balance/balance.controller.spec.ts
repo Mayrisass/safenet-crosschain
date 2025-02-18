@@ -60,19 +60,37 @@ describe('BalanceController', () => {
 
       jest.spyOn(settlementPersistence, 'getProcessingBySafeAndToken').mockResolvedValue([])
 
-      await supertest(app.getHttpServer())
-        .get(`/balances/${SAFE_ADDR}`)
-        .expect(HttpStatus.OK)
-        .expect({
-          USDC: (1000000000n + 1000000n).toString()
-        })
+      const { status, body } = await supertest(app.getHttpServer()).get(`/balances/${SAFE_ADDR}`)
+
+      expect(status).toBe(HttpStatus.OK)
+      expect(body).toMatchObject({
+        USDC: {
+          total: (1000000000n + 1000000n).toString(),
+          breakdown: {
+            [CHAINS.SEPOLIA]: {
+              address: expect.any(String),
+              total: '1000000000',
+              balance: '1000000000',
+              pendingSettlements: '0',
+              allowances: '0'
+            },
+            [CHAINS.BASE_SEPOLIA]: {
+              address: expect.any(String),
+              total: '1000000',
+              balance: '1000000',
+              pendingSettlements: '0',
+              allowances: '0'
+            }
+          }
+        }
+      })
     })
 
     it('should return a Safenet Balance including processing settlement and allowances', async () => {
       jest
         .spyOn(ethereumERC20Service, 'getBalance')
-        .mockResolvedValueOnce(1000000000n) // First call (source chain balance), USDC
-        .mockResolvedValueOnce(1000000n) // second call (destination chain balance), USDC
+        .mockResolvedValueOnce(1000000n) // first call (spend chain balance), USDC
+        .mockResolvedValueOnce(1000000000n) // second call (debit chain balance), USDC
 
       jest
         .spyOn(settlementPersistence, 'getProcessingBySafeAndToken')
@@ -106,12 +124,30 @@ describe('BalanceController', () => {
         }
       ])
 
-      await supertest(app.getHttpServer())
-        .get(`/balances/${SAFE_ADDR}`)
-        .expect(HttpStatus.OK)
-        .expect({
-          USDC: (1000000000n + 1000000n - 1000n - 2000n).toString()
-        })
+      const { status, body } = await supertest(app.getHttpServer()).get(`/balances/${SAFE_ADDR}`)
+
+      expect(status).toBe(HttpStatus.OK)
+      expect(body).toMatchObject({
+        USDC: {
+          total: (1000000n + 1000000000n - 1000n - 2000n).toString(),
+          breakdown: {
+            [CHAINS.SEPOLIA]: {
+              address: expect.any(String),
+              total: (1000000n - 1000n - 2000n).toString(),
+              balance: '1000000',
+              pendingSettlements: '1000',
+              allowances: '2000'
+            },
+            [CHAINS.BASE_SEPOLIA]: {
+              address: expect.any(String),
+              total: '1000000000',
+              balance: '1000000000',
+              pendingSettlements: '0',
+              allowances: '0'
+            }
+          }
+        }
+      })
     })
   })
 })

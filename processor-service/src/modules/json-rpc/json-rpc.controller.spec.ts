@@ -170,7 +170,7 @@ describe('JSONRPCController', () => {
     describe('override balanceOf', () => {
       it('should override a USDC.balanceOf eth_call with the safenet balance', async () => {
         const spy = jest.spyOn(service, 'forward')
-        jest.spyOn(balanceService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
+        jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({ total: SAFENET_BALANCE, breakdown: {} })
 
         const knownContract = USDC_ADDRESS
         const data = encodeFunctionData({
@@ -193,7 +193,9 @@ describe('JSONRPCController', () => {
 
     describe('override tryAggregate', () => {
       it('should override a MultiCall3.tryAggregate eth_call and decoding each sub-call', async () => {
-        jest.spyOn(balanceService, 'getBalance').mockResolvedValue({ USDC: SAFENET_BALANCE })
+        jest
+          .spyOn(balanceService, 'getUserBalance')
+          .mockResolvedValue({ USDC: { total: SAFENET_BALANCE, breakdown: {} } })
 
         const spy = jest.spyOn(service, 'forward')
 

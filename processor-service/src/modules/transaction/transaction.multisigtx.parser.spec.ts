@@ -124,13 +124,24 @@ describe('SafenetMultisigTxParser', () => {
         decimals: 6
       }))
 
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
-        availableBalance: 0n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: 0n,
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: 0n,
-          [CHAIN_ID_BASE_SEPOLIA]: 0n
-        },
-        pendingPayment: 0n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
 
       await expect(
@@ -159,13 +170,24 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
-        availableBalance: BigInt(AMOUNT) - 1n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: BigInt(AMOUNT) - 1n,
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: BigInt(AMOUNT) / 2n,
-          [CHAIN_ID_BASE_SEPOLIA]: BigInt(AMOUNT) / 2n - 1n
-        },
-        pendingPayment: 0n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: BigInt(AMOUNT) / 2n,
+            balance: BigInt(AMOUNT) / 2n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: BigInt(AMOUNT) / 2n - 1n,
+            balance: BigInt(AMOUNT) / 2n - 1n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
 
       jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
@@ -201,13 +223,24 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
-        availableBalance: 10000n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: 10000n,
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: 7000n,
-          [CHAIN_ID_CHIADO]: 3000n
-        },
-        pendingPayment: 0n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 7000n,
+            balance: 7000n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_CHIADO]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 3000n,
+            balance: 3000n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
 
       jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
@@ -266,13 +299,24 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
-        availableBalance: 0n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: 0n,
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: 10000n,
-          [CHAIN_ID_BASE_SEPOLIA]: 0n
-        },
-        pendingPayment: 10000n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 10000n,
+            balance: 10000n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 10000n,
+            allowances: 0n
+          }
+        }
       })
 
       jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
@@ -295,13 +339,24 @@ describe('SafenetMultisigTxParser', () => {
     it('should succesfully parse a tx with no dataDecoded', async () => {
       const pendingTx = makePendingMultisigTx(USDC_TOKEN, {})
 
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
-        availableBalance: 0n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: 0n,
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: 0n,
-          [CHAIN_ID_BASE_SEPOLIA]: 0n
-        },
-        pendingPayment: 0n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
 
       const result = await transactionMultisigTxParser.parse({
@@ -340,13 +395,24 @@ describe('SafenetMultisigTxParser', () => {
         ]
       })
 
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
-        availableBalance: 10000n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: 10000n,
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: BigInt(AMOUNT), // Enough funds on the source chain
-          [CHAIN_ID_BASE_SEPOLIA]: 0n
-        },
-        pendingPayment: 0n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: BigInt(AMOUNT),
+            balance: BigInt(AMOUNT),
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
 
       const result = await transactionMultisigTxParser.parse({
@@ -384,13 +450,24 @@ describe('SafenetMultisigTxParser', () => {
 
       const AMOUNT_DAI = '100000000000000000000'
 
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValue({
-        availableBalance: BigInt(AMOUNT_DAI),
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: BigInt(AMOUNT_DAI),
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: 0n,
-          [CHAIN_ID_BASE_SEPOLIA]: BigInt(AMOUNT_DAI) // Enough funds on the source chain
-        },
-        pendingPayment: 0n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: BigInt(AMOUNT_DAI),
+            balance: BigInt(AMOUNT_DAI),
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
 
       jest.spyOn(transactionMultisigTxParser as any, 'getCowSwapOrder').mockResolvedValue({

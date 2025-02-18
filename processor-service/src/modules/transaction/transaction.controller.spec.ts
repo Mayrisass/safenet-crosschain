@@ -131,13 +131,24 @@ describe('TransactionController', () => {
 
   describe('POST /tx/simulate/:chainId', () => {
     beforeEach(() => {
-      jest.spyOn(balanceService, 'getTokenBalanceBreakdown').mockResolvedValueOnce({
-        availableBalance: 1000000000n,
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValueOnce({
+        total: 1000000000n,
         breakdown: {
-          [CHAIN_ID_SEPOLIA]: 1000000000n,
-          [CHAIN_ID_BASE_SEPOLIA]: 0n
-        },
-        pendingPayment: 0n
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 1000000000n,
+            balance: 1000000000n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x0000000000000000000000000000000000000000',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
       })
 
       jest

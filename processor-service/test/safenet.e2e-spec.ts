@@ -281,10 +281,29 @@ describe('SafenetController (e2e)', () => {
     await registerSafe({ chainId: DEST_CHAIN_ID, safeAddress: SAFE_ADDR })
 
     // Get balance before having a processing safenet transaction
-    await request(app.getHttpServer())
-      .get(`/balances/${SAFE_ADDR}`)
-      .expect(HttpStatus.OK)
-      .expect({ USDC: '1000000000' })
+    const { status: statusBefore, body: bodyBefore } = await request(app.getHttpServer()).get(`/balances/${SAFE_ADDR}`)
+    expect(statusBefore).toBe(HttpStatus.OK)
+    expect(bodyBefore).toMatchObject({
+      USDC: {
+        total: '1000000000',
+        breakdown: {
+          [CHAINS.SEPOLIA]: {
+            address: USDC_ADDRESS_SEPOLIA,
+            total: '1000000000',
+            balance: '1000000000',
+            pendingSettlements: '0',
+            allowances: '0'
+          },
+          [CHAINS.BASE_SEPOLIA]: {
+            address: USDC_ADDRESS_BASE_SEPOLIA,
+            total: '0',
+            balance: '0',
+            pendingSettlements: '0',
+            allowances: '0'
+          }
+        }
+      }
+    })
 
     // Execute a job to find and create a processing safenet transaction
     await request(app.getHttpServer())
@@ -297,7 +316,29 @@ describe('SafenetController (e2e)', () => {
     await waitForJobToComplete(job)
 
     // Recall get balance
-    await request(app.getHttpServer()).get(`/balances/${SAFE_ADDR}`).expect(HttpStatus.OK).expect({ USDC: '999990000' })
+    const { status: statusAfter, body: bodyAfter } = await request(app.getHttpServer()).get(`/balances/${SAFE_ADDR}`)
+    expect(statusAfter).toBe(HttpStatus.OK)
+    expect(bodyAfter).toMatchObject({
+      USDC: {
+        total: (1000000000n - 10000n).toString(),
+        breakdown: {
+          [CHAINS.SEPOLIA]: {
+            address: USDC_ADDRESS_SEPOLIA,
+            total: (1000000000n - 10000n).toString(),
+            balance: '1000000000',
+            pendingSettlements: '10000',
+            allowances: '0'
+          },
+          [CHAINS.BASE_SEPOLIA]: {
+            address: USDC_ADDRESS_BASE_SEPOLIA,
+            total: '0',
+            balance: '0',
+            pendingSettlements: '0',
+            allowances: '0'
+          }
+        }
+      }
+    })
   })
 
   it('Safenet lifecycle', async () => {
