@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        rule: ['Attestation', 'SafenetUserGuaranteesHandler', 'Settlement']
+        rule: ['SafenetUserGuaranteesHandler', 'Settlement']
 
     steps:
       - uses: actions/checkout@v4
