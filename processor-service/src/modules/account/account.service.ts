@@ -12,7 +12,6 @@ import {
   EthereumService,
   SAFE_VERSION,
   SafeService,
-  SafeTransactionService,
   QueueManager,
   RelayerService,
   SafenetSetupAbi,
@@ -65,8 +64,6 @@ export class AccountService implements OnModuleInit {
     private readonly ethereumService: EthereumService,
     @Inject(AccountPersistence)
     private readonly accountPersistence: AccountPersistence,
-    @Inject(SafeTransactionService)
-    private readonly safeTransactionService: SafeTransactionService,
     @Inject(RelayerService)
     private readonly relayService: RelayerService,
     @Inject(SafeService)
@@ -111,7 +108,7 @@ export class AccountService implements OnModuleInit {
     // Load Safe info
     // Note: we should load the Safe directly on-chain rather than using the SafeTransactionService
     // in case the txs-service's indexing job is behind got a newly deployed Safe
-    const safe = await this.safeTransactionService.loadSafe({
+    const safe = await this.safeService.loadSafe({
       chainId,
       safeAddress
     })

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import ProtocolKit, { SafeAccountConfig } from '@safe-global/protocol-kit'
+import { SENTINEL_ADDRESS } from '@safe-global/protocol-kit/dist/src/utils/constants'
 import {
   MetaTransactionData,
   safe_1_4_1_ContractArtifacts,
@@ -9,10 +10,13 @@ import {
   SignatureTypes,
   Transaction
 } from '@safe-global/types-kit'
-import { Address, concatHex, encodeFunctionData, Hash, Hex, padHex, sliceHex, toHex } from 'viem'
+import { Address, concatHex, encodeFunctionData, getAddress, Hash, Hex, padHex, slice, sliceHex, toHex } from 'viem'
 
 import { SAFE_VERSION } from '../constants'
+import { EthereumService } from '../ethereum'
 import { AccountDeploymentError, SafeNotDeployedError } from './safe.error'
+import { slotFallback, slotGuard, slotSingleton } from './safe.storageproof.utils'
+import { Safe } from './safe.type'
 
 @Injectable()
 export class SafeService {
@@ -21,7 +25,9 @@ export class SafeService {
 
   constructor(
     @Inject(ConfigService)
-    private readonly configService: ConfigService
+    private readonly configService: ConfigService,
+    @Inject(EthereumService)
+    private readonly ethereumService: EthereumService
   ) {}
 
   private init(chainId: number, safeAddress: Address, signer?: Hex): Promise<ProtocolKit> {
@@ -62,6 +68,77 @@ export class SafeService {
       })
     } catch (_error) {
       throw new AccountDeploymentError(chainId)
+    }
+  }
+
+  /**
+   * Loads the Safe information from the blockchain
+   * @param chainId - The chain ID of the Safe
+   * @param safeAddress - The address of the Safe
+   * @returns The Safe information
+   */
+  async loadSafe({ chainId, safeAddress }: { chainId: number; safeAddress: Address }): Promise<Safe> {
+    const abi = safe_1_4_1_ContractArtifacts.abi
+
+    const [owners, nonce, threshold, version, [modules], singleton, guard, fallbackHandler] =
+      await this.ethereumService.readContractMultiCall(chainId, [
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'getOwners'
+        },
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'nonce'
+        },
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'getThreshold'
+        },
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'VERSION'
+        },
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'getModulesPaginated',
+          args: [SENTINEL_ADDRESS, 100n]
+        },
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'getStorageAt',
+          args: [BigInt(slotSingleton()), 1n]
+        },
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'getStorageAt',
+          args: [BigInt(slotGuard()), 1n]
+        },
+        {
+          address: safeAddress,
+          abi,
+          functionName: 'getStorageAt',
+          args: [BigInt(slotFallback()), 1n]
+        }
+      ])
+
+    return {
+      chainId,
+      address: safeAddress,
+      owners: owners.map((o) => getAddress(o)),
+      nonce: Number(nonce),
+      threshold: Number(threshold),
+      version,
+      guard: getAddress(slice(guard, 12)),
+      fallbackHandler: getAddress(slice(fallbackHandler, 12)),
+      modules: modules.map((m) => getAddress(m)),
+      singleton: getAddress(slice(singleton, 12))
     }
   }
 

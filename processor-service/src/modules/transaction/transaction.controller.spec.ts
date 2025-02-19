@@ -12,7 +12,8 @@ import {
   SAFE_VERSION,
   TransactionNotFoundError,
   SafeNotDeployedError,
-  Safe
+  Safe,
+  SafeService
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import supertest from 'supertest'
@@ -89,6 +90,7 @@ describe('TransactionController', () => {
   let balanceService: BalanceService
   let simulationService: SimulationService
   let safeTransactionService: SafeTransactionService
+  let safeService: SafeService
   let configService: ConfigService
   let app: INestApplication
   let entrypoints: Record<number, SmartContractConfig>
@@ -114,6 +116,7 @@ describe('TransactionController', () => {
     balanceService = app.get<BalanceService>(BalanceService)
     simulationService = app.get<SimulationService>(SimulationService)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
+    safeService = app.get<SafeService>(SafeService)
     configService = app.get<ConfigService>(ConfigService)
     entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
     processorSafes = configService.getOrThrow<Record<number, string>>('processors.safes')
@@ -337,7 +340,7 @@ describe('TransactionController', () => {
 
     it('should return mapped transaction details for existing hashes', async () => {
       // Mock necessary services
-      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce(
+      jest.spyOn(safeService, 'loadSafe').mockResolvedValue(
         createMock<Safe>({
           chainId: CHAINS.SEPOLIA,
           address: SAFE_ADDR

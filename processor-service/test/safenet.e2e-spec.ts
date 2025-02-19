@@ -13,7 +13,8 @@ import {
   waitForJobToComplete,
   RelayerService,
   EntryPointAbi,
-  randomBigInt
+  randomBigInt,
+  Safe
 } from '@safe-global/safenet-nestjs-shared'
 import request from 'supertest'
 import { Block, Hex } from 'viem'
@@ -183,7 +184,18 @@ describe('SafenetController (e2e)', () => {
       .useValue({
         createSafeTransaction: () => {},
         signSafeTransaction: () => {},
-        executeSafeTransaction: () => EXEC_HASH
+        executeSafeTransaction: () => EXEC_HASH,
+        loadSafe: ({ safeAddress }) =>
+          Promise.resolve(
+            createMock<Safe>({
+              address: safeAddress,
+              owners: ['0x0000000000000000000000000000000000000001'],
+              threshold: 1,
+              nonce: 0,
+              version: '1.3.0',
+              guard: GUARD_ADDR
+            })
+          )
       })
       .overrideProvider(SafeTransactionService)
       .useValue({

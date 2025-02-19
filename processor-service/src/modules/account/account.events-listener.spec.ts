@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { CHAINS, SafeTransactionService, EthereumService, generateAccount } from '@safe-global/safenet-nestjs-shared'
+import { CHAINS, EthereumService, generateAccount, SafeService } from '@safe-global/safenet-nestjs-shared'
 import { Repository } from 'typeorm'
 import { Address, Hex, zeroAddress } from 'viem'
 
@@ -41,7 +41,7 @@ describe('AccountEventsListener', () => {
   let accountService: AccountService
   let allowanceService: AllowanceService
   let safeRepository: Repository<SafenetSafeEntity>
-  let safeTransactionService: SafeTransactionService
+  let safeService: SafeService
   let ethereumService: EthereumService
   let configService: ConfigService
   let settlementEngines: Record<number, SmartContractConfig>
@@ -61,7 +61,7 @@ describe('AccountEventsListener', () => {
     accountService = app.get<AccountService>(AccountService)
     allowanceService = app.get<AllowanceService>(AllowanceService)
     safeRepository = app.get<Repository<SafenetSafeEntity>>(getRepositoryToken(SafenetSafeEntity))
-    safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
+    safeService = app.get<SafeService>(SafeService)
     ethereumService = app.get<EthereumService>(EthereumService)
     configService = app.get<ConfigService>(ConfigService)
     settlementEngines = configService.getOrThrow('settlement_engine')
@@ -79,7 +79,7 @@ describe('AccountEventsListener', () => {
     settlementEngine: Address,
     expectedStorageProof: Hex = '0x05f88176299e17ebd5b5e21dc7ecd4a7a309fb2ba905f425bc0ff0765f77e99b'
   ) => {
-    jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce({
+    jest.spyOn(safeService, 'loadSafe').mockResolvedValueOnce({
       chainId,
       address: safeAddress,
       owners: [OWNER_1],
