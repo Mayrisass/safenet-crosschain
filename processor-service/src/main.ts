@@ -7,7 +7,6 @@ import { GlobalExceptionFilter } from '@safe-global/safenet-nestjs-shared'
 // Keep this import so the patch to BigInt is applied (JS "executes" the file when imported)
 import '@safe-global/safenet-nestjs-shared/dist/utils/bigint-to-string'
 import { Logger as PinoLogger } from 'nestjs-pino'
-import { join } from 'path'
 
 import { AppModule } from './app.module'
 
@@ -47,11 +46,6 @@ async function bootstrap() {
     .build()
   const document = SwaggerModule.createDocument(app, config)
   SwaggerModule.setup('api', app, document)
-
-  // MVC
-  app.useStaticAssets(join(__dirname, '..', 'public/assets'))
-  app.setBaseViewsDir(join(__dirname, '..', 'public/views'))
-  app.setViewEngine('hbs')
 
   // Launch
   const port = configService.getOrThrow<number>('port')

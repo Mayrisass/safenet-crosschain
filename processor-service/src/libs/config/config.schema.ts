@@ -60,7 +60,6 @@ export const ConfigSchema = z
         port: z.coerce.number().optional().default(6379)
       })
       .optional(),
-    url: z.string().url(),
     basic_auth: z
       .object({
         enabled: z.boolean().default(false),
@@ -70,7 +69,6 @@ export const ConfigSchema = z
       .optional(),
     chains: z.coerce.number().array(),
     home_chain: z.coerce.number(),
-    short_names: z.record(z.coerce.number(), z.string()),
     processors: z.object({
       safes: z.record(z.coerce.number(), zc.address()),
       signing_key: zc.hex()

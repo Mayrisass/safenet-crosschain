@@ -33,7 +33,6 @@
     "@open-rpc/client-js": "^1.8.1",
     "@safe-global/safe-deployments": "^1.37.23",
     "@safe-global/safenet-nestjs-shared": "file:../nestjs-shared",
-    "hbs": "^4.2.0",
     "js-yaml": "^4.1.0",
     "lodash": "^4.17.21",
     "nestjs-pino": "^4.1.0",

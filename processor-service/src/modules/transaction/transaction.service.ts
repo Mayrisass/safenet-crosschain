@@ -29,10 +29,6 @@ import { generateOverrides } from '../simulation/simulation.util'
 import { ExecTransactionDTO, ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { mapSimulationResult, SimulationResultDTO } from './dto/simulation.dto'
 import { mapTransactionDetails, TransactionDetailsDTO } from './dto/transaction-details.dto'
-import { GuaranteeCheck } from './guarantee/guarantee.check'
-import { NoContractRecipientGuaranteeCheck } from './guarantee/nocontractrecipient/guarantee.check.nocontractrecipient'
-import { NoDelegateCallGuaranteeCheck } from './guarantee/nodelegatecall/guarantee.check.nodelegatecall'
-import { RecipientSignatureGuaranteeCheck } from './guarantee/recipientsignature/guarantee.check.recipientsignature'
 import {
   EventAlreadyProcessedError,
   ProcessorInsufficientBalanceError,
@@ -50,7 +46,6 @@ export class TransactionService implements OnModuleInit {
   private readonly settlementEngines: Record<number, SmartContractConfig>
   private readonly tokens: Record<string, Record<number, Address>>
   private readonly processorPKey: Hex
-  private readonly guaranteesCheckServices = new Map<string, GuaranteeCheck>()
   private queue!: Queue<ExecTransactionRequestDTO, SafenetTransactionEntity>
 
   constructor(
@@ -76,12 +71,6 @@ export class TransactionService implements OnModuleInit {
     private readonly queueManager: QueueManager,
     @Inject(EthereumEventListenerService)
     private readonly ethereumEventListenerService: EthereumEventListenerService,
-    @Inject(NoContractRecipientGuaranteeCheck)
-    noContractRecipientGuaranteeCheck: NoContractRecipientGuaranteeCheck,
-    @Inject(NoDelegateCallGuaranteeCheck)
-    noDelegateCallGuaranteeCheck: NoDelegateCallGuaranteeCheck,
-    @Inject(RecipientSignatureGuaranteeCheck)
-    recipientSignatureGuaranteeCheck: RecipientSignatureGuaranteeCheck,
     @Inject(SimulationService)
     private readonly simulationService: SimulationService
   ) {
@@ -91,11 +80,6 @@ export class TransactionService implements OnModuleInit {
     this.processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
     this.settlementEngines = configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
-
-    // Configure Guarantees Check Services
-    this.guaranteesCheckServices.set(noContractRecipientGuaranteeCheck.id, noContractRecipientGuaranteeCheck)
-    this.guaranteesCheckServices.set(noDelegateCallGuaranteeCheck.id, noDelegateCallGuaranteeCheck)
-    this.guaranteesCheckServices.set(recipientSignatureGuaranteeCheck.id, recipientSignatureGuaranteeCheck)
   }
 
   async onModuleInit() {
@@ -359,13 +343,6 @@ export class TransactionService implements OnModuleInit {
     }
     this.logger.log({ msg: 'execSafenetTransaction', request })
     const execTransactionData = await this.parseSafenetTransactionRequest(request, multisigTx)
-
-    // Run guarantee/security checks
-    // TODO: Uncomment this when the guarantee checks are implemented
-    // const result = await this.runGuaranteeChecks(execTransactionData)
-    // if (result.hasError || result.hasPending) {
-    //   throw new SkipExecutionError(result)
-    // }
 
     //////////////////////////////////////////////////////////////
     // If there is no funds requested or the token is not supported,
