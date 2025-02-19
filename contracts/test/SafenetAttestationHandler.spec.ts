@@ -187,6 +187,54 @@ describe('SafenetAttestationHandler', function () {
     }
   }
 
+  describe('initializer', function () {
+    it('Should initialize the contract with the correct values', async function () {
+      const { owner, attestationHandler, chainId, entryPoint, settlementChannel } = await loadFixture(fixture)
+
+      expect(await attestationHandler.entryPoints(chainId)).to.equal(ethers.ZeroAddress)
+      expect(await attestationHandler.settlementChannels(chainId)).to.deep.equal([
+        ethers.ZeroAddress,
+        ethers.ZeroAddress
+      ])
+
+      await attestationHandler.connect(owner).initializer([chainId], [entryPoint], [settlementChannel])
+
+      expect(await attestationHandler.entryPoints(chainId)).to.equal(entryPoint)
+      expect(await attestationHandler.settlementChannels(chainId)).to.deep.equal(Object.values(settlementChannel))
+    })
+
+    it('Should not be possible to initialize without owner', async function () {
+      const { other, attestationHandler, chainId, entryPoint, settlementChannel } = await loadFixture(fixture)
+
+      await expect(
+        attestationHandler.connect(other).initializer([chainId], [entryPoint], [settlementChannel])
+      ).to.be.revertedWithCustomError(attestationHandler, 'OwnableUnauthorizedAccount')
+    })
+
+    it('Should not be possible to initialize the contract twice', async function () {
+      const { owner, attestationHandler, chainId, entryPoint, settlementChannel } = await loadFixture(fixture)
+
+      expect(await attestationHandler.entryPoints(chainId)).to.equal(ethers.ZeroAddress)
+      await attestationHandler.connect(owner).initializer([chainId], [entryPoint], [settlementChannel])
+      expect(await attestationHandler.entryPoints(chainId)).to.equal(entryPoint)
+
+      await expect(
+        attestationHandler.connect(owner).initializer([chainId], [entryPoint], [settlementChannel])
+      ).to.be.revertedWithCustomError(attestationHandler, 'InitializerAlreadyCalled')
+    })
+
+    it('Should not be possible to initialize with different lengths', async function () {
+      const { owner, attestationHandler, chainId, entryPoint, settlementChannel } = await loadFixture(fixture)
+
+      await expect(
+        attestationHandler.connect(owner).initializer([chainId], [entryPoint], [settlementChannel, settlementChannel])
+      ).to.be.revertedWithCustomError(attestationHandler, 'InvalidParameterLength')
+      await expect(
+        attestationHandler.connect(owner).initializer([chainId], [entryPoint, entryPoint], [settlementChannel])
+      ).to.be.revertedWithCustomError(attestationHandler, 'InvalidParameterLength')
+    })
+  })
+
   describe('scheduleProtocolGuaranteesUpdate & finalizeProtocolGuaranteesUpdate', function () {
     it('Should initiate updating a protocol guarantee', async function () {
       const { owner, attestationHandler, delay, newProtocolGuarantees } = await loadFixture(fixture)

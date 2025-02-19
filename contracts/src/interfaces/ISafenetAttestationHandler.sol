@@ -164,9 +164,14 @@ interface ISafenetAttestationHandler {
     event MessageReceiverUpdated(address messageReceiver);
 
     /**
-     * @notice Received a message from an untrusted source.
+     * @notice Error indicating that the contract is already initialized.
      */
-    error UntrustedMessage();
+    error InitializerAlreadyCalled();
+
+    /**
+     * @notice Error indicating that the parameter length passed in the function is invalid.
+     */
+    error InvalidParameterLength();
 
     /**
      * @notice Attempt to register a guarantee that does not support the ISafenetProtocolGuarantees ERC165 interface.
@@ -274,6 +279,20 @@ interface ISafenetAttestationHandler {
      * @notice Gets the address of the user guarantees handler.
      */
     function userGuaranteesHandler() external view returns (ISafenetUserGuaranteesHandler);
+
+    /**
+     * @notice Initializes the contract with the provided chain IDs, entry points and settlement channels.
+     * @param _chainIds The chain IDs.
+     * @param _entryPoints The entry points.
+     * @param _settlementChannels The settlement channels.
+     * @dev This function can only be called when entryPoint in home chain is not set (i.e. not updated by delay).
+     *      This is used due to circular dependencies between contracts.
+     */
+    function initializer(
+        uint256[] memory _chainIds,
+        address[] memory _entryPoints,
+        SettlementChannel[] memory _settlementChannels
+    ) external;
 
     /**
      * @notice Schedules the update of the protocol guarantees.

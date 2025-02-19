@@ -121,6 +121,27 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     }
 
     /**
+     * @inheritdoc ISafenetAttestationHandler
+     */
+    function initializer(
+        uint256[] memory _chainIds,
+        address[] memory _entryPoints,
+        SettlementChannel[] memory _settlementChannels
+    ) external onlyOwner {
+        // EntryPoint for the home chain can only be zero address in an uninitialized contract.
+        // Once an entryPoint is set, it cannot be zeroed out.
+        require(entryPoints[block.chainid] == address(0), InitializerAlreadyCalled());
+
+        require(_chainIds.length == _entryPoints.length, InvalidParameterLength());
+        require(_chainIds.length == _settlementChannels.length, InvalidParameterLength());
+
+        for (uint256 i = 0; i < _chainIds.length; i++) {
+            entryPoints[_chainIds[i]] = _entryPoints[i];
+            settlementChannels[_chainIds[i]] = _settlementChannels[i];
+        }
+    }
+
+    /**
      * @notice Internal function to update the protocol guarantee.
      * @param newProtocolGuarantees The protocol guarantee.
      * @dev Also used within constructor to set the protocol guarantee.
