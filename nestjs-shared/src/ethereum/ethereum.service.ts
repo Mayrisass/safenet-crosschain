@@ -14,6 +14,9 @@ import {
   Log,
   MaybeAbiEventName,
   MaybeExtractEventArgsFromAbi,
+  MulticallContracts,
+  MulticallReturnType,
+  Narrow,
   PublicClient,
   ReadContractReturnType,
   TransactionReceipt
@@ -21,6 +24,9 @@ import {
 
 import { Maybe } from '../types/common'
 import { EthereumModuleOptions } from './ethereum.module'
+
+// https://www.multicall3.com
+const MULTICALL_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11'
 
 export type EventDefinition<
   TAbiEvent extends Maybe<AbiEvent> = undefined,
@@ -203,5 +209,36 @@ export class EthereumService {
   }): Promise<ReadContractReturnType<TAbi, TFunctionName, TArgs>> {
     const client = this.getClient(chainId)
     return client.readContract({ address, abi, functionName: method, args })
+  }
+
+  /**
+   * Call multiple read-only contract functions in one call
+   * Leverages https://www.multicall3.com
+   * @param chainId - The chain ID
+   * @param calls - The calls to make
+   * @param calls.abi - The ABI
+   * @param calls.address - The address
+   * @param calls.functionName - The function name
+   * @param calls.args - The arguments
+   * @param allowFailure - Whether to allow failure (default: false)
+   * @param batchSize - The batch size (default: 100)
+   * @returns The results of the contract function calls
+   */
+  async readContractMultiCall<const TCalls extends readonly unknown[], TAllowFailure extends boolean = false>(
+    chainId: number,
+    calls: MulticallContracts<Narrow<TCalls>>,
+    allowFailure = false,
+    batchSize = 100
+  ): Promise<MulticallReturnType<TCalls, TAllowFailure>> {
+    const client = this.getClient(chainId)
+
+    // Viem integrates MultiCall3 natively (https://viem.sh/docs/contract/multicall.html)
+    const results = await client.multicall({
+      multicallAddress: MULTICALL_ADDRESS,
+      contracts: calls,
+      allowFailure,
+      batchSize
+    })
+    return results
   }
 }

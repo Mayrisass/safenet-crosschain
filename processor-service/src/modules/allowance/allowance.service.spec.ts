@@ -4,7 +4,6 @@ import { Test } from '@nestjs/testing'
 import { SafeCreationInfoResponse } from '@safe-global/api-kit'
 import {
   CHAINS,
-  EthereumERC20Service,
   EthereumService,
   generateAccount,
   randomBigInt,
@@ -24,7 +23,6 @@ describe('AllowanceService', () => {
   let allowanceService: AllowanceService
   let safeTransactionService: SafeTransactionService
   let ethereumService: EthereumService
-  let ethereumERC20Service: EthereumERC20Service
   let app: INestApplication
 
   beforeEach(async () => {
@@ -40,7 +38,6 @@ describe('AllowanceService', () => {
     allowanceService = app.get<AllowanceService>(AllowanceService)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     ethereumService = app.get<EthereumService>(EthereumService)
-    ethereumERC20Service = app.get<EthereumERC20Service>(EthereumERC20Service)
   })
 
   afterEach(async () => {
@@ -158,7 +155,7 @@ describe('AllowanceService', () => {
 
       // Mock the allowance value
       const allowanceValue = 1000n
-      jest.spyOn(ethereumERC20Service, 'getAllowance').mockResolvedValue(allowanceValue)
+      jest.spyOn(ethereumService, 'readContractMultiCall').mockResolvedValue([allowanceValue])
 
       const allowances = await allowanceService.loadAllowancesWithValues(chainId, safe, token)
       expect(allowances.length).toBe(1)

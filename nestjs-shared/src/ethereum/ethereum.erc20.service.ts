@@ -26,23 +26,22 @@ export class EthereumERC20Service {
       return this.cache.get(cacheKey) as Token
     }
 
-    const client = this.ethereumService.getClient(chainId)
-    const [name, symbol, decimals] = await Promise.all([
-      client.readContract({
+    const [name, symbol, decimals] = await this.ethereumService.readContractMultiCall(chainId, [
+      {
         address: tokenAddress,
         abi: erc20Abi,
         functionName: 'name'
-      }),
-      client.readContract({
+      },
+      {
         address: tokenAddress,
         abi: erc20Abi,
         functionName: 'symbol'
-      }),
-      client.readContract({
+      },
+      {
         address: tokenAddress,
         abi: erc20Abi,
         functionName: 'decimals'
-      })
+      }
     ])
 
     const token = {

@@ -142,20 +142,27 @@ export class AllowanceService {
   async loadAllowancesWithValues(chainId: number, safe: Address, token: Address): Promise<AllowanceWithValuesDTO[]> {
     // Load all allowances for the given safe and token
     const allowances = await this.allowancePersistence.loadAllowances(chainId, safe, token)
-
-    // Load the current value of all allowances
-    const allowancesWithValues: AllowanceWithValuesDTO[] = []
-    for (const { spender } of allowances) {
-      //TODO: We should optimize this with MultiCalls
-      const value = await this.ethereumERC20Service.getAllowance({
-        chainId,
-        token,
-        owner: safe,
-        spender
-      })
-      allowancesWithValues.push({ chainId, safe, token, spender, value })
+    if (allowances.length === 0) {
+      return []
     }
 
-    return allowancesWithValues
+    // Fetch the current value of all allowances (batch)
+    const values = await this.ethereumService.readContractMultiCall(
+      chainId,
+      allowances.map(({ spender }) => ({
+        abi: erc20Abi,
+        address: token,
+        functionName: 'allowance',
+        args: [safe, spender]
+      }))
+    )
+
+    return allowances.map(({ spender }, index) => ({
+      chainId,
+      safe,
+      token,
+      spender,
+      value: values[index] as bigint
+    }))
   }
 }
