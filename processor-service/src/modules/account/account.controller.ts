@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, HttpStatus, Inject, Param, Post, Query, Res } from '@nestjs/common'
 import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { zc } from '@safe-global/safenet-nestjs-shared'
+import { Response } from 'express'
 import { zodToOpenAPI, ZodValidationPipe } from 'nestjs-zod'
 import { Address, zeroAddress } from 'viem'
 
@@ -8,7 +9,6 @@ import { AccountService } from './account.service'
 import {
   DeploySafenetAccountRequestDTO,
   DeploySafenetAccountRequestSchema,
-  DeploySafenetAccountResponseDTO,
   DeploySafenetAccountResponseSchema,
   SafenetAccountDTO,
   SafenetAccountDTOSchema
@@ -88,16 +88,19 @@ export class AccountController {
   @Post('/deploy')
   async deploySafe(
     @Body(new ZodValidationPipe(DeploySafenetAccountRequestSchema)) requestData: DeploySafenetAccountRequestDTO,
-    @Query('dryRun') dryRun = false
-  ): Promise<DeploySafenetAccountResponseDTO> {
+    @Query('dryRun') dryRun = false,
+    @Res() response: Response
+  ): Promise<void> {
     const result = await this.accountService.addSafeToDeploymentQueue(requestData, { dryRun })
-    return {
+    const status = dryRun ? HttpStatus.OK : HttpStatus.CREATED
+
+    response.status(status).json({
       safeAccountConfig: result.safeAccountConfig,
       safeAddress: result.safeAddress,
       saltNonce: result.saltNonce,
       factoryAddress: result.factoryAddress,
       masterCopy: result.masterCopy,
       safeVersion: result.safeVersion
-    }
+    })
   }
 }
