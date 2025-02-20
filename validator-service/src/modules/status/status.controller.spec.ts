@@ -58,13 +58,7 @@ describe('Status Controller', () => {
         connections: {
           database: { status: 'UP' },
           rpc: {
-            10200: {
-              status: 'UP'
-            },
             11155111: {
-              status: 'UP'
-            },
-            11155420: {
               status: 'UP'
             },
             84532: {
@@ -78,7 +72,9 @@ describe('Status Controller', () => {
     it('should return the /health response (DEGRADED)', async () => {
       jest
         .spyOn(ethereumService, 'getBlockNumber')
-        .mockImplementation((chainId) => (chainId === 10200 ? Promise.reject(new Error('test')) : Promise.resolve(1n)))
+        .mockImplementation((chainId) =>
+          chainId === 11155111 ? Promise.reject(new Error('test')) : Promise.resolve(1n)
+        )
 
       const result = await supertest(app.getHttpServer()).get('/health').expect(200)
       expect(result.body).toEqual({
@@ -86,15 +82,9 @@ describe('Status Controller', () => {
         connections: {
           database: { status: 'UP' },
           rpc: {
-            10200: {
+            11155111: {
               status: 'DOWN',
               error: expect.any(String)
-            },
-            11155111: {
-              status: 'UP'
-            },
-            11155420: {
-              status: 'UP'
             },
             84532: {
               status: 'UP'

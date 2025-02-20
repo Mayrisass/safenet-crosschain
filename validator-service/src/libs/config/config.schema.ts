@@ -48,12 +48,6 @@ export const ConfigSchema = z
         })
         .optional()
     }),
-    redis: z
-      .object({
-        host: z.coerce.string().optional().default('localhost'),
-        port: z.coerce.number().optional().default(6379)
-      })
-      .optional(),
     chains: z.coerce.number().array(),
     home_chain: z.coerce.number(),
     validator: z.object({
