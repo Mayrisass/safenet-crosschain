@@ -14,9 +14,8 @@ const CHAIN_ID_CHIADO = CHAINS.CHIADO
 
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const USDC_SYMBOL = 'USDC'
-const USDC_TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
-const DAI_SYMBOL = 'DAI'
-const DAI_TOKEN = '0xB4F1737Af37711e9A5890D9510c9bB60e170CB0D'
+const USDC_TOKEN_SEPOLIA = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+const USDC_TOKEN_BASE_SEPOLIA = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
 const AMOUNT = '10000'
 const COW_ORDER_ID =
   '0xb131687c481274b778784f287f20495667f8227159eae4bc9717a98b91f71ca5748accdca2846461c7e569b1c32228126f6d1bbf67012e34'
@@ -101,7 +100,7 @@ describe('SafenetMultisigTxParser', () => {
 
   describe('parse', () => {
     it('should fail if there is no available funds on source chains', async () => {
-      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN_BASE_SEPOLIA, {
         method: 'transfer',
         parameters: [
           {
@@ -154,7 +153,7 @@ describe('SafenetMultisigTxParser', () => {
     })
 
     it('should fail if there is no available funds on source chains in a more complex case', async () => {
-      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN_BASE_SEPOLIA, {
         method: 'transfer',
         parameters: [
           {
@@ -207,7 +206,7 @@ describe('SafenetMultisigTxParser', () => {
     })
 
     it('should be able to parse a tx with multiple sources', async () => {
-      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN_BASE_SEPOLIA, {
         method: 'transfer',
         parameters: [
           {
@@ -283,7 +282,7 @@ describe('SafenetMultisigTxParser', () => {
     })
 
     it('should take into account pending payments', async () => {
-      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN_BASE_SEPOLIA, {
         method: 'transfer',
         parameters: [
           {
@@ -337,7 +336,7 @@ describe('SafenetMultisigTxParser', () => {
     })
 
     it('should succesfully parse a tx with no dataDecoded', async () => {
-      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {})
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN_SEPOLIA, {})
 
       jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
         total: 0n,
@@ -379,7 +378,7 @@ describe('SafenetMultisigTxParser', () => {
         decimals: 6
       }))
 
-      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN_BASE_SEPOLIA, {
         method: 'transfer',
         parameters: [
           {
@@ -396,7 +395,7 @@ describe('SafenetMultisigTxParser', () => {
       })
 
       jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
-        total: 10000n,
+        total: BigInt(AMOUNT),
         breakdown: {
           [CHAIN_ID_SEPOLIA]: {
             address: '0x0000000000000000000000000000000000000000',
@@ -440,18 +439,130 @@ describe('SafenetMultisigTxParser', () => {
       })
     })
 
+    it('should succesfully parse a MultiSend tx with multiple ERC20.transfer', async () => {
+      jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
+        address: token,
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
+      }))
+
+      const MULTISEND_ADDRESS = '0x9641d764fc13c8B624c04430C7356C1C7C8102e2'
+      const AMOUNT1 = 2000000n
+      const AMOUNT2 = 3000000n
+      const pendingTx = makePendingMultisigTx(MULTISEND_ADDRESS, {
+        method: 'multiSend',
+        parameters: [
+          {
+            name: 'transactions',
+            type: 'bytes',
+            value:
+              '0x001c7d4b196cb0c7b01d743fbc6116a902379c723800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb000000000000000000000000b5e64e857bb7b5350196c5bac8d639cec10727450000000000000000000000000000000000000000000000000000000000030d40001c7d4b196cb0c7b01d743fbc6116a902379c723800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb000000000000000000000000b5e64e857bb7b5350196c5bac8d639cec1072745000000000000000000000000000000000000000000000000000000000007a120',
+            valueDecoded: [
+              {
+                operation: 0,
+                to: USDC_TOKEN_BASE_SEPOLIA,
+                value: '0',
+                data: '0xa9059cbb000000000000000000000000b5e64e857bb7b5350196c5bac8d639cec10727450000000000000000000000000000000000000000000000000000000000030d40',
+                dataDecoded: {
+                  method: 'transfer',
+                  parameters: [
+                    {
+                      name: 'to',
+                      type: 'address',
+                      value: '0xB5E64e857bb7b5350196C5BAc8d639ceC1072745'
+                    },
+                    {
+                      name: 'value',
+                      type: 'uint256',
+                      value: AMOUNT1
+                    }
+                  ]
+                }
+              },
+              {
+                operation: 0,
+                to: USDC_TOKEN_BASE_SEPOLIA,
+                value: '0',
+                data: '0xa9059cbb000000000000000000000000b5e64e857bb7b5350196c5bac8d639cec1072745000000000000000000000000000000000000000000000000000000000007a120',
+                dataDecoded: {
+                  method: 'transfer',
+                  parameters: [
+                    {
+                      name: 'to',
+                      type: 'address',
+                      value: '0xB5E64e857bb7b5350196C5BAc8d639ceC1072745'
+                    },
+                    {
+                      name: 'value',
+                      type: 'uint256',
+                      value: AMOUNT2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      })
+
+      jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
+        total: 10000000n,
+        breakdown: {
+          [CHAIN_ID_SEPOLIA]: {
+            address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+            total: 10000000n,
+            balance: 10000000n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          },
+          [CHAIN_ID_BASE_SEPOLIA]: {
+            address: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+            total: 0n,
+            balance: 0n,
+            pendingSettlements: 0n,
+            allowances: 0n
+          }
+        }
+      })
+
+      const result = await transactionMultisigTxParser.parse({
+        safe: SAFE_ADDR,
+        chainId: CHAIN_ID_BASE_SEPOLIA,
+        tx: pendingTx
+      })
+
+      expect(result).toMatchObject({
+        spends: [
+          {
+            token: USDC_SYMBOL,
+            amount: AMOUNT1 + AMOUNT2
+          }
+        ],
+        debits: [
+          {
+            chainId: CHAIN_ID_SEPOLIA,
+            token: USDC_SYMBOL,
+            amount: AMOUNT1 + AMOUNT2,
+            feeBeneficiary: FEE_BENEFICIARY,
+            feeAmount: BigInt(0)
+          }
+        ]
+      })
+    })
+
     it('should succesfully parse a MultiSend tx with CowSwap.setPreSignature', async () => {
       jest.spyOn(ethereumERC20Service, 'getToken').mockImplementationOnce(async ({ token }) => ({
         address: token,
-        name: 'DAI',
-        symbol: 'DAI',
-        decimals: 18
+        name: 'USDC',
+        symbol: 'USDC',
+        decimals: 6
       }))
 
-      const AMOUNT_DAI = '100000000000000000000'
+      const AMOUNT_USDC = '100000000'
 
       jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValue({
-        total: BigInt(AMOUNT_DAI),
+        total: BigInt(AMOUNT_USDC),
         breakdown: {
           [CHAIN_ID_SEPOLIA]: {
             address: '0x0000000000000000000000000000000000000000',
@@ -462,8 +573,8 @@ describe('SafenetMultisigTxParser', () => {
           },
           [CHAIN_ID_BASE_SEPOLIA]: {
             address: '0x0000000000000000000000000000000000000000',
-            total: BigInt(AMOUNT_DAI),
-            balance: BigInt(AMOUNT_DAI),
+            total: BigInt(AMOUNT_USDC),
+            balance: BigInt(AMOUNT_USDC),
             pendingSettlements: 0n,
             allowances: 0n
           }
@@ -489,10 +600,10 @@ describe('SafenetMultisigTxParser', () => {
         isLiquidityOrder: false,
         fullAppData:
           '{"appCode":"CoW Swap-SafeApp","environment":"production","metadata":{"orderClass":{"orderClass":"market"},"quote":{"slippageBips":50,"smartSlippage":false}},"version":"1.2.0"}',
-        sellToken: DAI_TOKEN,
+        sellToken: USDC_TOKEN_SEPOLIA,
         buyToken: '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
         receiver: SAFE_ADDR,
-        sellAmount: AMOUNT_DAI,
+        sellAmount: AMOUNT_USDC,
         buyAmount: '31581980644875444',
         validTo: 1728290521,
         appData: '0xd71f1d9bb3a717ebf2c0e48c4fee1f525d92d124e1d35582b8d3053ed5485ae0',
@@ -509,7 +620,7 @@ describe('SafenetMultisigTxParser', () => {
         }
       })
 
-      const pendingTx = makePendingMultisigTx(USDC_TOKEN, {
+      const pendingTx = makePendingMultisigTx(USDC_TOKEN_BASE_SEPOLIA, {
         method: 'multiSend',
         parameters: [
           {
@@ -520,7 +631,7 @@ describe('SafenetMultisigTxParser', () => {
             valueDecoded: [
               {
                 operation: 0,
-                to: DAI_TOKEN,
+                to: USDC_TOKEN_SEPOLIA,
                 value: '0',
                 data: '0x095ea7b3000000000000000000000000c92e8bdf79f0507f65a392b0ab4667716bfe0110ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
                 dataDecoded: {
@@ -574,15 +685,15 @@ describe('SafenetMultisigTxParser', () => {
       expect(result).toMatchObject({
         spends: [
           {
-            token: DAI_SYMBOL,
-            amount: BigInt(AMOUNT_DAI)
+            token: USDC_SYMBOL,
+            amount: BigInt(AMOUNT_USDC)
           }
         ],
         debits: [
           {
             chainId: CHAIN_ID_BASE_SEPOLIA,
-            token: DAI_SYMBOL,
-            amount: BigInt(AMOUNT_DAI),
+            token: USDC_SYMBOL,
+            amount: BigInt(AMOUNT_USDC),
             feeBeneficiary: FEE_BENEFICIARY,
             feeAmount: BigInt(0)
           }

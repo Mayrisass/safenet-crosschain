@@ -1,5 +1,6 @@
 import { EnrichedOrder, OrderBookApi } from '@cowprotocol/cow-sdk'
 import { Inject, Injectable, Logger } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { Debit, Spend, EthereumERC20Service } from '@safe-global/safenet-nestjs-shared'
 import { Address, Hex } from 'viem'
 
@@ -13,12 +14,18 @@ export const FEE_BENEFICIARY = '0xB281b463877454e56838CA36E1F755D28E2F369E'
 export class TransactionMultisigTxParser {
   private readonly logger: Logger = new Logger(TransactionMultisigTxParser.name)
 
+  private readonly tokens: Record<string, Record<number, Address>>
+
   constructor(
+    @Inject(ConfigService)
+    readonly configService: ConfigService,
     @Inject(EthereumERC20Service)
     private readonly ethereumERC20Service: EthereumERC20Service,
     @Inject(BalanceService)
     private readonly balanceService: BalanceService
-  ) {}
+  ) {
+    this.tokens = this.configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
+  }
 
   /**
    * Get a CowSwap Order
@@ -33,21 +40,22 @@ export class TransactionMultisigTxParser {
     return orderBookApi.getOrder(orderId)
   }
 
+  private isSupportedToken(chainId: number, symbol: string, tokenAddress: Address): boolean {
+    return this.tokens[symbol]?.[chainId] === tokenAddress
+  }
+
   /**
    * Try to extract the token and amount to front-fund from the decoded transaction
    * Support:
-   * - ERC20 transfer
+   * - ERC20 transfer (single or multisend)
    * - CowSwap order
    * @param chainId Chain ID
    * @param to Target address
    * @param dataDecoded Txs-Service decoded transaction
-   * @returns {token, amount} or undefined
+   * @returns Spends {token, amount}[]
    */
-  private async extractFundsRequestedFromTx(
-    chainId: number,
-    to: Address,
-    dataDecoded?: any
-  ): Promise<Spend | undefined> {
+  private async extractFundsRequestedFromTx(chainId: number, to: Address, dataDecoded?: any): Promise<Spend[]> {
+    const result: { [token: string]: bigint } = {}
     if (dataDecoded) {
       // CowSwap GPv2Settlement
       //https://docs.cow.fi/cow-protocol/reference/contracts/core#deployments
@@ -55,20 +63,17 @@ export class TransactionMultisigTxParser {
         const orderId = dataDecoded['parameters'].find((param) => param.name === 'orderUid').value
         const order = await this.getCowSwapOrder(chainId, orderId)
         const { symbol } = await this.ethereumERC20Service.getToken({ chainId, token: order.sellToken as Address })
-        const amount = BigInt(order.sellAmount)
-        return {
-          token: symbol,
-          amount
+
+        if (this.isSupportedToken(chainId, symbol, order.sellToken as Address)) {
+          result[symbol] = BigInt(order.sellAmount)
         }
       }
 
       // Extract value from a ERC20.transfer()
       if (dataDecoded['method'] === 'transfer') {
         const { symbol } = await this.ethereumERC20Service.getToken({ chainId, token: to })
-        const amount = BigInt(dataDecoded['parameters'][1].value)
-        return {
-          token: symbol,
-          amount
+        if (this.isSupportedToken(chainId, symbol, to)) {
+          result[symbol] = BigInt(dataDecoded['parameters'][1].value)
         }
       }
 
@@ -76,13 +81,16 @@ export class TransactionMultisigTxParser {
       if (dataDecoded['method'] === 'multiSend') {
         for (const tx of dataDecoded.parameters[0].valueDecoded) {
           // recursive call
-          const result = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
-          if (result) {
-            return result
-          }
+          const res = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
+          res.forEach(({ token, amount }) => {
+            result[token] = (result[token] ?? 0n) + amount
+          })
         }
       }
     }
+    return Object.entries(result)
+      .filter(([_, amount]) => amount > 0n)
+      .map(([token, amount]) => ({ token, amount }))
   }
 
   /**
@@ -180,15 +188,19 @@ export class TransactionMultisigTxParser {
     tx: any //TODO: Type SafeMultisigTransactionResponse isn't compatible with all TransactionService responses unfortunately (especially pending ones)
   }): Promise<{ debits: Debit[]; spends: Spend[] }> {
     // Extract the funds requested from the transaction
-    const spend = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
-    if (!spend || spend.amount === 0n) {
-      return { debits: [], spends: [] }
+    const spends = await this.extractFundsRequestedFromTx(chainId, tx.to, tx.dataDecoded)
+    if (spends.length === 0) {
+      return { debits: [], spends }
     }
 
     // If there are funds requested, find the source for them
-    const debits = await this.findSourcesForFundsRequested(safe, spend)
+    const debits: Debit[] = []
+    for (const spend of spends) {
+      const debit = await this.findSourcesForFundsRequested(safe, spend)
+      debits.push(...debit)
+    }
 
     // Note: We currently only support one spend per transaction
-    return { debits, spends: [spend] }
+    return { debits, spends }
   }
 }
