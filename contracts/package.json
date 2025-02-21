@@ -17,6 +17,7 @@
     "deploy:ccip-receivers": "hardhat deploy-ccip-receivers",
     "deploy:safenet-contracts": "hardhat deploy-safenet-contracts",
     "deploy:safenet-setup": "hardhat deploy-safenet-setup",
+    "initialize:attestation-handler": "hardhat initialize-attestation-handler --network",
     "log-deployment-block-numbers": "hardhat log-deployment-block-numbers",
     "test": "hardhat test",
     "test:gas": "SAFENET_CONTRACTS_REPORT_GAS=1 hardhat test",

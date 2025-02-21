@@ -66,6 +66,8 @@ The Safenet contract suite requires a multi-step deployment process because of t
 
 Before the deployment you should know which networks you're deploying to, it's a little bit cumbersome to add new networks because of the configurations stored in the contracts.
 
+Note: Once the deployment is complete, we also need to initialize the [Attestation Handler](#post-deployment-initialization-instructions)
+
 #### Prerequisites
 
 - Configure the deployer mnemonic or private key in the `.env` file.
@@ -139,6 +141,53 @@ This will deploy all the contracts for all the networks specified in the `hardha
 
 It will not deploy the `SafenetSetup` contract because it needs to be manually edited with the correct addresses.
 
+#### Testing Deployment Scripts Locally
+
+Currently, this is a hacky way to test deployment, hopefully this will be improved in upcoming iterations.
+
+##### Prerequisite
+
+- [anvil](https://book.getfoundry.sh/anvil/)
+
+##### Steps
+
+1. We need atleast two networks to check things out. We can create two local networks using the below command:
+
+Terminal 1:
+```
+anvil --port 8545 --chain-id 11155111 --mnemonic 'candy maple cake sugar pudding cream honey rich smooth crumble sweet treat'
+```
+
+Terminal 2:
+```
+anvil --port 8546 --chain-id 84532 --mnemonic 'candy maple cake sugar pudding cream honey rich smooth crumble sweet treat'
+```
+
+Note: If during transaction mining, it errors out due to `Max Fee Per Gas Less Than Block Base Fee`, then add `--base-fee 1` to both the above commands.
+
+2. In the hardhat config file, comment out all other networks and add the below networks:
+
+```
+customA: {
+  ...sharedNetworkConfig,
+  url: `http://localhost:8545`,
+  tags: ['home-chain', 'action-chain']
+},
+customB: {
+  ...sharedNetworkConfig,
+  url: `http://localhost:8546`,
+  tags: ['action-chain']
+}
+```
+
+3. Run the below command to deploy all contracts:
+
+```
+npm run deploy:all
+```
+
+Note: There might be some etherscan/sourcify verification based errors, which can be ignored safely for this check.
+
 ##### Logging deployment block numbers
 
 Sometimes it is useful to know the block number at which a contract was deployed (for example, for indexing purposes). This can be done by running the following command:
@@ -150,3 +199,15 @@ npm run log-deployment-block-numbers
 ```
 
 This will only work if the deployment artifacts contain the receipt with the block number. This is not the case for deployments done by other people, because the receipt is only available on the machine that did the deployment.
+
+### Post-deployment Initialization instructions
+
+The attestation handler needs to be initialized after deployment to set the `entryPoints` and the `settlementChannel` (this is due to circular dependency issue).
+
+To initialize the Attestation Handler, run the below command:
+
+```
+npm run initialize:attestation-handler {home-chain-name}
+```
+
+where `home-chain-name` is the one with the tag: `home-chain` in hardhat networks.

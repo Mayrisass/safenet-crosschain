@@ -13,6 +13,7 @@ import './tasks/deployCCIPSenders'
 import './tasks/deployContracts'
 import './tasks/deploySafenetContracts'
 import './tasks/deploySafenetSetup'
+import './tasks/initializeAttestationHandler'
 import './tasks/logDeploymentBlockNumbers'
 
 const { SAFENET_MNEMONIC, SAFENET_PK, SAFENET_ETHERSCAN_API_KEY } = process.env
