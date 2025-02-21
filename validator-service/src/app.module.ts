@@ -16,6 +16,7 @@ import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
 import { AttestationModule } from './modules/attestation/attestation.module'
 import { PersistenceModule } from './modules/persistence/persistence.module'
+import { SettlementModule } from './modules/settlement/settlement.module'
 import { StatusModule } from './modules/status/status.module'
 
 @Module({
@@ -54,14 +55,16 @@ import { StatusModule } from './modules/status/status.module'
       useFactory: (configService: ConfigService) => ({
         privateKey: configService.getOrThrow<Hex>('validator.private_key')
       }),
-      inject: [ConfigService]
+      inject: [ConfigService],
+      imports: [SafeModule, EthereumModule]
     }),
+    SafeModule,
 
     // Business modules
     StatusModule,
-    SafeModule,
     PersistenceModule,
-    AttestationModule
+    AttestationModule,
+    SettlementModule
   ]
 })
 export class AppModule {}
