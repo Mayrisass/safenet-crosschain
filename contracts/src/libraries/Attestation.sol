@@ -327,20 +327,8 @@ library Attestation {
         /* solhint-disable no-inline-assembly */
         // keccak256(abi.encodePacked(hashes));
         assembly ("memory-safe") {
-            // Create the hash data
-            let data := mload(0x40)
-            for {
-                let i := 0
-            } lt(i, mload(hashes)) {
-                i := add(i, 1)
-            } {
-                mstore(add(data, mul(i, 0x20)), mload(add(hashes, mul(add(i, 1), 0x20))))
-            }
-            // Hash the packed data
-            hash := keccak256(data, mul(mload(hashes), 0x20))
+            hash := keccak256(add(0x20, hashes), mul(0x20, mload(hashes)))
         }
-        /* solhint-enable no-inline-assembly */
-        return hash;
     }
 
     /**
