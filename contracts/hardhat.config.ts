@@ -15,6 +15,7 @@ import './tasks/deploySafenetContracts'
 import './tasks/deploySafenetSetup'
 import './tasks/initializeAttestationHandler'
 import './tasks/logDeploymentBlockNumbers'
+import './tasks/transferOwnershipAfterDeployment'
 
 const { SAFENET_MNEMONIC, SAFENET_PK, SAFENET_ETHERSCAN_API_KEY } = process.env
 

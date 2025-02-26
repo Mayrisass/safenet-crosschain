@@ -23,7 +23,8 @@
     "test:gas": "SAFENET_CONTRACTS_REPORT_GAS=1 hardhat test",
     "test:bench": "hardhat test --grep '@bench'",
     "test:coverage": "hardhat coverage",
-    "test:e2e:setup": "hardhat run script/e2e/setup.ts"
+    "test:e2e:setup": "hardhat run script/e2e/setup.ts",
+    "action:transfer-ownership": "hardhat transfer-ownership-after-deployment --network"
   },
   "dependencies": {
     "@chainlink/contracts-ccip": "^1.5.1-beta.0",
