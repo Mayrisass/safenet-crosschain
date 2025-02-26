@@ -77,7 +77,7 @@ describe('AccountEventsListener', () => {
     safeAddress: Address,
     guard: Address,
     settlementEngine: Address,
-    expectedStorageProof: Hex = '0x05f88176299e17ebd5b5e21dc7ecd4a7a309fb2ba905f425bc0ff0765f77e99b'
+    expectedStorageProof: Hex = '0x0d73f3bd0a4f668e3d0c51a2824bb88eafa8928a4698f1cdcf2366df223730d7'
   ) => {
     jest.spyOn(safeService, 'loadSafe').mockResolvedValueOnce({
       chainId,
@@ -87,7 +87,7 @@ describe('AccountEventsListener', () => {
       threshold: 1,
       version: '1.4.1+L2',
       guard,
-      fallbackHandler: zeroAddress,
+      fallbackHandler: configService.getOrThrow<Address>(`fallback_handler.${chainId}`),
       modules: [settlementEngine],
       singleton: '0x29fcb43b46531bca003ddc8fcb67ffe91900c762'
     })

@@ -2,7 +2,6 @@ import { forwardRef, Inject, Injectable, Logger, OnModuleInit } from '@nestjs/co
 import { ConfigService } from '@nestjs/config'
 import { encodeMultiSendData, SafeAccountConfig } from '@safe-global/protocol-kit'
 import {
-  getCompatibilityFallbackHandlerDeployments,
   getMultiSendDeployments,
   getSafeL2SingletonDeployments,
   getSafeToL2SetupDeployments
@@ -53,6 +52,7 @@ export class AccountService implements OnModuleInit {
   private readonly settlementEngines: Record<number, SmartContractConfig>
   private readonly safenetSetup: Address
   private readonly homeChainId: number
+  private readonly fallbackHandler: Record<number, Address>
   private deploymentQueue!: Queue<ExecDeploySafenetAccountDTO, string>
 
   constructor(
@@ -76,6 +76,7 @@ export class AccountService implements OnModuleInit {
     this.settlementEngines = configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
     this.safenetSetup = configService.getOrThrow<Address>('safenet_setup')
     this.homeChainId = configService.getOrThrow<number>('home_chain')
+    this.fallbackHandler = configService.getOrThrow<Record<number, Address>>('fallback_handler')
   }
 
   async onModuleInit() {
@@ -272,7 +273,7 @@ export class AccountService implements OnModuleInit {
         // Safenet-enabled Safes are always guarded by the SafeGuard and SettlementModule only
         guard: this.guards[chainId].address,
         modules: [this.settlementEngines[chainId].address],
-        fallbackHandler: safe.fallbackHandler // TODO: Any fallback handler is allowed for now
+        fallbackHandler: this.fallbackHandler[chainId]
       })
     ])
 
@@ -346,8 +347,7 @@ export class AccountService implements OnModuleInit {
     const safeToL2SetupAddress = getSafeToL2SetupDeployments({ version: SAFE_VERSION })?.deployments.canonical?.address
     const safeToL2SetupAbi = getSafeToL2SetupDeployments({ version: SAFE_VERSION })?.abi
     const l2SingletonAddress = getSafeL2SingletonDeployments({ version: SAFE_VERSION })?.deployments.canonical?.address
-    const fallbackHandler = getCompatibilityFallbackHandlerDeployments({ version: SAFE_VERSION })?.deployments.canonical
-      ?.address
+    const fallbackHandler = this.fallbackHandler[this.homeChainId]
 
     if (
       !multiSendAddress ||

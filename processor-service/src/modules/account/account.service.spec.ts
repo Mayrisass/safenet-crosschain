@@ -4,7 +4,6 @@ import { ConfigService } from '@nestjs/config'
 import { Test } from '@nestjs/testing'
 import { encodeMultiSendData } from '@safe-global/protocol-kit'
 import {
-  getCompatibilityFallbackHandlerDeployments,
   getMultiSendDeployments,
   getProxyFactoryDeployments,
   getSafeL2SingletonDeployments,
@@ -23,7 +22,7 @@ import {
   SafenetSetupAbi
 } from '@safe-global/safenet-nestjs-shared'
 import { OperationType } from '@safe-global/types-kit'
-import { encodeFunctionData, zeroAddress } from 'viem'
+import { Address, encodeFunctionData, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { SafeNotEligibleForBetaAccessError } from './account.error'
@@ -210,8 +209,7 @@ describe('AccountService', () => {
             functionName: 'multiSend',
             args: [expectedMultiSendData]
           }),
-          fallbackHandler: getCompatibilityFallbackHandlerDeployments({ version: SAFE_VERSION })!.deployments.canonical!
-            .address
+          fallbackHandler: configService.getOrThrow<Address>(`fallback_handler.${CHAINS.SEPOLIA}`)
         },
         saltNonce
       })
