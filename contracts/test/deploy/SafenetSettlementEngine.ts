@@ -1,3 +1,4 @@
+import { ContractRunner } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { ONE_DAY_IN_SECONDS } from '../../lib/utils'
@@ -10,6 +11,7 @@ export type DeployOptions = {
   attestationHandler: string
   homeChainId?: bigint
   messageReceiver: string
+  runner?: ContractRunner
 }
 
 const DEFAULT_PARAMS: SafenetSettlementEngine.SettlementEngineParamsStruct = {
@@ -24,14 +26,16 @@ export async function deploy({
   settlementEngineParams = DEFAULT_PARAMS,
   attestationHandler,
   homeChainId,
-  messageReceiver
+  messageReceiver,
+  runner
 }: DeployOptions) {
   attestationHandler = await ethers.resolveAddress(attestationHandler)
   homeChainId = homeChainId ?? DEFAULT_HOME_CHAIN_ID
   messageReceiver = await ethers.resolveAddress(messageReceiver)
 
   const SafenetSettlementEngine = await ethers.getContractFactory('SafenetSettlementEngine')
-  const settlementEngine = (await deterministicDeployment(SafenetSettlementEngine, [
+  const factory = runner ? SafenetSettlementEngine.connect(runner) : SafenetSettlementEngine
+  const settlementEngine = (await deterministicDeployment(factory, [
     settlementEngineParams,
     attestationHandler,
     homeChainId,

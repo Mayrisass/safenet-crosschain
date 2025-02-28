@@ -154,11 +154,13 @@ Currently, this is a hacky way to test deployment, hopefully this will be improv
 1. We need atleast two networks to check things out. We can create two local networks using the below command:
 
 Terminal 1:
+
 ```
 anvil --port 8545 --chain-id 11155111 --mnemonic 'candy maple cake sugar pudding cream honey rich smooth crumble sweet treat'
 ```
 
 Terminal 2:
+
 ```
 anvil --port 8546 --chain-id 84532 --mnemonic 'candy maple cake sugar pudding cream honey rich smooth crumble sweet treat'
 ```
@@ -211,3 +213,23 @@ npm run initialize:attestation-handler {home-chain-name}
 ```
 
 where `home-chain-name` is the one with the tag: `home-chain` in hardhat networks.
+
+### Running E2E tests
+
+To run the e2e tests, configure the environment variables with "SAFENET_E2E\_" prefix in the `.env` file.
+
+Look up the command for individual end-to-end tests in the `package.json` file.
+
+Once configured, you can run the tests with (sample command):
+
+```
+npm run test:e2e:proven
+```
+
+The tests will deploy the contracts and execute a sequence of transactions to test the Safenet protocol. It will use production cross-chain message bridges to send messages between chains.
+
+Some tests may be long-running and require multiple runs to complete. Also, the tests might be time-bound: for example, in the test that tests proving and executing a settlement, the settlement execution period by default is configured to 3 hours. The test will fail if the executing step is not completed in time. In such a case, remove the cache file and run the test again.
+
+The test state is cached in the `cache/e2e-tests/` directory, so the tests can be resumed from the same state. Please inspect the corresponding test file to understand the test flow and the state transitions.
+
+IMPORTANT: Hardhat doesn't allow passing CLI arguments to scripts that are run with `hardhat run`, so the tests need to be run with Node.js (we currently use `tsx`).

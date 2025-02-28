@@ -1,29 +1,32 @@
+import { ContractRunner } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { SafenetProtocolGuarantees } from '../../typechain-types'
 import { deterministicDeployment } from './util/create2'
 
 export type DeployOptions = {
-  DAO?: string
+  owner?: string
   delay?: bigint
+  runner?: ContractRunner
 }
 
 const ONE_DAY_IN_SECONDS = BigInt(24 * 60 * 60)
 
-export async function deploy({ DAO, delay }: DeployOptions) {
+export async function deploy({ owner, delay, runner }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
-  DAO = await ethers.resolveAddress(DAO ?? deployer)
+  owner = await ethers.resolveAddress(owner ?? deployer)
   delay = delay ?? ONE_DAY_IN_SECONDS
 
   const SafenetProtocolGuarantees = await ethers.getContractFactory('SafenetProtocolGuarantees')
-  const protocolGuarantees = (await deterministicDeployment(SafenetProtocolGuarantees, [
-    DAO,
+  const factory = runner ? SafenetProtocolGuarantees.connect(runner) : SafenetProtocolGuarantees
+  const protocolGuarantees = (await deterministicDeployment(factory, [
+    owner,
     delay
   ])) as unknown as SafenetProtocolGuarantees
 
   return {
-    options: { DAO, delay },
+    options: { owner, delay },
     protocolGuarantees
   }
 }

@@ -18,7 +18,7 @@ describe('Ownable', function () {
     const { guard: SafenetGuard } = await deployGuard({ owner: owner.address })
 
     const { protocolGuarantees: SafenetProtocolGuarantees } = await deployProtocolGuarantees({
-      DAO: owner.address
+      owner: owner.address
     })
 
     const { userGuaranteesHandler: SafenetUserGuaranteesHandler } = await deployUserGuaranteesHandler({

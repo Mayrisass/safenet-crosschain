@@ -12,26 +12,34 @@ export async function deterministicDeployment<ArgsT extends any[], ContractT>(
   args: Head<ArgsT>,
   overrides?: Overrides & { salt: BytesLike }
 ): Promise<ContractT> {
-  const { chainId } = await ethers.provider.getNetwork()
-  const factory = getSingletonFactoryInfo(Number(chainId))
-  if (factory === undefined) {
-    throw new Error(`singleton factory not available on chain ${chainId}`)
-  }
-
   const [defaultRunner] = await ethers.getSigners()
   const runner = contractFactory.runner ?? defaultRunner
   if (runner?.sendTransaction === undefined) {
     throw new Error('runner does not support sending transactions')
   }
+  const provider = runner.provider
+  if (!provider) {
+    throw new Error('provider not found')
+  }
 
-  const factoryCode = await ethers.provider.getCode(factory.address)
+  const { chainId } = await provider.getNetwork()
+  const factory = getSingletonFactoryInfo(Number(chainId))
+  if (factory === undefined) {
+    throw new Error(`singleton factory not available on chain ${chainId}`)
+  }
+
+  const factoryCode = await provider.getCode(factory.address)
   if (ethers.dataLength(factoryCode) === 0) {
     const factoryPrefund = await runner.sendTransaction({
       to: factory.signerAddress,
       value: BigInt(factory.gasLimit) * BigInt(factory.gasPrice)
     })
     await factoryPrefund.wait()
-    const factoryDeploymentTxHash = await ethers.provider.send('eth_sendRawTransaction', [factory.transaction])
+    if (!('send' in provider)) {
+      throw new Error('provider does not support sending JSON-RPC requests')
+    }
+
+    const factoryDeploymentTxHash = await provider.send('eth_sendRawTransaction', [factory.transaction])
     const factoryDeployment = new ethers.TransactionResponse(
       {
         ...ethers.Transaction.from(factory.transaction),
@@ -45,7 +53,7 @@ export async function deterministicDeployment<ArgsT extends any[], ContractT>(
   const { salt, ...deploymentOverrides } = overrides ?? { salt: ethers.ZeroHash }
   const initCode = ethers.concat([contractFactory.bytecode, contractFactory.interface.encodeDeploy(args)])
   const contractAddress = ethers.getCreate2Address(factory.address, salt, ethers.keccak256(initCode))
-  const contractCode = await ethers.provider.getCode(contractAddress)
+  const contractCode = await provider.getCode(contractAddress)
   if (ethers.dataLength(contractCode) === 0) {
     const contractDeployment = await runner.sendTransaction({
       to: factory.address,

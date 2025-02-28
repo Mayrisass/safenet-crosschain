@@ -1,7 +1,7 @@
 export { deploy as deployUserGuaranteesHandler } from './SafenetUserGuaranteesHandler'
 export { deploy as deployGuard } from './SafenetGuard'
 export { deploy as deployEntryPoint } from './SafenetEntryPoint'
-export { deploy as deploySafe } from './Safe'
+export { deploy as deploySafeContracts } from './SafeContracts'
 export { deploy as deployMintableERC20 } from './MintableERC20'
 export { deploy as deployLocalMessageSender } from './LocalMessageSender'
 export { deploy as deployLocalMessageReceiver } from './LocalMessageReceiver'

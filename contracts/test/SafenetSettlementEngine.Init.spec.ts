@@ -10,11 +10,16 @@ import {
 } from '../typechain-types'
 import { Settlement } from '../typechain-types/src/SafenetSettlementEngine'
 import { TestSettlement } from '../typechain-types/src/test/TestSettlement'
-import { deployLocalMessageReceiver, deployLocalMessageSender, deploySettlementEngine } from './deploy'
+import {
+  deployLocalMessageReceiver,
+  deployLocalMessageSender,
+  deploySettlementEngine,
+  deploySafeContracts
+} from './deploy'
 import { createSafe } from './utils/safe'
 import { getSettlementStateAsStructOutput } from './utils/settlement'
 
-describe('SafenetSettlementEngine', function () {
+describe('SafenetSettlementEngine - Init', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
     const [_deployer, owner, attestationHandler, initiator, other] = await ethers.getSigners()
@@ -47,7 +52,13 @@ describe('SafenetSettlementEngine', function () {
       messageReceiver: messageReceiverAddress
     })
 
-    const safe = await createSafe({ owner: owner, safeModule: await settlementEngine.getAddress() })
+    const { safeProxyFactory, safe: safeSingleton } = await deploySafeContracts()
+    const safe = await createSafe({
+      owner: owner,
+      safeModule: await settlementEngine.getAddress(),
+      safeProxyFactory,
+      singleton: safeSingleton
+    })
     await testERC20.mint(safe.getAddress(), ethers.parseEther('100'))
 
     return {

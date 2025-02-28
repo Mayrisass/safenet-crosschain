@@ -2,8 +2,7 @@ import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
 import { expect } from 'chai'
 import { ethers } from 'hardhat'
 
-import { ISafe } from '../typechain-types'
-import { deployGuard } from './deploy'
+import { deployGuard, deploySafeContracts } from './deploy'
 import {
   createSafe,
   EMPTY_SAFE_TX,
@@ -14,7 +13,7 @@ import {
   signSafeTx
 } from './utils/safe'
 
-describe('Guard', function () {
+describe('SafenetGuard', function () {
   async function fixture() {
     const [deployer, owner, guarantor, entryPoint, other] = await ethers.getSigners()
 
@@ -27,7 +26,14 @@ describe('Guard', function () {
 
     await guard.connect(owner).setEntryPoint(entryPoint)
 
-    const safe = await createSafe({ owner, guard, saltNonce: 0xbeef })
+    const { safeProxyFactory, safe: safeSingleton } = await deploySafeContracts()
+    const safe = await createSafe({
+      owner,
+      guard: await guard.getAddress(),
+      saltNonce: BigInt(0xbeef),
+      safeProxyFactory,
+      singleton: safeSingleton
+    })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })
 
     const tx = {
@@ -68,7 +74,7 @@ describe('Guard', function () {
 
       const signatures = await signSafeTx(owner, safe, { ...tx, nonce: await safe.nonce() })
       await expect(
-        (safe.connect(guarantor) as ISafe).execTransaction(
+        safe.connect(guarantor).execTransaction(
           ...(await execTransactionParameters({
             ...tx,
             signatures
@@ -82,7 +88,7 @@ describe('Guard', function () {
 
       const signatures = await signSafeTx(owner, safe, { ...tx, nonce: await safe.nonce() })
       await expect(
-        (safe.connect(entryPoint) as ISafe).execTransaction(
+        safe.connect(entryPoint).execTransaction(
           ...(await execTransactionParameters({
             ...tx,
             signatures
@@ -93,8 +99,9 @@ describe('Guard', function () {
 
     it('Should allow scheduled transactions without a co-signature', async function () {
       const { owner, guard, safe, delay, tx } = await loadFixture(fixture)
+      const { chainId } = await ethers.provider.getNetwork()
 
-      const scheduledTxHash = await getSafeTxHash(safe, {
+      const scheduledTxHash = await getSafeTxHash(chainId, safe, {
         ...tx,
         nonce: (await safe.nonce()) + 1n
       })

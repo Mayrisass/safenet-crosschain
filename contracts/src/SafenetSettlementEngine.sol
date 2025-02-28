@@ -212,15 +212,20 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
         );
 
         // Transfer the fee to the fee beneficiary
-        require(
-            _transferTokenFromSafe(
-                settlement.debit.safe,
-                settlement.debit.token,
-                settlement.debit.feeBeneficiary,
-                settlement.debit.feeAmount
-            ),
-            FeeCollectionFailed()
-        );
+        // As some token implementations do not support zero token transfer or transfer to zero address,
+        // we only transfer if the fee amount > 0 and the fee beneficiary is not a zero address
+        // If this is unsuccessful, the whole settlement will be reverted
+        if (settlement.debit.feeAmount > 0 && settlement.debit.feeBeneficiary != address(0)) {
+            require(
+                _transferTokenFromSafe(
+                    settlement.debit.safe,
+                    settlement.debit.token,
+                    settlement.debit.feeBeneficiary,
+                    settlement.debit.feeAmount
+                ),
+                FeeCollectionFailed()
+            );
+        }
 
         emit SettlementExecuted(settlementHash);
     }

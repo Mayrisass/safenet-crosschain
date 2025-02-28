@@ -2,7 +2,7 @@ import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
 import type { Contract, Signer } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { deployGuard } from './deploy'
+import { deployGuard, deploySafeContracts } from './deploy'
 import {
   createSafe,
   execTransactionParameters,
@@ -18,6 +18,7 @@ import {
 describe('Guard [@bench]', function () {
   async function fixture() {
     const [deployer, owner, guarantor, relayer] = await ethers.getSigners()
+    const chainId = (await ethers.provider.getNetwork()).chainId
 
     const {
       guard,
@@ -28,7 +29,13 @@ describe('Guard [@bench]', function () {
 
     await guard.connect(owner).setGuarantor(guarantor)
 
-    const safe = await createSafe({ owner, guard })
+    const { safeProxyFactory, safe: safeSingleton } = await deploySafeContracts()
+    const safe = await createSafe({
+      owner,
+      guard: await guard.getAddress(),
+      safeProxyFactory,
+      singleton: safeSingleton
+    })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })
 
     const tx = {
@@ -50,7 +57,7 @@ describe('Guard [@bench]', function () {
       to: guard,
       value: 0,
       data: guard.interface.encodeFunctionData('approveTxWithDelay', [
-        await getSafeTxHash(safe, { ...tx, nonce: nonce + 1n })
+        await getSafeTxHash(chainId, safe, { ...tx, nonce: nonce + 1n })
       ]),
       operation: Operation.Call,
       signatures: await preApprovedSignature(owner)

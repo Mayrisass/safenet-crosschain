@@ -1,3 +1,4 @@
+import { ContractRunner } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { CCIPMessageReceiver } from '../../typechain-types'
@@ -8,9 +9,10 @@ export type DeployOptions = {
   messageSenders: string[]
   chainIds: bigint[]
   chainSelectors: bigint[]
+  runner?: ContractRunner
 }
 
-export async function deploy({ router, messageSenders, chainIds, chainSelectors }: DeployOptions) {
+export async function deploy({ router, messageSenders, chainIds, chainSelectors, runner }: DeployOptions) {
   router = await ethers.resolveAddress(router)
   messageSenders = await Promise.all(messageSenders.map(async (sender) => await ethers.resolveAddress(sender)))
   if (messageSenders.length !== chainIds.length || messageSenders.length !== chainSelectors.length) {
@@ -18,7 +20,8 @@ export async function deploy({ router, messageSenders, chainIds, chainSelectors 
   }
 
   const CCIPMessageReceiverFactory = await ethers.getContractFactory('CCIPMessageReceiver')
-  const ccipMessageReceiver = (await deterministicDeployment(CCIPMessageReceiverFactory, [
+  const factory = runner ? CCIPMessageReceiverFactory.connect(runner) : CCIPMessageReceiverFactory
+  const ccipMessageReceiver = (await deterministicDeployment(factory, [
     router,
     messageSenders,
     chainIds,

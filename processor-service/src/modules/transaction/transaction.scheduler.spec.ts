@@ -276,7 +276,7 @@ describe('TransactionScheduler', () => {
 
     it('should skip bad transactions', async () => {
       const { address: secondSafe } = generateAccount()
-      jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementationOnce(async (params) => {
+      jest.spyOn(safeTransactionService, 'getPendingMultisigTransactions').mockImplementation(async (params) => {
         if (params.chainId !== DEST_CHAIN_ID) {
           return {
             count: 0,

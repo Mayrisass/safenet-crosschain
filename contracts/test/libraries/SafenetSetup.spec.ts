@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import hre, { ethers } from 'hardhat'
 
-import { deployGuard, deploySafe, deploySafenetSetup } from '../deploy'
+import { deployGuard, deploySafeContracts, deploySafenetSetup } from '../deploy'
 import { createSafe, GUARD_STORAGE_SLOT } from '../utils/safe'
 import { sameHexString } from '../utils/strings'
 
@@ -46,7 +46,8 @@ describe('SafenetSetup', function () {
       expect(await guard.getAddress()).to.equal(guardAddress, 'Safenet Setup contract guard address mismatch')
 
       // Deploy a Safe with Safenet enabled (via SafenetSetup contract)
-      const safe = await createSafe({ owner, safenetSetup })
+      const { safeProxyFactory, safe: safeSingleton } = await deploySafeContracts()
+      const safe = await createSafe({ owner, safenetSetup, safeProxyFactory, singleton: safeSingleton })
 
       // Check that the guard is attached to the safe
       const guardAddr = ethers.getAddress(ethers.dataSlice(await safe.getStorageAt(GUARD_STORAGE_SLOT, 1), 12))
@@ -59,7 +60,7 @@ describe('SafenetSetup', function () {
 
     it("doesn't touch other storage slots", async function () {
       const { safenetSetup, owner } = await fixture()
-      const { safe: safeSingleton, safeProxyFactory } = await deploySafe()
+      const { safe: safeSingleton, safeProxyFactory } = await deploySafeContracts()
       const safenetSetupAddress = await safenetSetup.getAddress()
 
       const [moduleAddress, guardAddress] = await safenetSetup.getSafenetContracts(

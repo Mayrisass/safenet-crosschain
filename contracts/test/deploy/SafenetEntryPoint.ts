@@ -1,3 +1,4 @@
+import { ContractRunner } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { SafenetEntryPoint } from '../../typechain-types'
@@ -10,6 +11,7 @@ export type DeployOptions = {
   homeChainId?: bigint
   messageSender: string
   messageReceiver: string
+  runner?: ContractRunner
 }
 
 export async function deploy({
@@ -17,7 +19,8 @@ export async function deploy({
   attestationHandler,
   homeChainId,
   messageSender,
-  messageReceiver
+  messageReceiver,
+  runner
 }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
@@ -28,7 +31,8 @@ export async function deploy({
   messageReceiver = await ethers.resolveAddress(messageReceiver)
 
   const SafenetEntryPoint = await ethers.getContractFactory('SafenetEntryPoint')
-  const entryPoint = (await deterministicDeployment(SafenetEntryPoint, [
+  const factory = runner ? SafenetEntryPoint.connect(runner) : SafenetEntryPoint
+  const entryPoint = (await deterministicDeployment(factory, [
     relayer,
     attestationHandler,
     homeChainId,

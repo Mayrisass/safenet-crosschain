@@ -19,7 +19,7 @@ describe('SafenetProtocolGuarantees', function () {
     const [_deployer, owner, other, safe] = await ethers.getSigners()
 
     const { protocolGuarantees, options: protocolGuaranteesOptions } = await deployProtocolGuarantees({
-      DAO: owner.address
+      owner: owner.address
     })
 
     const { userGuaranteesHandler } = await deployUserGuaranteesHandler({

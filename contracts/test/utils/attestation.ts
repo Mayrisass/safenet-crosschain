@@ -80,6 +80,22 @@ export async function resolveSpend(
   }
 }
 
+export function hashSpend(spend: Attestation.SpendStruct): string {
+  return ethers.TypedDataEncoder.hashStruct('Spend', { Spend: ATTESTATION_EIP712_TYPES.Spend }, spend)
+}
+
+export function hashSpends(spends: Attestation.SpendStruct[]): string {
+  return ethers.solidityPackedKeccak256(['bytes32[]'], [spends.map((spend) => hashSpend(spend))])
+}
+
+export function hashRecord(record: Attestation.RecordStruct): string {
+  return ethers.TypedDataEncoder.hashStruct('Record', { Record: ATTESTATION_EIP712_TYPES.Record }, record)
+}
+
+export function hashRecords(records: Attestation.RecordStruct[]): string {
+  return ethers.solidityPackedKeccak256(['bytes32[]'], [records.map((record) => hashRecord(record))])
+}
+
 export async function resolveDebit(
   debit: Attestation.DebitStruct
 ): Promise<EthersResolveStruct<Attestation.DebitStruct>> {

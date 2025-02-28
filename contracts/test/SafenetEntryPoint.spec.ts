@@ -9,7 +9,8 @@ import {
   deployLocalMessageReceiver,
   deployLocalMessageSender,
   deployMintableERC20,
-  deployUserGuaranteesHandler
+  deployUserGuaranteesHandler,
+  deploySafeContracts
 } from './deploy'
 import { attestationToArgs, hashAttestation, RecordKind } from './utils/attestation'
 import { createSafe, EMPTY_SAFE_TX, getSafeTxHash, SafeTxParameters, signSafeTx } from './utils/safe'
@@ -68,13 +69,14 @@ describe('SafenetEntryPoint', function () {
     const TestRecorder = await ethers.getContractFactory('TestRecorder')
     const recorder = await TestRecorder.deploy()
 
-    const safe = await createSafe({ owner: safeOwner })
+    const { safeProxyFactory, safe: safeSingleton } = await deploySafeContracts()
+    const safe = await createSafe({ owner: safeOwner, safeProxyFactory, singleton: safeSingleton })
     await deployer.sendTransaction({ to: safe, value: ethers.parseEther('1') })
 
     const hashAndSign = async (params: Partial<SafeTxParameters>) => {
       const safeTxParams = { ...EMPTY_SAFE_TX, ...params }
       const nonce = await safe.nonce()
-      const safeTxHash = await getSafeTxHash(safe, { ...safeTxParams, nonce })
+      const safeTxHash = await getSafeTxHash(chainId, safe, { ...safeTxParams, nonce })
       const safeTx = {
         ...safeTxParams,
         safe,

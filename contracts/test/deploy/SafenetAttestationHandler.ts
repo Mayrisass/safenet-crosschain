@@ -1,3 +1,4 @@
+import { ContractRunner } from 'ethers'
 import { ethers } from 'hardhat'
 
 import { ONE_DAY_IN_SECONDS } from '../../lib/utils'
@@ -11,6 +12,7 @@ export type DeployOptions = {
   messageSender: string
   messageReceiver: string
   delay?: bigint
+  runner?: ContractRunner
 }
 
 export async function deploy({
@@ -19,7 +21,8 @@ export async function deploy({
   userGuaranteesHandler,
   messageSender,
   messageReceiver,
-  delay
+  delay,
+  runner
 }: DeployOptions) {
   const [deployer] = await ethers.getSigners()
 
@@ -30,8 +33,9 @@ export async function deploy({
   messageReceiver = await ethers.resolveAddress(messageReceiver)
   delay = delay ?? ONE_DAY_IN_SECONDS
 
-  const SafenetAttestationHandler = await ethers.getContractFactory('SafenetAttestationHandler')
-  const attestationHandler = (await deterministicDeployment(SafenetAttestationHandler, [
+  const SafenetAttestationHandlerFactory = await ethers.getContractFactory('SafenetAttestationHandler')
+  const factory = runner ? SafenetAttestationHandlerFactory.connect(runner) : SafenetAttestationHandlerFactory
+  const attestationHandler = (await deterministicDeployment(factory, [
     owner,
     protocolGuarantees,
     userGuaranteesHandler,

@@ -79,7 +79,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     mapping(bytes32 attestationHash => AttestationData attestationData) private _attestationDatas;
 
     /**
-     * @notice Mapping of settlement channels for sending message to settlement contracts in different chains.
+     * @notice Mapping of settlement channels for sending messages to settlement contracts in different chains.
      */
     mapping(uint256 chainId => SettlementChannel) public settlementChannels;
 

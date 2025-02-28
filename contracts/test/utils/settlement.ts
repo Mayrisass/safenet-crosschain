@@ -62,6 +62,10 @@ function hashDebit(debit: Attestation.DebitStruct): string {
   return ethers.TypedDataEncoder.hashStruct('Debit', { Debit: SETTLEMENT_EIP712_TYPE.Debit }, debit)
 }
 
+function hashDebits(debits: Attestation.DebitStruct[]): string {
+  return ethers.solidityPackedKeccak256(['bytes32[]'], [debits.map((debit) => hashDebit(debit))])
+}
+
 type SettlementTuple = EthersStructOutputToArray<Settlement.V1StructOutput>
 async function getSettlementAsStructOutput(settlement: Settlement.V1Struct): Promise<SettlementTuple> {
   return [
@@ -128,6 +132,7 @@ export {
   SETTLEMENT_EIP712_TYPE,
   SettlementState,
   hashDebit,
+  hashDebits,
   hashSettlement,
   getSettlementAsStructOutput,
   getSettlementEngineParamsAsStructOutput,
