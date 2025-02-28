@@ -33,6 +33,7 @@ contract TestCCIPRouter is IRouterClient, Ownable {
         uint64 destinationChainSelector,
         Client.EVM2AnyMessage calldata message
     ) external payable returns (bytes32 messageId) {
+        require(msg.value >= messageFee, InsufficientFeeTokenAmount());
         messageId = keccak256(abi.encode(destinationChainSelector));
         Client.Any2EVMMessage memory messageToSend = Client.Any2EVMMessage({
             messageId: messageId,

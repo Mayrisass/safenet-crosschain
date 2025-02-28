@@ -13,6 +13,13 @@ contract LocalMessageSender is IMessageSender, Ownable {
     uint256 public messageFee;
 
     /**
+     * @notice Error indicating that the message fee is insufficient.
+     * @param required The fee required.
+     * @param sent The fee sent.
+     */
+    error InsufficientMessageFee(uint256 required, uint256 sent);
+
+    /**
      * @param _messageFee The message fee.
      * @param _owner The owner of the contract.
      */
@@ -39,6 +46,7 @@ contract LocalMessageSender is IMessageSender, Ownable {
      * @inheritdoc IMessageSender
      */
     function sendMessage(uint256 chainId, address to, bytes memory data) external payable override {
+        require(msg.value >= messageFee, InsufficientMessageFee(messageFee, msg.value));
         IMessageReceiver(to).receiveMessage(chainId, to, abi.encode(data, msg.sender));
     }
 }

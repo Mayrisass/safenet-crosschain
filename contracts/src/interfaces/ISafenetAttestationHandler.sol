@@ -256,7 +256,7 @@ interface ISafenetAttestationHandler {
     /**
      * @notice Error indicating insufficient message fee.
      */
-    error InsufficientMessageFee(uint256 messageFee);
+    error InsufficientMessageFee();
 
     /**
      * @notice Error indicating that the update has already been scheduled.
@@ -382,7 +382,7 @@ interface ISafenetAttestationHandler {
 
     /**
      * @notice Bridges the verification receipt to settlement chains.
-     * @param attestation The partial attestation.
+     * @param attestation The attestation detail.
      */
     function bridgeVerificationReceipt(Attestation.V1 memory attestation) external payable;
 

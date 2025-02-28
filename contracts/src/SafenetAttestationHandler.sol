@@ -360,6 +360,9 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         // Check if the user guarantee is proven
         require(userGuaranteesHandler.isAttestationProvenNow(attestationHandle), UserGuaranteeNotProven());
 
+        // Accummulator for the message fee
+        uint256 totalMessageFee;
+
         // Send the settlement hash to the settlement contract in the settlement chains
         for (uint256 i = 0; i < attestation.debits.length; i++) {
             Settlement.V1 memory settlement = Settlement.getSettlementFromAttestation(
@@ -383,7 +386,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
                 settlementChannel.messageReceiver,
                 data
             );
-            require(msg.value >= messageFee, InsufficientMessageFee(messageFee));
+            totalMessageFee += messageFee;
 
             messageSender.sendMessage{value: messageFee}(
                 attestation.debits[i].chainId, // Settlement Chain ID where the debit should occur.
@@ -391,6 +394,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
                 data
             );
         }
+        require(msg.value >= totalMessageFee, InsufficientMessageFee());
     }
 
     /**

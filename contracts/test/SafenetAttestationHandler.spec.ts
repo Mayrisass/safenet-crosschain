@@ -79,7 +79,7 @@ describe('SafenetAttestationHandler', function () {
     const messageReceiverImpersonator = await ethers.getSigner(messageReceiverAddress)
 
     const TestMessageProcessorFactory = await ethers.getContractFactory('TestMessageProcessor')
-    const testMessageProcessor = await TestMessageProcessorFactory.deploy(messageSender)
+    const testMessageProcessor = await TestMessageProcessorFactory.deploy(messageReceiver)
     const settlementChannel = {
       messageReceiver: await messageReceiver.getAddress(),
       settlementContract: await testMessageProcessor.getAddress()
@@ -1089,7 +1089,9 @@ describe('SafenetAttestationHandler', function () {
       await userGuaranteesHandler.proveGuarantee(attestationHandleV1, userGuarantee, ethers.toUtf8Bytes('PROOF'))
       await protocolGuarantees.connect(owner).prove(attestationHandleV1, ethers.toUtf8Bytes('PROOF'))
 
-      await attestationHandler.bridgeVerificationReceipt(attestationV1)
+      const messageFee = await messageSender.getMessageFee(0, ethers.ZeroAddress, ethers.ZeroHash)
+
+      await attestationHandler.bridgeVerificationReceipt(attestationV1, { value: messageFee })
       const indexHash1 = await testMessageProcessor1.calculateIndexHash(
         attestationV1.debits[0].chainId,
         attestationHandler,
@@ -1231,7 +1233,7 @@ describe('SafenetAttestationHandler', function () {
       )
     })
 
-    it('Should not bridge a verification receipt if enough gas for sending message not provided', async function () {
+    it('Should not bridge a verification receipt if no fee is provided for sending message', async function () {
       const {
         chainId,
         owner,
@@ -1258,9 +1260,108 @@ describe('SafenetAttestationHandler', function () {
       await protocolGuarantees.connect(owner).prove(attestationHandleV1, ethers.toUtf8Bytes('PROOF'))
       await userGuaranteesHandler.proveGuarantee(attestationHandleV1, userGuarantee, ethers.toUtf8Bytes('PROOF'))
 
-      await messageSender.setMessageFee(1)
+      const messageFee = 1n
+      await messageSender.setMessageFee(messageFee)
 
-      await expect(attestationHandler.bridgeVerificationReceipt(attestationV1)).to.be.revertedWithCustomError(
+      await expect(attestationHandler.bridgeVerificationReceipt(attestationV1)).to.be.reverted
+    })
+
+    it('Should not bridge a verification receipt if enough fee for sending all messages are not provided', async function () {
+      const {
+        chainId,
+        owner,
+        attestationHandler,
+        delay,
+        messageSender,
+        messageReceiverImpersonator,
+        entryPoint,
+        protocolGuarantees,
+        userGuaranteesHandler,
+        userGuarantee,
+        settlementChannel,
+        attestationV1,
+        attestationHandleV1
+      } = await loadFixture(fixture)
+
+      for (let i = 0; i < attestationV1.debits.length; i++) {
+        await attestationHandler
+          .connect(owner)
+          .scheduleAddingSettlementChannelUpdate(attestationV1.debits[i].chainId, settlementChannel)
+      }
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      for (let i = 0; i < attestationV1.debits.length; i++) {
+        await attestationHandler.finalizeSettlementChannelUpdate(attestationV1.debits[i].chainId, settlementChannel)
+      }
+      await attestationHandler.finalizeEntryPointUpdate(chainId)
+
+      await attestationHandler
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
+
+      await protocolGuarantees.connect(owner).prove(attestationHandleV1, ethers.toUtf8Bytes('PROOF'))
+      await userGuaranteesHandler.proveGuarantee(attestationHandleV1, userGuarantee, ethers.toUtf8Bytes('PROOF'))
+
+      const messageFee = 1n
+      await messageSender.setMessageFee(messageFee)
+
+      await expect(attestationHandler.bridgeVerificationReceipt(attestationV1, { value: messageFee })).to.be.reverted
+    })
+
+    it('Should not be possible to bridge a verification receipt with contract balance (from previous bridging) for sending messages', async function () {
+      const {
+        chainId,
+        owner,
+        attestationHandler,
+        delay,
+        messageSender,
+        messageReceiverImpersonator,
+        entryPoint,
+        protocolGuarantees,
+        userGuaranteesHandler,
+        userGuarantee,
+        settlementChannel,
+        attestation,
+        attestationV1,
+        attestationHandleV1
+      } = await loadFixture(fixture)
+
+      for (let i = 0; i < attestationV1.debits.length; i++) {
+        await attestationHandler
+          .connect(owner)
+          .scheduleAddingSettlementChannelUpdate(attestationV1.debits[i].chainId, settlementChannel)
+      }
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      for (let i = 0; i < attestationV1.debits.length; i++) {
+        await attestationHandler.finalizeSettlementChannelUpdate(attestationV1.debits[i].chainId, settlementChannel)
+      }
+      await attestationHandler.finalizeEntryPointUpdate(chainId)
+
+      await attestationHandler
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
+
+      await protocolGuarantees.connect(owner).prove(attestationHandleV1, ethers.toUtf8Bytes('PROOF'))
+      await userGuaranteesHandler.proveGuarantee(attestationHandleV1, userGuarantee, ethers.toUtf8Bytes('PROOF'))
+
+      const messageFee = 1n
+      await messageSender.setMessageFee(messageFee)
+
+      await attestationHandler.bridgeVerificationReceipt(attestationV1, { value: messageFee * 3n }) // Sending extra fee
+
+      const newAttestationV1 = { ...attestationV1, debits: [attestationV1.debits[0]] }
+      const newAttestationHash = await attestation.getAttestationHash(chainId, attestationHandler, newAttestationV1)
+      const newAttestationHandleV1 = { ...attestationHandleV1, attestationHash: newAttestationHash }
+
+      await attestationHandler
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, newAttestationHandleV1.attestationHash)
+
+      await protocolGuarantees.connect(owner).prove(newAttestationHandleV1, ethers.toUtf8Bytes('PROOF'))
+      await userGuaranteesHandler.proveGuarantee(newAttestationHandleV1, userGuarantee, ethers.toUtf8Bytes('PROOF'))
+
+      await expect(attestationHandler.bridgeVerificationReceipt(newAttestationV1)).to.be.revertedWithCustomError(
         attestationHandler,
         'InsufficientMessageFee'
       )

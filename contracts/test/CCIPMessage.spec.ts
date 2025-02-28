@@ -143,7 +143,7 @@ describe('CCIPMessageSender', function () {
 
   describe('CCIP Send & Receive', function () {
     it('Should send the hash correctly', async function () {
-      const { other, debitChains, ccipMessageSender, ccipMessageReceiver, testMessageProcessor } =
+      const { other, debitChains, ccipRouter, ccipMessageSender, ccipMessageReceiver, testMessageProcessor } =
         await loadFixture(fixture)
       const testMessageProcessorAddr = await testMessageProcessor.getAddress()
       const hashA = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [ethers.hexlify(ethers.randomBytes(32))])
@@ -158,14 +158,23 @@ describe('CCIPMessageSender', function () {
       expect(await testMessageProcessor.hashes(indexHash)).to.equal(hashA)
 
       // Cross Chain Message
-      await ccipMessageSender.connect(other).sendMessage(debitChains[1], to, dataB)
+      await ccipMessageSender
+        .connect(other)
+        .sendMessage(debitChains[1], to, dataB, { value: await ccipRouter.messageFee() })
       indexHash = await testMessageProcessor.calculateIndexHash(debitChains[1], other, 1)
       expect(await testMessageProcessor.hashes(indexHash)).to.equal(hashB)
     })
 
     it('Should emit all required events', async function () {
-      const { other, debitChains, debitChainSelectors, ccipMessageSender, ccipMessageReceiver, testMessageProcessor } =
-        await loadFixture(fixture)
+      const {
+        other,
+        debitChains,
+        debitChainSelectors,
+        ccipRouter,
+        ccipMessageSender,
+        ccipMessageReceiver,
+        testMessageProcessor
+      } = await loadFixture(fixture)
       const testMessageProcessorAddr = await testMessageProcessor.getAddress()
       const hashA = ethers.AbiCoder.defaultAbiCoder().encode(['bytes32'], [ethers.hexlify(ethers.randomBytes(32))])
       const dataA = ethers.AbiCoder.defaultAbiCoder().encode(['address', 'bytes'], [testMessageProcessorAddr, hashA])
@@ -181,11 +190,25 @@ describe('CCIPMessageSender', function () {
         .withArgs(hashA)
 
       // Cross Chain Message
-      await expect(ccipMessageSender.connect(other).sendMessage(debitChains[1], to, dataB))
+      await expect(
+        ccipMessageSender
+          .connect(other)
+          .sendMessage(debitChains[1], to, dataB, { value: await ccipRouter.messageFee() })
+      )
         .to.emit(ccipMessageSender, 'CrossChainMessageSent')
         .withArgs(keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['uint64'], [debitChainSelectors[1]])))
         .to.emit(testMessageProcessor, 'MessageProcessed')
         .withArgs(hashB)
+    })
+
+    it('Should pass enough fee to send cross chain message', async function () {
+      const { owner, other, debitChains, ccipRouter, ccipMessageSender } = await loadFixture(fixture)
+      const to = await ccipMessageSender.getAddress()
+      const data = '0x'
+
+      const messageFee = 1
+      await ccipRouter.connect(owner).setMessageFee(messageFee)
+      await expect(ccipMessageSender.connect(other).sendMessage(debitChains[1], to, data)).to.be.reverted
     })
 
     it('Should only accept messages from trusted sender when called locally', async function () {
