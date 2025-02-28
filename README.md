@@ -22,4 +22,5 @@ This repository contains code for the Safenet project.
 - [Flow](./contracts/docs/flow.md)
 - [Time Periods](./contracts/docs/time_periods.md)
 - [Intra-Safenet Contract Updates and Dependencies](./contracts/docs/updating_contracts.md)
+- [Adding new Action Chain](./contracts/docs/new_chain.md)
 - [Assumption & Worst Case Scenarios](./contracts/docs/assumption.md)
