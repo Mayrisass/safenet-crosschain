@@ -95,7 +95,8 @@ export const ConfigSchema = z
       projectName: z.string().default('safe-apps'),
       accessKey: z.string()
     }),
-    beta_access_list: BetaAccessListConfigSchema
+    beta_access_list: BetaAccessListConfigSchema,
+    trusted_contracts: z.array(zc.address())
   })
   .superRefine((data, ctx) => {
     // We should also validate that everything is correctly configured for a particular chain

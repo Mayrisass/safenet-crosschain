@@ -37,6 +37,7 @@ export const simulationResultDTOSchema = z
           error: z.string().optional()
         })
       ),
+      logs: z.array(z.any()),
       error_message: z.string().optional(),
       error_info: z
         .object({
@@ -64,6 +65,7 @@ export const mapSimulationResult = (result: TenderlySimulation): SimulationResul
   transaction: {
     error_message: result.transaction.error_message,
     error_info: result.transaction.error_info,
-    call_trace: result.transaction.call_trace
+    call_trace: result.transaction.call_trace,
+    logs: result.transaction.transaction_info.call_trace.logs
   }
 })

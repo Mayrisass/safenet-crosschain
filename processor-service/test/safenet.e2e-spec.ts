@@ -16,6 +16,7 @@ import {
   randomBigInt,
   Safe
 } from '@safe-global/safenet-nestjs-shared'
+import { SimulationResultDTO } from 'src/modules/transaction/dto/simulation.dto'
 import request from 'supertest'
 import { Block, Hex } from 'viem'
 import { padHex, zeroAddress } from 'viem'
@@ -30,6 +31,8 @@ import { TransactionPersistence } from '../src/modules/persistence/transaction.p
 import { SettlementEventsListener } from '../src/modules/settlement/settlement.events-listener'
 import { SettlementService } from '../src/modules/settlement/settlement.service'
 import { makeSettlementInitEvent } from '../src/modules/settlement/settlement.test.utils'
+import { TransactionEventsListener } from '../src/modules/transaction/transaction.events-listener'
+import { TransactionQueue } from '../src/modules/transaction/transaction.queue'
 import { TransactionService } from '../src/modules/transaction/transaction.service'
 
 const SRC_CHAIN_ID = CHAINS.SEPOLIA
@@ -139,6 +142,8 @@ describe('SafenetController (e2e)', () => {
   let accountService: AccountService
   let allowanceService: AllowanceService
   let transactionService: TransactionService
+  let transactionQueue: TransactionQueue
+  let transactionEventsListener: TransactionEventsListener
   let transactionPersistence: TransactionPersistence
   let settlementService: SettlementService
   let settlementEventsListener: SettlementEventsListener
@@ -233,14 +238,21 @@ describe('SafenetController (e2e)', () => {
     accountService = app.get<AccountService>(AccountService)
     allowanceService = app.get<AllowanceService>(AllowanceService)
     transactionService = app.get<TransactionService>(TransactionService)
+    transactionQueue = app.get<TransactionQueue>(TransactionQueue)
+    transactionEventsListener = app.get<TransactionEventsListener>(TransactionEventsListener)
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     settlementService = app.get<SettlementService>(SettlementService)
     settlementEventsListener = app.get<SettlementEventsListener>(SettlementEventsListener)
     ethereumService = app.get<EthereumService>(EthereumService)
     relayerService = app.get<RelayerService>(RelayerService)
 
-    addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
+    addTxToExecQueueSpy = jest.spyOn(transactionQueue, 'addTransactionToExecutionQueue')
     addToInitQueueSpy = jest.spyOn(settlementService, 'addToInitQueue')
+  })
+
+  beforeEach(async () => {
+    // Mock the simulation result
+    jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(createMock<SimulationResultDTO>())
   })
 
   const registerSafe = async ({ chainId, safeAddress }) => {
@@ -373,7 +385,7 @@ describe('SafenetController (e2e)', () => {
     expect(tx.debits?.every((d) => d.status === 'PENDING')).toBe(true)
 
     // Simulate the SafenetAttestation event
-    await transactionService.onSafenetAttestation(makeSafenetAttestationEvent(DEST_CHAIN_ID, SAFE_TX_HASH))
+    await transactionEventsListener.onSafenetAttestation(makeSafenetAttestationEvent(DEST_CHAIN_ID, SAFE_TX_HASH))
 
     // Check that the transaction is marked as EXECUTED and all debits are marked as READY
     tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)

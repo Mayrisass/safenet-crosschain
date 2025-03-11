@@ -1,6 +1,6 @@
 import { HttpStatus } from '@nestjs/common'
 import { DomainException } from '@safe-global/safenet-nestjs-shared'
-import { Address, Hash } from 'viem'
+import { Address } from 'viem'
 
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { SimulationResultDTO } from './dto/simulation.dto'
@@ -69,10 +69,19 @@ export class SkipExecutionError extends DomainException {
 }
 
 export class EventAlreadyProcessedError extends DomainException {
-  constructor(chainId: number, safeTxHash: Hash) {
+  constructor(chainId: number, safeTxHash: string) {
     super('Event already processed', {
       suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
       context: { chainId, safeTxHash }
+    })
+  }
+}
+
+export class InvalidSafenetTransactionError extends DomainException {
+  constructor(chainId: number, safeTxHash: string, message: string, context?: Record<string, any>) {
+    super('Invalid Safenet transaction', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chainId, safeTxHash, message, ...context }
     })
   }
 }

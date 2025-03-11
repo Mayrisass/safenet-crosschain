@@ -5,8 +5,7 @@ import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Address, Hash } from 'viem'
 
 import { AccountPersistence } from '../persistence/account.persistence'
-import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
-import { TransactionService } from './transaction.service'
+import { TransactionQueue } from './transaction.queue'
 
 @Injectable()
 export class TransactionScheduler {
@@ -17,10 +16,8 @@ export class TransactionScheduler {
     private readonly accountPersistence: AccountPersistence,
     @Inject(SafeTransactionService)
     private readonly safeTransactionService: SafeTransactionService,
-    @Inject(TransactionService)
-    private readonly transactionService: TransactionService,
-    @Inject(TransactionMultisigTxParser)
-    private readonly transactionMultisigTxParser: TransactionMultisigTxParser
+    @Inject(TransactionQueue)
+    private readonly transactionQueue: TransactionQueue
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE) //TODO: Add to config
@@ -52,7 +49,7 @@ export class TransactionScheduler {
 
     // For each Pending multisig transactions: execute Transaction through Safenet
     for (const { tx, chainId } of txs) {
-      await this.transactionService.addTransactionToExecutionQueue({
+      await this.transactionQueue.addTransactionToExecutionQueue({
         safe: tx.safe as Address,
         chainId,
         safeTxHash: tx.safeTxHash as Hash

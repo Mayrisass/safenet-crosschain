@@ -20,7 +20,9 @@ import { AccountService } from '../account/account.service'
 import { AllowanceService } from '../allowance/allowance.service'
 import { BalanceService } from '../balance/balance.service'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
+import { SimulationResultDTO } from './dto/simulation.dto'
 import { TransactionModule } from './transaction.module'
+import { TransactionQueue } from './transaction.queue'
 import { TransactionScheduler } from './transaction.scheduler'
 import { TransactionService } from './transaction.service'
 
@@ -86,6 +88,7 @@ const PENDING_MULTISIG_TX: SafeMultisigTransactionResponse = {
 describe('TransactionScheduler', () => {
   let relayerService: RelayerService
   let transactionService: TransactionService
+  let transactionQueue: TransactionQueue
   let transactionScheduler: TransactionScheduler
   let safeTransactionService: SafeTransactionService
   let transactionPersistence: TransactionPersistence
@@ -110,6 +113,7 @@ describe('TransactionScheduler', () => {
 
     transactionScheduler = app.get<TransactionScheduler>(TransactionScheduler)
     transactionService = app.get<TransactionService>(TransactionService)
+    transactionQueue = app.get<TransactionQueue>(TransactionQueue)
     relayerService = app.get<RelayerService>(RelayerService)
     balanceService = app.get<BalanceService>(BalanceService)
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
@@ -170,7 +174,7 @@ describe('TransactionScheduler', () => {
     // Mock SafeService
     jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValue(EXECUTION_HASH)
 
-    addTxToExecQueueSpy = jest.spyOn(transactionService, 'addTransactionToExecutionQueue')
+    addTxToExecQueueSpy = jest.spyOn(transactionQueue, 'addTransactionToExecutionQueue')
   })
 
   afterEach(async () => {
@@ -217,6 +221,7 @@ describe('TransactionScheduler', () => {
           }
         }
       })
+      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(createMock<SimulationResultDTO>())
       jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(EXECUTION_HASH)
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
@@ -394,7 +399,8 @@ describe('TransactionScheduler', () => {
           }
         }
       })
-      const relayMock = jest.spyOn(relayerService, 'relayEthTx').mockResolvedValueOnce(EXECUTION_HASH)
+      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(createMock<SimulationResultDTO>())
+      const relayMock = jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(EXECUTION_HASH)
 
       await transactionScheduler.findAndEnqueuePendingMultisigTransactionsForExecution()
 
@@ -403,7 +409,6 @@ describe('TransactionScheduler', () => {
       await waitForJobToComplete(job)
 
       expect(relayMock).toHaveBeenCalledTimes(1)
-      expect(relayMock.mock.calls[0][0].to).toEqual(SAFE_ADDR)
     })
   })
 })

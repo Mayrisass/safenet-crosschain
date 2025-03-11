@@ -16,15 +16,16 @@ import {
   SafeService
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
+import { SmartContractConfig } from 'src/libs/config/config.schema'
 import supertest from 'supertest'
 import { Block, Hex, zeroAddress } from 'viem'
 import { Address } from 'viem'
 
-import { SmartContractConfig } from '../../libs/config/config.schema'
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
 import { AllowanceService } from '../allowance/allowance.service'
 import { BalanceService } from '../balance/balance.service'
+import { AccountNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SimulationService } from '../simulation/simulation.service'
@@ -93,11 +94,11 @@ describe('TransactionController', () => {
   let safeService: SafeService
   let configService: ConfigService
   let app: INestApplication
-  let entrypoints: Record<number, SmartContractConfig>
   let processorSafes: Record<number, string>
   let transactionPersistence: TransactionPersistence
   let settlementPersistence: SettlementPersistence
   let tokens: Record<string, Record<number, Address>>
+  let entrypoints: Record<number, SmartContractConfig>
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -118,11 +119,11 @@ describe('TransactionController', () => {
     safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
     safeService = app.get<SafeService>(SafeService)
     configService = app.get<ConfigService>(ConfigService)
-    entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
     processorSafes = configService.getOrThrow<Record<number, string>>('processors.safes')
     transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     settlementPersistence = app.get<SettlementPersistence>(SettlementPersistence)
     tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
+    entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
   })
 
   afterEach(async () => {
@@ -161,10 +162,38 @@ describe('TransactionController', () => {
         .mockResolvedValueOnce(0n) // balance on Base Sepolia
 
       jest.spyOn(ethereumService, 'getBlockNumber').mockResolvedValue(42069n)
-      jest.spyOn(ethereumService, 'getBlock').mockResolvedValue({
-        number: 42069n,
-        gasLimit: 30_000_000n
-      } as unknown as Block)
+      jest.spyOn(ethereumService, 'getBlock').mockResolvedValue(
+        createMock<Block>({
+          number: 42069n,
+          gasLimit: 30_000_000n
+        })
+      )
+      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
+        handle: SAFE_ADDR,
+        guarantees: [],
+        safes: [
+          { chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR },
+          { chainId: CHAIN_ID_BASE_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR }
+        ]
+      })
+    })
+
+    it('should return an error if the account is not found', async () => {
+      jest.spyOn(accountService, 'getAccountByHandle').mockRejectedValue(new AccountNotFoundException(SAFE_ADDR))
+
+      await supertest(app.getHttpServer())
+        .post(`/tx/simulate/${CHAIN_ID_SEPOLIA}`)
+        .send({
+          safe: SAFE_ADDR,
+          safeTxHash: randomHex()
+        })
+        .expect(HttpStatus.NOT_FOUND)
+        .expect(({ body }) => {
+          expect(body).toEqual({
+            statusCode: HttpStatus.NOT_FOUND,
+            message: 'Account not found'
+          })
+        })
     })
 
     it('should return an error if the safeTxHash does not exist', async () => {
@@ -180,6 +209,12 @@ describe('TransactionController', () => {
           safeTxHash: randomHash
         })
         .expect(HttpStatus.NOT_FOUND)
+        .expect(({ body }) => {
+          expect(body).toEqual({
+            statusCode: HttpStatus.NOT_FOUND,
+            message: 'Safe Transaction not found'
+          })
+        })
     })
 
     it('should return an error if the safe does not exist', async () => {
@@ -197,9 +232,15 @@ describe('TransactionController', () => {
           safeTxHash: safeTx.safeTxHash
         })
         .expect(HttpStatus.NOT_FOUND)
+        .expect(({ body }) => {
+          expect(body).toEqual({
+            statusCode: HttpStatus.NOT_FOUND,
+            message: 'Safe not deployed'
+          })
+        })
     })
 
-    it('should return a succesful safenet tx simulation result', async () => {
+    it('should return a succesful safenet tx simulation result (no provisioning)', async () => {
       const owners = [generateAccount<Address>().address, generateAccount<Address>().address] as Address[]
       const safeTx = makePendingMultisigTx()
 
@@ -240,40 +281,11 @@ describe('TransactionController', () => {
           transaction_index: 0,
           value: '0'
         },
-        transaction: {
-          call_trace: [
-            {
-              input: randomHex()
-            }
-          ]
-        } as unknown as TenderlySimulation['transaction']
+        transaction: createMock<TenderlySimulation['transaction']>({
+          call_trace: [{ input: randomHex() }]
+        })
       }
       const simulationSpy = jest.spyOn(simulationService, 'simulateTransaction').mockResolvedValue(mockSimulation)
-      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValue({
-        handle: SAFE_ADDR,
-        guarantees: [
-          {
-            // Note: legacy code - should be a guarantee address
-            guarantee: 'no_delegatecall',
-            activeAfter: new Date('2100-01-01'),
-            inactiveAfter: new Date('2100-01-01')
-          },
-          {
-            guarantee: 'recipient_signature',
-            activeAfter: new Date('2100-01-01'),
-            inactiveAfter: new Date('2100-01-01')
-          },
-          {
-            guarantee: 'no_contract_recipient',
-            activeAfter: new Date('2100-01-01'),
-            inactiveAfter: new Date('2100-01-01')
-          }
-        ],
-        safes: [
-          { chainId: CHAIN_ID_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR },
-          { chainId: CHAIN_ID_BASE_SEPOLIA, address: SAFE_ADDR, guard: GUARD_ADDR }
-        ]
-      })
 
       jest.spyOn(ethereumERC20Service, 'getToken').mockImplementation(async ({ token }) => ({
         address: token,

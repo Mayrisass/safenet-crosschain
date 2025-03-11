@@ -71,11 +71,17 @@ export class TransactionController {
     @Param('chainId', ChainIdPipe) chainId: number,
     @Body(new ZodValidationPipe(simulationRequestDTOSchema)) body: SimulationRequestDTO
   ): Promise<SimulationResultDTO> {
-    return this.transactionService.simulateSafenetAction({
-      chainId,
-      safe: body.safe,
-      safeTxHash: body.safeTxHash
-    })
+    const result = await this.transactionService.execSafenetTransaction(
+      {
+        chainId,
+        safe: body.safe,
+        safeTxHash: body.safeTxHash
+      },
+      {
+        dryRun: true
+      }
+    )
+    return result as SimulationResultDTO
   }
 
   @Get('/details/:chainId/:safeTxHash')

@@ -6,7 +6,7 @@ import supertest from 'supertest'
 import { Address, Hash } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
-import { TransactionService } from '../transaction/transaction.service'
+import { TransactionQueue } from '../transaction/transaction.queue'
 import {
   ExecutedMultisigTxEventDTO,
   NewConfirmationEventDTO,
@@ -58,7 +58,7 @@ export const makeWebhookEvent = ({
 
 describe('Webhooks Controller', () => {
   let app: INestApplication
-  let transactionService: TransactionService
+  let transactionQueue: TransactionQueue
 
   beforeEach(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -70,8 +70,8 @@ describe('Webhooks Controller', () => {
     app = moduleFixture.createNestApplication()
     await app.init()
 
-    transactionService = await app.get(TransactionService)
-    jest.spyOn(transactionService, 'addTransactionToExecutionQueue').mockResolvedValueOnce({} as any)
+    transactionQueue = await app.get(TransactionQueue)
+    jest.spyOn(transactionQueue, 'addTransactionToExecutionQueue').mockResolvedValueOnce({} as any)
   })
 
   afterEach(async () => {
@@ -90,7 +90,7 @@ describe('Webhooks Controller', () => {
         .send(event)
         .expect(HttpStatus.ACCEPTED)
 
-      expect(transactionService.addTransactionToExecutionQueue).toHaveBeenCalledWith({
+      expect(transactionQueue.addTransactionToExecutionQueue).toHaveBeenCalledWith({
         chainId: event.chainId,
         safe: event.address,
         safeTxHash: event.safeTxHash
@@ -108,7 +108,7 @@ describe('Webhooks Controller', () => {
         .send(event)
         .expect(HttpStatus.ACCEPTED)
 
-      expect(transactionService.addTransactionToExecutionQueue).toHaveBeenCalledWith({
+      expect(transactionQueue.addTransactionToExecutionQueue).toHaveBeenCalledWith({
         chainId: event.chainId,
         safe: event.address,
         safeTxHash: event.safeTxHash
@@ -126,7 +126,7 @@ describe('Webhooks Controller', () => {
         .send(event)
         .expect(HttpStatus.ACCEPTED)
 
-      expect(transactionService.addTransactionToExecutionQueue).toHaveBeenCalledTimes(0)
+      expect(transactionQueue.addTransactionToExecutionQueue).toHaveBeenCalledTimes(0)
     })
 
     it('should fail for an invalid event', async () => {
@@ -138,7 +138,7 @@ describe('Webhooks Controller', () => {
         .send(event)
         .expect(HttpStatus.BAD_REQUEST)
 
-      expect(transactionService.addTransactionToExecutionQueue).toHaveBeenCalledTimes(0)
+      expect(transactionQueue.addTransactionToExecutionQueue).toHaveBeenCalledTimes(0)
     })
 
     it('should fail for an invalid authrorization', async () => {
