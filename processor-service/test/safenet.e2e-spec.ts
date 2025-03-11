@@ -174,7 +174,7 @@ describe('SafenetController (e2e)', () => {
           throw new Error('Undefined token')
         },
         async getBalance({ token, account, chainId }) {
-          if (account.toLowerCase() === configService.get(`processors.safes.${chainId}`).toLowerCase()) {
+          if (account.toLowerCase() === configService.get(`liquidity_providers.pools.${chainId}`).toLowerCase()) {
             return 10000000n ** 18n
           }
 

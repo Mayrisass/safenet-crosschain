@@ -73,6 +73,10 @@ export const ConfigSchema = z
       safes: z.record(z.coerce.number(), zc.address()),
       signing_key: zc.hex()
     }),
+    liquidity_providers: z.object({
+      cap: z.coerce.number().min(0).max(1),
+      pools: z.record(z.coerce.number(), zc.address())
+    }),
     relayer: z.object({
       signing_key: zc.hex()
     }),

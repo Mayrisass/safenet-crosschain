@@ -5,11 +5,11 @@ import { Address } from 'viem'
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { SimulationResultDTO } from './dto/simulation.dto'
 
-export class ProcessorInsufficientBalanceError extends DomainException {
-  constructor(token: Address, chaindId: number) {
+export class LPInsufficientBalanceError extends DomainException {
+  constructor(token: Address, chaindId: number, balance: bigint, cap: number, spends: bigint) {
     super('Insufficient balance in the processor pool', {
       suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
-      context: { token, chaindId }
+      context: { token, chaindId, balance, cap, spends }
     })
   }
 }

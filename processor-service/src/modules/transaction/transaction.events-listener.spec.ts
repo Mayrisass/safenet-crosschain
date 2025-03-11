@@ -28,7 +28,7 @@ const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const ATTESTATION_TIMESTAMP = 1729228800
-const PROCESSOR_SAFE_ADDR = '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
+const LP_ADDR = '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
 
 const MULTISIG_TX: SafeMultisigTransactionResponse = {
   safe: SAFE_ADDR,
@@ -120,7 +120,7 @@ const makeSafenetAttestationEvent = (chainId: number, safeTxHash: Hash, attestat
         entryPoint: '0x0000000000000000000000000000000000000000',
         timestamp: BigInt(ATTESTATION_TIMESTAMP),
         safeTxHash: safeTxHash,
-        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        liquidityProvider: LP_ADDR,
         safe: SAFE_ADDR,
         spends: SPENDS_AND_DEBITS.spends.map((spend) => ({
           token: spend.token,
@@ -181,7 +181,7 @@ describe('TransactionService', () => {
       await transactionPersistence.store({
         safe: SAFE_ADDR,
         chainId: SRC_CHAIN_ID,
-        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        liquidityProvider: LP_ADDR,
         safeTx: {
           safe: SAFE_ADDR,
           chainId: SRC_CHAIN_ID,
@@ -216,7 +216,7 @@ describe('TransactionService', () => {
       await transactionPersistence.store({
         safe: SAFE_ADDR,
         chainId: SRC_CHAIN_ID,
-        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        liquidityProvider: LP_ADDR,
         safeTx: {
           safe: SAFE_ADDR,
           chainId: SRC_CHAIN_ID,

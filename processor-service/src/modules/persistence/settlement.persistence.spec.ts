@@ -14,12 +14,12 @@ import { TransactionPersistence } from './transaction.persistence'
 const token = 'USDC'
 const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const SAFE_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
-const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
+const LP_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 
 const DTO: ExecTransactionDTO = {
   safe: SAFE_ADDR,
   chainId: CHAINS.BASE_SEPOLIA,
-  liquidityProvider: PROCESSOR_ADDR,
+  liquidityProvider: LP_ADDR,
   safeTx: {
     safe: SAFE_ADDR,
     chainId: CHAINS.BASE_SEPOLIA,

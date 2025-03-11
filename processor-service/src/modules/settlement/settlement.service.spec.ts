@@ -10,7 +10,7 @@ import {
   RelayerService
 } from '@safe-global/safenet-nestjs-shared'
 import { Job } from 'bullmq'
-import { Address } from 'viem'
+import { Address, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { ChallengeService } from '../challenge/challenge.service'
@@ -41,7 +41,7 @@ const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const SAFE_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
 const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const ATTESTATION_TIMESTAMP = new Date('2025-01-01T00:00:00Z')
-const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
+const LP_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 const COLLATERAL = 1000000000000000000n
 const SETTLEMENT_INIT_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
 const SETTLEMENT_INIT_BLOCK_TIME = new Date('2025-01-02T00:00:00Z')
@@ -55,7 +55,7 @@ const SETTLEMENT_ENGINE_ADDRESS = '0x850c9cec493a46aaefbe36a8c2db6729d8c99a30'
 const DTO: ExecTransactionDTO = {
   safe: SAFE_ADDR,
   chainId: CHAINS.BASE_SEPOLIA,
-  liquidityProvider: PROCESSOR_ADDR,
+  liquidityProvider: LP_ADDR,
   fulfillmentTxHash: '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450',
   safeTx: {
     safe: SAFE_ADDR,
@@ -84,7 +84,7 @@ const DTO: ExecTransactionDTO = {
       chainId: CHAINS.CHIADO,
       amount: 4950n,
       token,
-      feeBeneficiary: PROCESSOR_ADDR,
+      feeBeneficiary: zeroAddress,
       feeAmount: 0n,
       index: 0,
       safe: SAFE_ADDR
@@ -93,7 +93,7 @@ const DTO: ExecTransactionDTO = {
       chainId: CHAINS.OP_SEPOLIA,
       amount: 5050n,
       token,
-      feeBeneficiary: PROCESSOR_ADDR,
+      feeBeneficiary: zeroAddress,
       feeAmount: 0n,
       index: 1,
       safe: SAFE_ADDR

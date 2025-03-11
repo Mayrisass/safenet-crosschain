@@ -14,12 +14,12 @@ const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const SAFE_TX_HASH = '0x1c6c8699cbdc8e4bc15f5cec67d144efe5803f9f954a10477fad4c7d7ba63450'
 const ATTESTATION_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const FULLFILED_AT = new Date(1736161408000)
-const PROCESSOR_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
+const LP_ADDR: Address = '0xeee11ff99B4bc81736738115986510f73B3eDb0e'
 
 const DTO: ExecTransactionDTO = {
   safe: SAFE_ADDR,
   chainId: CHAINS.BASE_SEPOLIA,
-  liquidityProvider: PROCESSOR_ADDR,
+  liquidityProvider: LP_ADDR,
   safeTx: {
     safe: SAFE_ADDR,
     chainId: CHAINS.BASE_SEPOLIA,

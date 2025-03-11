@@ -28,7 +28,7 @@ import { mapTransactionDetails, TransactionDetailsDTO } from './dto/transaction-
 import {
   EventAlreadyProcessedError,
   InvalidSafenetTransactionError,
-  ProcessorInsufficientBalanceError,
+  LPInsufficientBalanceError,
   SkipExecutionConfirmationMissingError
 } from './transaction.error'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
@@ -44,6 +44,8 @@ export class TransactionService {
   private readonly logger: Logger = new Logger(TransactionService.name)
 
   private readonly processorSafes: Record<number, Address>
+  private readonly liquidityProvidersPools: Record<number, Address>
+  private readonly liquidityProvidersCap: number
   private readonly entrypoints: Record<number, SmartContractConfig>
   private readonly settlementEngines: Record<number, SmartContractConfig>
   private readonly tokens: Record<string, Record<number, Address>>
@@ -75,6 +77,8 @@ export class TransactionService {
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
     this.entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
     this.processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
+    this.liquidityProvidersPools = configService.getOrThrow<Record<number, Address>>('liquidity_providers.pools')
+    this.liquidityProvidersCap = configService.getOrThrow<number>('liquidity_providers.cap')
     this.tokens = configService.getOrThrow<Record<string, Record<number, Address>>>('tokens')
     this.settlementEngines = configService.getOrThrow<Record<number, SmartContractConfig>>('settlement_engine')
     this.trustedContracts = configService.getOrThrow<Array<Address>>('trusted_contracts')
@@ -137,7 +141,7 @@ export class TransactionService {
     const withProvisionning = spends.length > 0
 
     // Determine the liquidity provider
-    const liquidityProvider = withProvisionning ? this.processorSafes[request.chainId] : zeroAddress
+    const liquidityProvider = withProvisionning ? this.liquidityProvidersPools[request.chainId] : zeroAddress
 
     // Simulate the transaction with or without provisioning
     const simulationResult = await this.simulateTransaction({
@@ -167,13 +171,21 @@ export class TransactionService {
       const tokenSpendChain = this.tokens[spends[0].token][request.chainId]
 
       // Check balance of the Liquidity Pool to cover the spends
-      const liquidityPoolBalance = await this.ethereumERC20Service.getBalance({
+      const lpBalance = await this.ethereumERC20Service.getBalance({
         chainId: request.chainId,
         token: tokenSpendChain,
         account: liquidityProvider
       })
-      if (liquidityPoolBalance < spends[0].amount) {
-        throw new ProcessorInsufficientBalanceError(tokenSpendChain, request.chainId)
+      // Maximum transaction volume is capped at the Liquidity Pool balance * the cap percentage
+      const lpBalanceCapped = (lpBalance * BigInt(this.liquidityProvidersCap * 100)) / BigInt(100)
+      if (lpBalanceCapped < spends[0].amount) {
+        throw new LPInsufficientBalanceError(
+          tokenSpendChain,
+          request.chainId,
+          lpBalance,
+          this.liquidityProvidersCap,
+          spends[0].amount
+        )
       }
     }
 

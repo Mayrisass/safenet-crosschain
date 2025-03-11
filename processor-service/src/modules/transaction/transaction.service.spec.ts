@@ -22,7 +22,7 @@ import { AccountNotFoundException, SafeNotFoundException } from '../persistence/
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { SimulationResultDTO } from './dto/simulation.dto'
-import { ProcessorInsufficientBalanceError, SkipExecutionConfirmationMissingError } from './transaction.error'
+import { LPInsufficientBalanceError, SkipExecutionConfirmationMissingError } from './transaction.error'
 import { TransactionModule } from './transaction.module'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionService } from './transaction.service'
@@ -37,7 +37,7 @@ const SAFE_ADDR = '0x3dC728a583679bEAf4F0AfC3886B52A19E2a10FE'
 const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
-const PROCESSOR_SAFE_ADDR = '0x4298179e3Bf47B5F2D05A7C36f473bdC314319BD'
+const LP_ADDR = '0x465C15e9e2F3837472B0B204e955c5205270CA9E'
 
 const MULTISIG_TX: SafeMultisigTransactionResponse = {
   safe: SAFE_ADDR,
@@ -325,7 +325,7 @@ describe('TransactionService', () => {
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
 
       await expect(transactionService.execSafenetTransaction(EXEC_TX_REQUEST)).rejects.toThrow(
-        ProcessorInsufficientBalanceError
+        LPInsufficientBalanceError
       )
     })
 
@@ -347,7 +347,7 @@ describe('TransactionService', () => {
       )
       jest.spyOn(transactionMultisigTxParser, 'parse').mockResolvedValueOnce(SPENDS_AND_DEBITS)
       jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(createMock<SimulationResultDTO>())
-      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(10000n)
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(100000000n)
       jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValueOnce({
         total: 10000n,
         breakdown: {
@@ -378,7 +378,7 @@ describe('TransactionService', () => {
         updatedAt: expect.any(Date),
         safe: SAFE_ADDR,
         chainId: DEST_CHAIN_ID,
-        liquidityProvider: PROCESSOR_SAFE_ADDR,
+        liquidityProvider: LP_ADDR,
         safeTx: {
           safe: SAFE_ADDR,
           chainId: DEST_CHAIN_ID,
