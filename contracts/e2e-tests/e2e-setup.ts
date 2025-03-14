@@ -151,7 +151,12 @@ async function getDeterministicTestScene(options: TestSceneOptions) {
   // HOME CHAIN
   const userGuaranteesHandler = await deployUserGuaranteesHandler({ owner: wallet.address, runner: homeChainSigner })
   await logAddress(userGuaranteesHandler.userGuaranteesHandler, 'User Guarantees Handler')
-  const protocolGuarantees = await deployProtocolGuarantees({ owner: wallet.address, runner: homeChainSigner })
+  const protocolGuarantees = await deployProtocolGuarantees({
+    owner: wallet.address,
+    chainIds: [...chainIds],
+    tokenAddresses: await Promise.all(mintableErc20s.map(async ({ token }) => token.getAddress())),
+    runner: homeChainSigner
+  })
   await logAddress(protocolGuarantees.protocolGuarantees, 'Protocol Guarantees')
   const safenetAttestationHandler = await deployAttestationHandler({
     owner: wallet.address,

@@ -11,15 +11,26 @@ import {
   deployProtocolGuarantees,
   deployLocalMessageReceiver
 } from './deploy'
-import { RecordKind } from './utils/attestation'
+import { debits, protocolGuaranteesAttestationDataTypes, records, spends } from './utils/constants'
 
 describe('SafenetProtocolGuarantees', function () {
   async function fixture() {
     const { chainId } = await ethers.provider.getNetwork()
     const [_deployer, owner, other, safe] = await ethers.getSigners()
 
+    // Get only the chainIds from the debits object array & spends.length times the execution chain id
+    const chainIds = [...debits.map((debit) => debit.chainId), ...Array(spends.length).fill(chainId)]
+
+    // Get only the token addresses from debits & spends object arrays and resolve them
+    const tokenAddresses = await Promise.all([
+      ...debits.map((debit) => debit.token),
+      ...spends.map((spend) => spend.token)
+    ])
+
     const { protocolGuarantees, options: protocolGuaranteesOptions } = await deployProtocolGuarantees({
-      owner: owner.address
+      owner: owner.address,
+      chainIds: chainIds,
+      tokenAddresses: tokenAddresses
     })
 
     const { userGuaranteesHandler } = await deployUserGuaranteesHandler({
@@ -60,57 +71,22 @@ describe('SafenetProtocolGuarantees', function () {
     const Attestation = await ethers.getContractFactory('TestAttestation')
     const attestation = await Attestation.deploy()
 
-    const spends = [
-      {
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1')
-      },
-      {
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1')
-      }
-    ]
-
-    const debits = [
-      {
-        chainId: 1,
-        safe: safe.address,
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1'),
-        feeBeneficiary: ethers.ZeroAddress,
-        feeAmount: 0
-      },
-      {
-        chainId: 2,
-        safe: safe.address,
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1'),
-        feeBeneficiary: ethers.ZeroAddress,
-        feeAmount: 0
-      }
-    ]
-
-    const records = [
-      {
-        kind: RecordKind.PRE,
-        recorder: ethers.hexlify(ethers.randomBytes(20)),
-        data: ethers.hexlify(ethers.randomBytes(32))
-      },
-      {
-        kind: RecordKind.POST,
-        recorder: ethers.hexlify(ethers.randomBytes(20)),
-        data: ethers.hexlify(ethers.randomBytes(32))
-      }
-    ]
+    const debitsWithSafeAddressAndNoFees = debits.map((debit) => ({
+      ...debit,
+      safe: safe.address,
+      feeBeneficiary: ethers.ZeroAddress,
+      feeAmount: 0
+    }))
 
     const attestationV1 = {
+      chainId: chainId,
       entryPoint: ethers.hexlify(ethers.randomBytes(20)),
       safe: safe.address,
       timestamp: await time.latest(),
       safeTxHash: ethers.hexlify(ethers.randomBytes(32)),
       liquidityProvider: ethers.hexlify(ethers.randomBytes(20)),
       spends: spends,
-      debits: debits,
+      debits: debitsWithSafeAddressAndNoFees,
       records: records
     }
 
@@ -123,12 +99,8 @@ describe('SafenetProtocolGuarantees', function () {
     }
 
     const attestationHeaderV1: Attestation.AttestationHeaderStruct & { domainSeparator: string } = {
+      ...attestationV1,
       domainSeparator: await attestation.getDomainSeparator(chainId, attestationHandler),
-      entryPoint: attestationV1.entryPoint,
-      safe: attestationV1.safe,
-      timestamp: attestationV1.timestamp,
-      safeTxHash: attestationV1.safeTxHash,
-      liquidityProvider: attestationV1.liquidityProvider,
       spendsRoot: await attestation.hashSpends(attestationV1.spends),
       debitsRoot: await attestation.hashDebits(attestationV1.debits),
       recordsRoot: await attestation.hashRecords(attestationV1.records)
@@ -285,14 +257,11 @@ describe('SafenetProtocolGuarantees', function () {
         attestationHeaderV1
       } = await loadFixture(fixture)
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -320,14 +289,11 @@ describe('SafenetProtocolGuarantees', function () {
         attestationHeaderV1
       } = await loadFixture(fixture)
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -355,14 +321,11 @@ describe('SafenetProtocolGuarantees', function () {
         attestationHeaderV1
       } = await loadFixture(fixture)
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -395,14 +358,11 @@ describe('SafenetProtocolGuarantees', function () {
 
       const corruptSpends = [{ ...attestationV1.spends[0] }]
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, corruptSpends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        corruptSpends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -433,14 +393,11 @@ describe('SafenetProtocolGuarantees', function () {
 
       const corruptDebits = [{ ...attestationV1.debits[0] }]
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, corruptDebits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        corruptDebits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -472,14 +429,11 @@ describe('SafenetProtocolGuarantees', function () {
       const corruptAttestation = { ...attestationHeaderV1 }
       corruptAttestation.safe = ethers.ZeroAddress
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [corruptAttestation, attestationV1.spends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        corruptAttestation,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -513,14 +467,11 @@ describe('SafenetProtocolGuarantees', function () {
         wrongSafeInAttestationHandle.safe = ethers.getAddress(ethers.hexlify(ethers.randomBytes(20)))
       }
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -566,14 +517,11 @@ describe('SafenetProtocolGuarantees', function () {
         debitsRoot: await attestation.hashDebits(newAttestationV1.debits)
       }
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [newAttestationHeaderV1, newAttestationV1.spends, newAttestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        newAttestationHeaderV1,
+        newAttestationV1.spends,
+        newAttestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -602,14 +550,11 @@ describe('SafenetProtocolGuarantees', function () {
         feeConfig
       } = await loadFixture(fixture)
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -650,14 +595,11 @@ describe('SafenetProtocolGuarantees', function () {
         attestationHeaderV1
       } = await loadFixture(fixture)
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [attestationHeaderV1, attestationV1.spends, attestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)
@@ -690,6 +632,84 @@ describe('SafenetProtocolGuarantees', function () {
         .withArgs(attestationV1.debits[0].feeBeneficiary, feeConfig.beneficiary)
     })
 
+    it('Should not be possible to prove an attestation with wrong debit token', async function () {
+      const {
+        chainId,
+        owner,
+        attestationHandler,
+        delay,
+        messageReceiverImpersonator,
+        entryPoint,
+        protocolGuarantees,
+        attestationV1,
+        attestationHandleV1,
+        attestationHeaderV1
+      } = await loadFixture(fixture)
+
+      await protocolGuarantees
+        .connect(owner)
+        .scheduleCrossChainTokenAddressUpdate(attestationV1.debits[0].chainId, ethers.ZeroAddress)
+      const [, validAt] = await protocolGuarantees.scheduledCrossChainTokenAddressUpdates(
+        attestationV1.debits[0].chainId
+      )
+      await time.increaseTo(validAt)
+      await protocolGuarantees.finalizeCrossChainTokenAddressUpdate(attestationV1.debits[0].chainId)
+
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
+
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.finalizeEntryPointUpdate(chainId)
+      await attestationHandler
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
+
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
+        .to.be.revertedWithCustomError(protocolGuarantees, 'CrossChainTokenAddressMismatch')
+        .withArgs(ethers.ZeroAddress, attestationV1.debits[0].token)
+    })
+
+    it('Should not be possible to prove an attestation with wrong spend token', async function () {
+      const {
+        chainId,
+        owner,
+        attestationHandler,
+        delay,
+        messageReceiverImpersonator,
+        entryPoint,
+        protocolGuarantees,
+        attestationV1,
+        attestationHandleV1,
+        attestationHeaderV1
+      } = await loadFixture(fixture)
+
+      await protocolGuarantees.connect(owner).scheduleCrossChainTokenAddressUpdate(chainId, ethers.ZeroAddress)
+      const [, validAt] = await protocolGuarantees.scheduledCrossChainTokenAddressUpdates(chainId)
+      await time.increaseTo(validAt)
+      await protocolGuarantees.finalizeCrossChainTokenAddressUpdate(chainId)
+
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        attestationHeaderV1,
+        attestationV1.spends,
+        attestationV1.debits
+      ])
+
+      await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
+      await time.increase(delay)
+      await attestationHandler.finalizeEntryPointUpdate(chainId)
+      await attestationHandler
+        .connect(messageReceiverImpersonator)
+        .processMessageFromReceiver(chainId, entryPoint, attestationHandleV1.attestationHash)
+
+      await expect(protocolGuarantees.prove(attestationHandleV1, data))
+        .to.be.revertedWithCustomError(protocolGuarantees, 'CrossChainTokenAddressMismatch')
+        .withArgs(ethers.ZeroAddress, attestationV1.spends[0].token)
+    })
+
     it('Should not be possible to prove an attestation with spend not equal to debit', async function () {
       const {
         chainId,
@@ -719,14 +739,11 @@ describe('SafenetProtocolGuarantees', function () {
         debitsRoot: await attestation.hashDebits(newAttestationV1.debits)
       }
 
-      const data = ethers.AbiCoder.defaultAbiCoder().encode(
-        [
-          'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-          'tuple(address token, uint256 amount)[]',
-          'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-        ],
-        [newAttestationHeaderV1, newAttestationV1.spends, newAttestationV1.debits]
-      )
+      const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+        newAttestationHeaderV1,
+        newAttestationV1.spends,
+        newAttestationV1.debits
+      ])
 
       await attestationHandler.connect(owner).scheduleEntryPointUpdate(chainId, entryPoint)
       await time.increase(delay)

@@ -6,6 +6,7 @@ import { EthersResolveStruct } from './types'
 
 export const ATTESTATION_EIP712_TYPES = {
   Attestation: [
+    { name: 'chainId', type: 'uint256' },
     { name: 'entryPoint', type: 'address' },
     { name: 'safe', type: 'address' },
     { name: 'timestamp', type: 'uint256' },
@@ -131,6 +132,7 @@ export async function hashAttestation(
 export async function attestationToArgs(attestation: Attestation.V1Struct) {
   const resolvedAttestation = await resolveAttestation(attestation)
   return [
+    resolvedAttestation.chainId,
     resolvedAttestation.entryPoint,
     resolvedAttestation.safe,
     resolvedAttestation.timestamp,

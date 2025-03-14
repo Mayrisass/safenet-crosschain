@@ -200,6 +200,7 @@ describe('SafenetEntryPoint', function () {
 
       const timestamp = (await time.latest()) + 12
       const attestation = {
+        chainId,
         entryPoint,
         safe,
         timestamp,

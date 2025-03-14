@@ -37,10 +37,33 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     mapping(uint256 chainId => mapping(address token => ScheduledFeeConfigUpdate)) public scheduledFeeUpdates;
 
     /**
+     * @notice Mapping of token address per chain.
+     * @dev This assumes that only one particular token can be used with Safenet.
+     *      And the token addresses are of equivalent value across all chains.
+     */
+    mapping(uint256 chainId => address token) public crossChainTokenAddresses;
+
+    /**
+     * @notice Mapping of scheduled cross-chain token address updates.
+     */
+    mapping(uint256 chainId => ScheduledCrossChainTokenAddressUpdate) public scheduledCrossChainTokenAddressUpdates;
+
+    /**
      * @param _owner The address of the owner that can configure the protocol guarantees.
      * @param _delay The delay for scheduled fee updates.
+     * @param chainIds The chain IDs.
+     * @param tokenAddresses The token addresses.
      */
-    constructor(address _owner, uint256 _delay) Ownable(_owner) {
+    constructor(
+        address _owner,
+        uint256 _delay,
+        uint256[] memory chainIds,
+        address[] memory tokenAddresses
+    ) Ownable(_owner) {
+        require(chainIds.length == tokenAddresses.length, InvalidParameterLength());
+        for (uint256 i = 0; i < chainIds.length; i++) {
+            crossChainTokenAddresses[chainIds[i]] = tokenAddresses[i];
+        }
         DELAY = _delay;
     }
 
@@ -68,6 +91,41 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
         delete scheduledFeeUpdates[chainId][token];
 
         emit FeeSet(chainId, token, config.newFeeConfig);
+    }
+
+    /**
+     * @inheritdoc ISafenetProtocolGuarantees
+     */
+    function scheduleCrossChainTokenAddressUpdate(uint256 chainId, address newTokenAddress) external onlyOwner {
+        require(
+            scheduledCrossChainTokenAddressUpdates[chainId].validAt == 0,
+            CrossChainTokenAddressUpdateAlreadyScheduled()
+        );
+        uint256 validAt = block.timestamp + DELAY;
+        scheduledCrossChainTokenAddressUpdates[chainId] = ScheduledCrossChainTokenAddressUpdate({
+            newTokenAddress: newTokenAddress,
+            validAt: validAt
+        });
+        emit CrossChainTokenAddressUpdateScheduled(chainId, newTokenAddress, validAt);
+    }
+
+    /**
+     * @inheritdoc ISafenetProtocolGuarantees
+     */
+    function finalizeCrossChainTokenAddressUpdate(uint256 chainId) external {
+        ScheduledCrossChainTokenAddressUpdate memory config = scheduledCrossChainTokenAddressUpdates[chainId];
+
+        require(config.validAt != 0, CrossChainTokenAddressUpdateNotScheduled());
+        require(
+            config.validAt <= block.timestamp,
+            CrossChainTokenAddressUpdateNotReadyYet(block.timestamp, config.validAt)
+        );
+
+        crossChainTokenAddresses[chainId] = config.newTokenAddress;
+
+        delete scheduledCrossChainTokenAddressUpdates[chainId];
+
+        emit CrossChainTokenAddressSet(chainId, config.newTokenAddress);
     }
 
     /**
@@ -119,11 +177,23 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
                 InvalidDebitFeeBeneficiary(debits[i].feeBeneficiary, f.beneficiary)
             );
 
+            // Check if the token address is valid
+            require(
+                crossChainTokenAddresses[debits[i].chainId] == debits[i].token,
+                CrossChainTokenAddressMismatch(crossChainTokenAddresses[debits[i].chainId], debits[i].token)
+            );
+
             // To check if the sum of debits is correct (MVP: We assume all the debits are in same token.)
             debitSum += debits[i].amount;
         }
 
         for (uint256 i = 0; i < spends.length; i++) {
+            // Check if the token address is valid
+            require(
+                crossChainTokenAddresses[attestation.chainId] == spends[i].token,
+                CrossChainTokenAddressMismatch(crossChainTokenAddresses[attestation.chainId], spends[i].token)
+            );
+
             // To check if the sum of spends is correct
             spendSum += spends[i].amount;
         }

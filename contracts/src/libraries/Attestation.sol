@@ -42,6 +42,7 @@ library Attestation {
     /**
      * @dev keccak256(abi.encodePacked(
      *              "Attestation(",
+     *                  "uint256 chainId,",
      *                  "address entryPoint,",
      *                  "address safe,",
      *                  "uint256 timestamp,",
@@ -60,14 +61,15 @@ library Attestation {
      *                  "uint256 feeAmount",
      *              ")",
      *              "Record(uint8 kind,address recorder,bytes data)Spend(address token,uint256 amount)")) =
-     *          0x12d6c8d2fe1994a08591acd04d5144b3c4052c991a8b896663b851e99e95ad7c
+     *          0xff580cddd62ff0d540313a837b128f3d2ae63c5196c0b4ecca4618f6f469a66d
      */
-    bytes32 public constant ATTESTATION_TYPEHASH = 0x12d6c8d2fe1994a08591acd04d5144b3c4052c991a8b896663b851e99e95ad7c;
+    bytes32 public constant ATTESTATION_TYPEHASH = 0xff580cddd62ff0d540313a837b128f3d2ae63c5196c0b4ecca4618f6f469a66d;
 
     /**
      * @notice The attestation details (V1)
      * @dev Attestations contain all information related to the execution of a Safenet action, and are used in validity
      *      proofs for Safenet settlements on the home chain.
+     * @custom:member chainId The chain ID of the execution chain.
      * @custom:member entryPoint The address of the entrypoint contract.
      * @custom:member safe The address of the Safe executing the Safenet action in execution chain.
      * @custom:member timestamp Timestamp of when the Safenet action executed.
@@ -79,6 +81,7 @@ library Attestation {
      * @custom:member records The record details for Safenet action in execution chain.
      */
     struct V1 {
+        uint256 chainId;
         address entryPoint;
         address safe;
         uint256 timestamp;
@@ -92,6 +95,7 @@ library Attestation {
     /**
      * @notice An attestation header that can be used to prove a guarantee.
      * @custom:member domainSeparator The domain separator for computing attestation hashes.
+     * @custom:member chainId The chain ID of the execution chain.
      * @custom:member entryPoint The address of the entrypoint contract that produced the attestation.
      * @custom:member safe The address of the safe that executed the Safenet Action.
      * @custom:member timestamp The timestamp of the attestation.
@@ -104,6 +108,7 @@ library Attestation {
      */
     struct AttestationHeader {
         bytes32 domainSeparator;
+        uint256 chainId;
         address entryPoint;
         address safe;
         uint256 timestamp;
@@ -368,6 +373,7 @@ library Attestation {
         // keccak256(
         //     abi.encode(
         //         ATTESTATION_TYPEHASH,
+        //         attestation.chainId,
         //         attestation.entryPoint,
         //         attestation.safe,
         //         attestation.timestamp,
@@ -382,16 +388,17 @@ library Attestation {
             // Create the hash data
             let data := mload(0x40)
             mstore(data, ATTESTATION_TYPEHASH)
-            mstore(add(data, 0x20), mload(attestation)) // entryPoint
-            mstore(add(data, 0x40), mload(add(attestation, 0x20))) // safe
-            mstore(add(data, 0x60), mload(add(attestation, 0x40))) // timestamp
-            mstore(add(data, 0x80), mload(add(attestation, 0x60))) // safeTxHash
-            mstore(add(data, 0xa0), mload(add(attestation, 0x80))) // liquidityProvider
-            mstore(add(data, 0xc0), spendsHash) // spendsHash
-            mstore(add(data, 0xe0), debitsHash) // debitsHash
-            mstore(add(data, 0x100), recordsHash) // recordsHash
-            // Hash the packed data (0x120 = 288 bytes total)
-            hash := keccak256(data, 0x120)
+            mstore(add(data, 0x20), mload(attestation)) // chainId
+            mstore(add(data, 0x40), mload(add(attestation, 0x20))) // entryPoint
+            mstore(add(data, 0x60), mload(add(attestation, 0x40))) // safe
+            mstore(add(data, 0x80), mload(add(attestation, 0x60))) // timestamp
+            mstore(add(data, 0xa0), mload(add(attestation, 0x80))) // safeTxHash
+            mstore(add(data, 0xc0), mload(add(attestation, 0xa0))) // liquidityProvider
+            mstore(add(data, 0xe0), spendsHash) // spendsHash
+            mstore(add(data, 0x100), debitsHash) // debitsHash
+            mstore(add(data, 0x120), recordsHash) // recordsHash
+            // Hash the packed data (0x140 = 320 bytes total)
+            hash := keccak256(data, 0x140)
         }
         /* solhint-enable no-inline-assembly */
         return eip712Hash(domainSeparator, hash);
@@ -408,6 +415,7 @@ library Attestation {
         // keccak256(
         //     abi.encode(
         //         ATTESTATION_TYPEHASH,
+        //         attestation.chainId,
         //         attestation.entryPoint,
         //         attestation.safe,
         //         attestation.timestamp,
@@ -422,16 +430,17 @@ library Attestation {
             // Create the hash data
             let data := mload(0x40)
             mstore(data, ATTESTATION_TYPEHASH)
-            mstore(add(data, 0x20), mload(add(attestation, 0x20))) // entryPoint
-            mstore(add(data, 0x40), mload(add(attestation, 0x40))) // safe
-            mstore(add(data, 0x60), mload(add(attestation, 0x60))) // timestamp
-            mstore(add(data, 0x80), mload(add(attestation, 0x80))) // safeTxHash
-            mstore(add(data, 0xa0), mload(add(attestation, 0xa0))) // liquidityProvider
-            mstore(add(data, 0xc0), mload(add(attestation, 0xc0))) // spendsRoot
-            mstore(add(data, 0xe0), mload(add(attestation, 0xe0))) // debitsRoot
-            mstore(add(data, 0x100), mload(add(attestation, 0x100))) // recordsRoot
-            // Hash the packed data (0x120 = 288 bytes total)
-            hash := keccak256(data, 0x120)
+            mstore(add(data, 0x20), mload(add(attestation, 0x20))) // chainId
+            mstore(add(data, 0x40), mload(add(attestation, 0x40))) // entryPoint
+            mstore(add(data, 0x60), mload(add(attestation, 0x60))) // safe
+            mstore(add(data, 0x80), mload(add(attestation, 0x80))) // timestamp
+            mstore(add(data, 0xa0), mload(add(attestation, 0xa0))) // safeTxHash
+            mstore(add(data, 0xc0), mload(add(attestation, 0xc0))) // liquidityProvider
+            mstore(add(data, 0xe0), mload(add(attestation, 0xe0))) // spendsRoot
+            mstore(add(data, 0x100), mload(add(attestation, 0x100))) // debitsRoot
+            mstore(add(data, 0x120), mload(add(attestation, 0x120))) // recordsRoot
+            // Hash the packed data (0x140 = 320 bytes total)
+            hash := keccak256(data, 0x140)
         }
         /* solhint-enable no-inline-assembly */
         return eip712Hash(attestation.domainSeparator, hash);

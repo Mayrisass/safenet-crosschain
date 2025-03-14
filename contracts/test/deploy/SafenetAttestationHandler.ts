@@ -1,7 +1,7 @@
 import { ContractRunner } from 'ethers'
 import { ethers } from 'hardhat'
 
-import { ONE_DAY_IN_SECONDS } from '../../lib/utils'
+import { ONE_DAY_IN_SECONDS } from '../../lib/constants'
 import { SafenetAttestationHandler } from '../../typechain-types'
 import { deterministicDeployment } from './util/create2'
 

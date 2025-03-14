@@ -117,6 +117,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
         _record(records, Attestation.RecordKind.POST);
 
         Attestation.V1 memory attestation = Attestation.V1({
+            chainId: block.chainid,
             entryPoint: address(this),
             safe: safeTx.safe,
             timestamp: block.timestamp,

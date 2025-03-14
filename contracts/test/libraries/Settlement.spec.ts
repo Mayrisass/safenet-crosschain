@@ -5,6 +5,7 @@ import { ethers } from 'hardhat'
 import { TestAttestation } from '../../typechain-types'
 import { Settlement, TestSettlement } from '../../typechain-types/src/test/TestSettlement'
 import { hashAttestation } from '../utils/attestation'
+import { debits } from '../utils/constants'
 import { getSettlementAsStructOutput, hashSettlement } from '../utils/settlement'
 
 describe('Settlement', function () {
@@ -113,34 +114,8 @@ describe('Settlement', function () {
       const homeChainId = 1
       const attestationHandler = ethers.hexlify(ethers.randomBytes(20))
 
-      const debits = [
-        {
-          chainId: 1,
-          safe: ethers.hexlify(ethers.randomBytes(20)),
-          token: ethers.hexlify(ethers.randomBytes(20)),
-          amount: ethers.parseEther('1'),
-          feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
-          feeAmount: ethers.parseEther('1')
-        },
-        {
-          chainId: 2,
-          safe: ethers.hexlify(ethers.randomBytes(20)),
-          token: ethers.hexlify(ethers.randomBytes(20)),
-          amount: ethers.parseEther('1'),
-          feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
-          feeAmount: ethers.parseEther('1')
-        },
-        {
-          chainId: 3,
-          safe: ethers.hexlify(ethers.randomBytes(20)),
-          token: ethers.hexlify(ethers.randomBytes(20)),
-          amount: ethers.parseEther('1'),
-          feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
-          feeAmount: ethers.parseEther('1')
-        }
-      ]
-
       const attestationV1 = {
+        chainId: homeChainId,
         entryPoint: ethers.hexlify(ethers.randomBytes(20)),
         safe: ethers.hexlify(ethers.randomBytes(20)),
         timestamp: 10,

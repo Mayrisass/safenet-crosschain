@@ -2,6 +2,8 @@ import { ethers } from 'hardhat'
 import { DeployFunction } from 'hardhat-deploy/types'
 import { HardhatRuntimeEnvironment } from 'hardhat/types'
 
+import { ONE_DAY_IN_SECONDS, SEVEN_DAYS_IN_SECONDS } from '../lib/constants'
+import tokenConfig from '../lib/deployment/crossChainTokenDetails.json'
 import {
   SAFENET_DEPLOYMENT_USER_GUARANTEES_HANDLER_OWNER,
   SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_OWNER,
@@ -15,7 +17,8 @@ import {
   SAFENET_DEPLOYMENT_SETTLEMENT_ENGINE_PARAMS_CHALLENGE_PERIOD,
   SAFENET_DEPLOYMENT_SETTLEMENT_ENGINE_PARAMS_EXECUTION_PERIOD,
   SAFENET_DEPLOYMENT_SETTLEMENT_ENGINE_PARAMS_COLLATERAL,
-  SAFENET_DEPLOYMENT_ENTRY_POINT_RELAYER
+  SAFENET_DEPLOYMENT_ENTRY_POINT_RELAYER,
+  SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_ALLOWED_TOKEN_NETWORK
 } from '../lib/deployment/parameters'
 import {
   getCCIPMessageReceiverAddressFromDeployments,
@@ -23,8 +26,13 @@ import {
   getContractFromDeploymentArtifacts,
   getHomeChainIdFromHardhatConfig
 } from '../lib/deployment/utils'
-import { ONE_DAY_IN_SECONDS, SEVEN_DAYS_IN_SECONDS } from '../lib/utils'
 import { SafenetSettlementEngine } from '../typechain-types'
+
+type TokenNetworkType = {
+  chainId: {
+    address: string
+  }
+}
 
 // ATTESTATION HANDLER
 async function deployAttestationHandler(
@@ -67,6 +75,7 @@ async function deployAttestationHandler(
 async function deployProtocolGuarantees(deploy: HardhatRuntimeEnvironment['deployments']['deploy'], deployer: string) {
   let safenetProtocolGuaranteesOwner = SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_OWNER
   let safenetProtocolGuaranteesDelay = SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_DELAY
+  let tokenNetwork = SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_ALLOWED_TOKEN_NETWORK
   if (!safenetProtocolGuaranteesOwner) {
     console.warn('SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_OWNER is not set, using deployer address')
     safenetProtocolGuaranteesOwner = deployer
@@ -75,10 +84,21 @@ async function deployProtocolGuarantees(deploy: HardhatRuntimeEnvironment['deplo
     console.warn('SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_DELAY is not set, using default value')
     safenetProtocolGuaranteesDelay = ONE_DAY_IN_SECONDS.toString()
   }
+  if (!tokenNetwork) {
+    console.warn('SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_ALLOWED_TOKEN_NETWORK is not set, using Testnet values')
+    tokenNetwork = 'Testnet'
+  }
+  const chainIds: bigint[] = []
+  const tokenAddresses: string[] = []
+  const tokenNetworkConfig: TokenNetworkType = tokenConfig[tokenNetwork]
+  for (const [chainId, value] of Object.entries(tokenNetworkConfig)) {
+    chainIds.push(BigInt(chainId))
+    tokenAddresses.push(value.address)
+  }
 
   return await deploy('SafenetProtocolGuarantees', {
     from: deployer,
-    args: [safenetProtocolGuaranteesOwner, safenetProtocolGuaranteesDelay],
+    args: [safenetProtocolGuaranteesOwner, safenetProtocolGuaranteesDelay, chainIds, tokenAddresses],
     log: true,
     deterministicDeployment: true
   })

@@ -3,6 +3,7 @@ import { ethers } from 'ethers'
 import { setTimeout } from 'timers/promises'
 
 import { hashAttestation, hashRecords, hashSpends } from '../test/utils/attestation'
+import { protocolGuaranteesAttestationDataTypes } from '../test/utils/constants'
 import { getBlockTimestamp } from '../test/utils/ethereum'
 import { EMPTY_SAFE_TX, getSafeTxHash, SignedSafeTxWithSafe, signSafeTx } from '../test/utils/safe'
 import { hashDebit, hashDebits, hashSettlement } from '../test/utils/settlement'
@@ -153,6 +154,7 @@ async function executeAttestationAndBridgeReceipt() {
   console.log('Attestation hash from the log', attestationHashFromTheLog)
 
   const attestation: Attestation.V1Struct = {
+    chainId: spendChainId,
     entryPoint: await spendChainEntryPoint.getAddress(),
     safe: await safes[0].getAddress(),
     timestamp: attestationTimestamp,
@@ -302,28 +304,21 @@ async function proveAndBridgeToDebitChain(
   }
   if (!(await protocolGuarantees.protocolGuarantees.isAttestationProvenNow(attestationHandle))) {
     const attestationHeaderV1 = {
+      ...attestation,
       domainSeparator: ethers.TypedDataEncoder.hashDomain({
         chainId: homeChainId,
         verifyingContract: await safenetAttestationHandler.attestationHandler.getAddress()
       }),
-      entryPoint: attestation.entryPoint,
-      safe: attestation.safe,
-      timestamp: attestation.timestamp,
-      safeTxHash: attestation.safeTxHash,
-      liquidityProvider: attestation.liquidityProvider,
       spendsRoot: hashSpends(attestation.spends),
       debitsRoot: hashDebits(attestation.debits),
       recordsRoot: hashRecords(attestation.records)
     }
 
-    const data = ethers.AbiCoder.defaultAbiCoder().encode(
-      [
-        'tuple(bytes32 domainSeparator, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-        'tuple(address token, uint256 amount)[]',
-        'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-      ],
-      [attestationHeaderV1, attestation.spends, attestation.debits]
-    )
+    const data = ethers.AbiCoder.defaultAbiCoder().encode(protocolGuaranteesAttestationDataTypes, [
+      attestationHeaderV1,
+      attestation.spends,
+      attestation.debits
+    ])
     const protocolGuaranteesProofReceipt = await protocolGuarantees.protocolGuarantees
       .prove(attestationHandle, data)
       .then((tx) => tx.wait())

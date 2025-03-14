@@ -19,3 +19,5 @@ These are the contracts which needs to be updated based on the address from the 
 - Attestation Handler
     - Adding the new EntryPoint
     - Adding the new settlement channel (Settlement Engine & Message Receiver)
+- Protocol Guarantees
+    - Adding the token equivalent in new chain to `crossChainTokenAddresses`

@@ -10,12 +10,12 @@ import {
   deployLocalMessageSender,
   deployUserGuaranteesHandler
 } from './deploy'
-import { RecordKind } from './utils/attestation'
 import {
   getEntryPointsUpdateConfigStructFromContractOutput,
   getProtocolGuaranteesUpdateConfigStructFromContractOutput,
   getUserGuaranteesUpdateConfigStructFromContractOutput
 } from './utils/attestationHandler'
+import { debits, records, spends } from './utils/constants'
 import { getSettlementStructFromContractOutput } from './utils/settlement'
 
 describe('SafenetAttestationHandler', function () {
@@ -97,50 +97,8 @@ describe('SafenetAttestationHandler', function () {
     const SettlementFactory = await ethers.getContractFactory('TestSettlement')
     const settlement = await SettlementFactory.deploy()
 
-    const spends = [
-      {
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1')
-      },
-      {
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1')
-      }
-    ]
-
-    const debits = [
-      {
-        chainId: 1,
-        safe: ethers.hexlify(ethers.randomBytes(20)),
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1'),
-        feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
-        feeAmount: ethers.parseEther('1')
-      },
-      {
-        chainId: 2,
-        safe: ethers.hexlify(ethers.randomBytes(20)),
-        token: ethers.hexlify(ethers.randomBytes(20)),
-        amount: ethers.parseEther('1'),
-        feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
-        feeAmount: ethers.parseEther('1')
-      }
-    ]
-
-    const records = [
-      {
-        kind: RecordKind.PRE,
-        recorder: ethers.hexlify(ethers.randomBytes(20)),
-        data: ethers.hexlify(ethers.randomBytes(32))
-      },
-      {
-        kind: RecordKind.POST,
-        recorder: ethers.hexlify(ethers.randomBytes(20)),
-        data: ethers.hexlify(ethers.randomBytes(32))
-      }
-    ]
-
     const attestationV1 = {
+      chainId: chainId,
       entryPoint: ethers.hexlify(ethers.randomBytes(20)),
       safe: safe,
       timestamp: await time.latest(),

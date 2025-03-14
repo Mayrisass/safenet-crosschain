@@ -39,6 +39,16 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     }
 
     /**
+     * @notice Scheduled cross-chain token address update.
+     * @custom:member newTokenAddress The new token address.
+     * @custom:member validAt The timestamp at which the token address update can be finalized. Inclusive.
+     */
+    struct ScheduledCrossChainTokenAddressUpdate {
+        address newTokenAddress;
+        uint256 validAt;
+    }
+
+    /**
      * @notice Event emitted when a fee configuration is set.
      * @param chainId The chain ID.
      * @param token The token address.
@@ -56,10 +66,30 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     event FeeUpdateScheduled(uint256 chainId, address token, FeeConfig feeConfig, uint256 validAt);
 
     /**
+     * @notice Event emitted when a cross chain token address is set.
+     * @param chainId The chain ID.
+     * @param token The token address.
+     */
+    event CrossChainTokenAddressSet(uint256 chainId, address token);
+
+    /**
+     * @notice Event emitted when a cross chain token address update is scheduled.
+     * @param chainId The chain ID.
+     * @param newTokenAddress The new token address.
+     * @param validAt The timestamp at which the token address update can be finalized. Inclusive.
+     */
+    event CrossChainTokenAddressUpdateScheduled(uint256 chainId, address newTokenAddress, uint256 validAt);
+
+    /**
      * @notice Event emitted when a protocol guarantee is proven.
      * @param attestationHash The hash of the attestation.
      */
     event ProtocolGuaranteesProven(bytes32 attestationHash);
+
+    /**
+     * @notice Error indicating that the parameter length passed in the function is invalid.
+     */
+    error InvalidParameterLength();
 
     /**
      * @notice Attempt to prove a protocol guarantee that has already been proven.
@@ -87,6 +117,23 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
      * @param validAt The timestamp at which the fee update can be finalized. Inclusive.
      */
     error FeeUpdateNotReadyYet(uint256 blockTimestamp, uint256 validAt);
+
+    /**
+     * @notice Attempt to schedule a cross-chain token address update that has already been scheduled.
+     */
+    error CrossChainTokenAddressUpdateAlreadyScheduled();
+
+    /**
+     * @notice Attempt to finalize a cross-chain token address update that has not been scheduled.
+     */
+    error CrossChainTokenAddressUpdateNotScheduled();
+
+    /**
+     * @notice Attempt to finalize a cross-chain token address update that is not ready yet.
+     * @param blockTimestamp The current block timestamp.
+     * @param valid The timestamp at which the token address update can be finalized. Inclusive.
+     */
+    error CrossChainTokenAddressUpdateNotReadyYet(uint256 blockTimestamp, uint256 valid);
 
     /**
      * @notice Attempt to debit a user account with an invalid debits root.
@@ -128,6 +175,13 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
     error InvalidDebitFeeBeneficiary(address expectedBeneficiary, address providedBeneficiary);
 
     /**
+     * @notice Attempt to provide a invalid token address for a particular chain ID.
+     * @param expected The expected token address.
+     * @param actual The actual token address.
+     */
+    error CrossChainTokenAddressMismatch(address expected, address actual);
+
+    /**
      * @notice Attempt to debit a user account with an invalid spend sum.
      * @param spendSum The spend sum.
      * @param debitSum The debit sum.
@@ -150,4 +204,19 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
      * @param token The token address.
      */
     function finalizeFeeUpdate(uint256 chainId, address token) external;
+
+    /**
+     * @notice Schedule a cross-chain token address update on block.timestamp + delay.
+     * @dev Only the owner can schedule a cross-chain token address update.
+     * @param chainId The chain ID.
+     * @param newTokenAddress The new token address.
+     */
+    function scheduleCrossChainTokenAddressUpdate(uint256 chainId, address newTokenAddress) external;
+
+    /**
+     * @notice Finalize a cross-chain token address update.
+     * @dev Can only be called after block.timestamp >= validAt and if the token address update has been scheduled.
+     * @param chainId The chain ID.
+     */
+    function finalizeCrossChainTokenAddressUpdate(uint256 chainId) external;
 }

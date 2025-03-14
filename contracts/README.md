@@ -222,8 +222,16 @@ Look up the command for individual end-to-end tests in the `package.json` file.
 
 Once configured, you can run the tests with (sample command):
 
+#### Happy Path (without challenge)
+
 ```
 npm run test:e2e:proven
+```
+
+#### Sad Path (with challenge)
+
+```
+npm run test:e2e:challenged
 ```
 
 The tests will deploy the contracts and execute a sequence of transactions to test the Safenet protocol. It will use production cross-chain message bridges to send messages between chains.
