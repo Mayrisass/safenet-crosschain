@@ -198,6 +198,10 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
         // Transfer the amount to the receiver. If the settlement was challenged,
         // the challenger's collateral is returned to the receiver.
         bool wasChallenged = settlementState.challenger != address(0);
+
+        // We do not require a succesfull collateral return to the initiator because
+        // the initiator can be a contract that rejects the collateral return
+        // and that would DoS the settlement. The only actor/funds at risk are the initiator and their funds.
         _returnCollateral(_settlements[settlementHash].initiator, wasChallenged);
 
         // Transfer the settlement amount to the receiver
@@ -244,7 +248,8 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
 
         _settlements[settlementHash].status = Settlement.State.INVALID;
 
-        _returnCollateral(settlement.challenger, true);
+        bool success = _returnCollateral(settlement.challenger, true);
+        require(success, CollateralReturnFailed());
         emit SettlementInvalidated(settlementHash);
     }
 
@@ -255,12 +260,11 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @param wasChallenged Whether the collateral was challenged. If true,
      *                      we return the challenger's collateral to the recipient
      */
-    function _returnCollateral(address recipient, bool wasChallenged) internal {
+    function _returnCollateral(address recipient, bool wasChallenged) internal returns (bool success) {
         // If the settlement was challenged, the recipient gets both collaterals: processor's and challenger's
         // Shifting by 1 bit is equivalent to multiplying by 2 and shifting by 0 is equivalent to multiplying by 1
         uint256 value = uint256(settlementEngineParams.collateral) << (wasChallenged ? 1 : 0);
-        (bool success, ) = recipient.call{value: value}("");
-        require(success, CollateralReturnFailed());
+        (success, ) = recipient.call{value: value}("");
     }
 
     /**

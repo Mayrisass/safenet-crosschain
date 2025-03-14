@@ -6,7 +6,8 @@ import {
   TestERC20,
   TestERC20WithReturnData,
   TestERC20WithGibberishReturnData,
-  TestRevertingERC20
+  TestRevertingERC20,
+  TestNativeTokenReceiverReverter
 } from '../typechain-types'
 import { Settlement } from '../typechain-types/src/SafenetSettlementEngine'
 import { TestSettlement } from '../typechain-types/src/test/TestSettlement'
@@ -16,6 +17,7 @@ import {
   deploySettlementEngine,
   deploySafeContracts
 } from './deploy'
+import { getBlockTimestamp } from './utils/ethereum'
 import { createSafe } from './utils/safe'
 import { getSettlementStateAsStructOutput, hashDebit } from './utils/settlement'
 
@@ -383,6 +385,80 @@ describe('SafenetSettlementEngine - Challenge Settlement', function () {
       )
         .to.emit(settlementEngine, 'SettlementChallenged')
         .withArgs(settlementHash, other)
+    })
+
+    it('should fail if the collateral return fails', async function () {
+      const {
+        chainId,
+        settlementEngineParams,
+        attestationHandler,
+        homeChainId,
+        safe,
+        messageReceiver,
+        testSettlement
+      } = await loadFixture(fixture)
+      const TestNativeTokenReverter = await ethers.getContractFactory('TestNativeTokenReceiverReverter')
+      const testNativeTokenReverter =
+        (await TestNativeTokenReverter.deploy()) as unknown as TestNativeTokenReceiverReverter
+      const testNativeTokenReverterAddress = await testNativeTokenReverter.getAddress()
+      await impersonateAccount(testNativeTokenReverterAddress)
+      await setBalance(testNativeTokenReverterAddress, ethers.parseEther('100'))
+      const testNativeTokenReverterImpersonator = await ethers.getSigner(testNativeTokenReverterAddress)
+
+      const { settlementEngine } = await deploySettlementEngine({
+        settlementEngineParams,
+        attestationHandler: attestationHandler.address,
+        homeChainId,
+        messageReceiver: await messageReceiver.getAddress()
+      })
+
+      const timestamp = await getBlockTimestamp(ethers.provider)
+      if (!timestamp) {
+        throw new Error('Failed to get block timestamp')
+      }
+
+      const debit = {
+        chainId,
+        safe: await safe.getAddress(),
+        token: ethers.hexlify(ethers.randomBytes(20)),
+        amount: ethers.hexlify(ethers.randomBytes(32)),
+        feeBeneficiary: ethers.hexlify(ethers.randomBytes(20)),
+        feeAmount: ethers.hexlify(ethers.randomBytes(32))
+      }
+
+      const settlementStruct: Settlement.V1Struct = {
+        attestationHash: ethers.hexlify(ethers.randomBytes(32)),
+        attestationTimestamp: timestamp,
+        debitIndex: ethers.hexlify(ethers.randomBytes(8)),
+        debit,
+        liquidityProvider: ethers.hexlify(ethers.randomBytes(20))
+      }
+
+      const settlementHeader: Settlement.V1HeaderStruct = {
+        attestationHash: settlementStruct.attestationHash,
+        attestationTimestamp: settlementStruct.attestationTimestamp,
+        debitIndex: settlementStruct.debitIndex,
+        debitRootHash: hashDebit(debit),
+        liquidityProvider: settlementStruct.liquidityProvider
+      }
+
+      const settlementHash = await testSettlement.getSettlementHeaderHash(chainId, settlementEngine, settlementHeader)
+
+      await time.setNextBlockTimestamp(timestamp + 1)
+      await settlementEngine.init(settlementHeader, {
+        value: settlementEngineParams.collateral
+      })
+
+      await settlementEngine.connect(testNativeTokenReverterImpersonator).challenge(settlementHash, {
+        value: settlementEngineParams.collateral
+      })
+
+      const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
+      await time.setNextBlockTimestamp(finalizedAt + 1n)
+      await expect(settlementEngine.finishChallenge(settlementHash)).to.be.revertedWithCustomError(
+        settlementEngine,
+        'CollateralReturnFailed'
+      )
     })
   })
 })

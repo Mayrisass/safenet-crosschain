@@ -263,7 +263,7 @@ describe('SafenetSettlementEngine - Execute Settlement', function () {
       expect(balanceAfter).to.be.equal(balanceBefore + BigInt(settlementEngineParams.collateral) * 2n)
     })
 
-    it('should fail if the collateral return fails', async function () {
+    it('should not fail if the collateral return fails to not cause DoS', async function () {
       const {
         chainId,
         settlementEngineParams,
@@ -328,10 +328,7 @@ describe('SafenetSettlementEngine - Execute Settlement', function () {
 
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt + 1n)
-      await expect(settlementEngine.execute(settlementStruct)).to.be.revertedWithCustomError(
-        settlementEngine,
-        'CollateralReturnFailed'
-      )
+      await expect(settlementEngine.execute(settlementStruct)).to.not.be.reverted
     })
 
     it('should transfer the settlement amount to the liquidity provider (token)', async function () {
