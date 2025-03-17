@@ -6,12 +6,12 @@ import {
   EthereumModule,
   EventListenerOptions,
   load as loadConfig,
-  SafeModule
+  SafeModule,
+  RelayerModuleOptions
 } from '@safe-global/safenet-nestjs-shared'
 // Keep the import here to fix "JSON.stringify() doesn't know how to serialize a BigInt"
 // The patch is applied as long as test config module is imported
 import '@safe-global/safenet-nestjs-shared/dist/utils/bigint-to-string'
-import { Hex } from 'viem'
 
 import { ConfigSchema } from '../config/config.schema'
 
@@ -77,9 +77,7 @@ export class TestEthereumModule {}
 @Module({
   imports: [
     RelayerModule.forRootAsync({
-      useFactory: (configService: ConfigService) => ({
-        privateKey: configService.getOrThrow<Hex>('validator.private_key')
-      }),
+      useFactory: (configService: ConfigService) => configService.getOrThrow<RelayerModuleOptions>('relayer'),
       inject: [ConfigService],
       imports: [SafeModule]
     })

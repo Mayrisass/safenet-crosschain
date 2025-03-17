@@ -1,74 +1,70 @@
-import { Inject, Injectable, Logger } from '@nestjs/common'
-import { MetaTransactionData } from '@safe-global/types-kit'
-import { Address, createWalletClient, Hash, Hex, http } from 'viem'
-import { privateKeyToAccount } from 'viem/accounts'
+import { MetaTransactionData, SafeTransaction } from '@safe-global/types-kit'
+import { Address, Hash, Hex } from 'viem'
 
-import { EthereumService } from '../ethereum/ethereum.service'
 import { SafeService } from '../safe/safe.service'
-import { SafeTransactionService } from '../safe/safe.transaction.service'
-import { RelayerModuleOptions } from './relayer.module'
+import { RELAYER_MODE } from './relayer.module'
 
-@Injectable()
-export class RelayerService {
-  private readonly logger = new Logger(RelayerService.name)
-
-  private readonly options: RelayerModuleOptions
-
+/**
+ * The relayer service
+ */
+export abstract class RelayerService {
   constructor(
-    @Inject('RELAYER_MODULE_OPTIONS')
-    options: RelayerModuleOptions,
-    @Inject(SafeService)
-    private readonly safeService: SafeService,
-    @Inject(SafeTransactionService)
-    private readonly safeTransactionService: SafeTransactionService,
-    @Inject(EthereumService)
-    private readonly ethereumService: EthereumService
-  ) {
-    this.options = options
-  }
+    public readonly mode: RELAYER_MODE,
+    protected readonly safeService: SafeService
+  ) {}
 
   /**
    * Relays an Ethereum transaction
-   * @param request - The request object containing the chainId, to, value, and data
-   * @returns The transaction hash of the relayed transaction
+   * @param request - The request object
+   * @parans request.chainId - The chainId of the transaction
+   * @parans request.to - The address of the recipient
+   * @parans request.value - The value of the transaction
+   * @parans request.data - The data of the transaction
+   * @returns The transaction identifier (txhash or taskId)
    */
-  async relayEthTx(request: { chainId: number; to: Address; value: bigint; data: Hex }): Promise<Hash> {
-    const { chain, transport } = this.ethereumService.getClient(request.chainId)
-
-    const walletClient = createWalletClient({
-      account: privateKeyToAccount(this.options.privateKey),
-      chain,
-      transport: http(transport.url)
-    })
-
-    const hash = await walletClient.sendTransaction({
-      to: request.to,
-      value: request.value,
-      data: request.data,
-      chain
-    })
-
-    return hash
-  }
+  public abstract relayEthTx(request: { chainId: number; to: Address; value: bigint; data: Hex }): Promise<Hash>
 
   /**
-   * Relays a single or batch of transactions to the Safe using Safe APIKit SDK
-   * @param request - The request object containing the chainId, safeAddress, transactions, and signerKey
-   * @returns The transactionhash of the relayed transaction
+   * Relays a Safe transaction
+   * @param request - The request object
+   * @parans request.chainId - The chainId of the transaction
+   * @parans request.safeAddress - The address of the Safe
+   * @parans request.transactions - The transactions to be executed
+   * @parans request.signerKey - The key of the signer
+   * @parans request.nonceIncrement - The nonce increment
+   * @returns The transaction identifier (txhash or taskId)
    */
-  async relaySafeTx(request: {
+  public abstract relaySafeTx(request: {
     chainId: number
     safeAddress: Address
     transactions: MetaTransactionData[]
     signerKey: Hex
     nonceIncrement?: number
-  }): Promise<Hash> {
-    const safe = await this.safeTransactionService.loadSafe({
+  }): Promise<Hash>
+
+  /**
+   * Prepares and signs a Safe transaction
+   * @param request - The request object
+   * @parans request.chainId - The chainId of the transaction
+   * @parans request.safeAddress - The address of the Safe
+   * @parans request.transactions - The transactions to be executed
+   * @parans request.signerKey - The key of the signer
+   * @parans request.nonceIncrement - The nonce increment
+   * @returns The signed Safe transaction
+   */
+  protected async prepareSafeTransaction(request: {
+    chainId: number
+    safeAddress: Address
+    transactions: MetaTransactionData[]
+    signerKey: Hex
+    nonceIncrement?: number
+  }): Promise<SafeTransaction> {
+    const safe = await this.safeService.loadSafe({
       chainId: request.chainId,
       safeAddress: request.safeAddress
     })
 
-    // Bundle both txs into a multisend tx
+    // Create the Safe transaction
     const safeTransaction = await this.safeService.createSafeTransaction({
       chainId: request.chainId,
       safeAddress: request.safeAddress,
@@ -84,16 +80,6 @@ export class RelayerService {
       safeTransaction
     })
 
-    // Relay the transaction
-    const hash = await this.safeService.executeSafeTransaction({
-      chainId: request.chainId,
-      safeAddress: request.safeAddress,
-      relayerKey: this.options.privateKey,
-      safeTransaction: signedSafeTransaction
-    })
-
-    this.logger.log({ msg: 'Transaction relayed', hash })
-
-    return hash
+    return signedSafeTransaction
   }
 }

@@ -50,7 +50,7 @@ export class SettlementService {
   ) {
     this.chainIds = configService.getOrThrow<number[]>('chains')
     this.homeChain = configService.getOrThrow<number>('home_chain')
-    const validatorPK = configService.getOrThrow<Hex>('validator.private_key')
+    const validatorPK = configService.getOrThrow<Hex>('relayer.private_key')
     this.validatorAccount = {
       privateKey: validatorPK,
       address: privateKeyToAccount(validatorPK).address

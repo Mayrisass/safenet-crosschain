@@ -7,6 +7,7 @@ import {
   load as loadConfig,
   QueueModule,
   RelayerModule,
+  RelayerModuleOptions,
   SafeModule
 } from '@safe-global/safenet-nestjs-shared'
 // Keep the import here to fix "JSON.stringify() doesn't know how to serialize a BigInt"
@@ -91,7 +92,7 @@ export class TestQueueModule {}
 @Module({
   imports: [
     RelayerModule.forRootAsync({
-      useFactory: (configService: ConfigService) => ({ privateKey: configService.getOrThrow('relayer.signing_key') }),
+      useFactory: (configService: ConfigService) => configService.getOrThrow<RelayerModuleOptions>('relayer'),
       inject: [ConfigService],
       imports: [SafeModule, EthereumModule]
     })

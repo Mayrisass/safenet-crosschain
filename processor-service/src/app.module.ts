@@ -7,11 +7,11 @@ import {
   load as loadConfig,
   SafeModule,
   EventListenerOptions,
-  RelayerModule
+  RelayerModule,
+  RelayerModuleOptions
 } from '@safe-global/safenet-nestjs-shared'
 import { LoggerModule } from 'nestjs-pino'
 import pino from 'pino'
-import { Hex } from 'viem'
 
 import { ConfigSchema } from './libs/config/config.schema'
 import { DbModule } from './libs/db/db.module'
@@ -66,9 +66,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module'
       inject: [ConfigService]
     }),
     RelayerModule.forRootAsync({
-      useFactory: (configService: ConfigService) => ({
-        privateKey: configService.getOrThrow<Hex>('relayer.signing_key')
-      }),
+      useFactory: (configService: ConfigService) => configService.getOrThrow<RelayerModuleOptions>('relayer'),
       inject: [ConfigService],
       imports: [SafeModule, EthereumModule]
     }),

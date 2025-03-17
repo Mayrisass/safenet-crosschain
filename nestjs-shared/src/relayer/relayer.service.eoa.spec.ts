@@ -6,23 +6,25 @@ import { Hex, zeroAddress } from 'viem'
 
 import { CHAINS } from '../constants'
 import { SafeService } from '../safe/safe.service'
-import { SafeTransactionService } from '../safe/safe.transaction.service'
 import { Safe } from '../safe/safe.type'
 import { generateAccount, randomHex } from '../test/test.utils'
-import { RelayerModule } from './relayer.module'
+import { RELAYER_MODE, RelayerModule } from './relayer.module'
 import { RelayerService } from './relayer.service'
 
 const PRIVATE_KEY: Hex = '0x123'
 
-describe('RelayerService', () => {
+describe('RelayerServiceEOA', () => {
   let app: INestApplication
   let relayerService: RelayerService
   let safeService: SafeService
-  let safeTransactionService: SafeTransactionService
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [RelayerModule.forRootAsync({ useFactory: () => ({ privateKey: PRIVATE_KEY }) })]
+      imports: [
+        RelayerModule.forRootAsync({
+          useFactory: () => ({ mode: RELAYER_MODE.EOA, private_key: PRIVATE_KEY })
+        })
+      ]
     })
       .useMocker(createMock)
       .compile()
@@ -32,13 +34,13 @@ describe('RelayerService', () => {
 
     relayerService = app.get<RelayerService>(RelayerService)
     safeService = app.get<SafeService>(SafeService)
-    safeTransactionService = app.get<SafeTransactionService>(SafeTransactionService)
   })
 
-  describe('relayEthTx', () => {
-    it('should relay an ethereum transaction successfully', async () => {
-      // TODO: find a way to test `relayEthTx`
-      expect(true).toBe(true)
+  describe('Module instantiation', () => {
+    it('should instantiate the module successfully', async () => {
+      expect(relayerService).toBeDefined()
+      expect(safeService).toBeDefined()
+      expect(relayerService.mode).toBe(RELAYER_MODE.EOA)
     })
   })
 
@@ -92,7 +94,7 @@ describe('RelayerService', () => {
       const mockHash = randomHex({ size: 32 })
 
       // Mock dependent services
-      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValue(mockSafe)
+      jest.spyOn(safeService, 'loadSafe').mockResolvedValue(mockSafe)
       jest.spyOn(safeService, 'createSafeTransaction').mockResolvedValue(mockSafeTransaction)
       jest.spyOn(safeService, 'signSafeTransaction').mockResolvedValue(mockSignedSafeTransaction)
       jest.spyOn(safeService, 'executeSafeTransaction').mockResolvedValue(mockHash)
@@ -101,7 +103,7 @@ describe('RelayerService', () => {
       const result = await relayerService.relaySafeTx(request)
 
       // Assert
-      expect(safeTransactionService.loadSafe).toHaveBeenCalledWith({
+      expect(safeService.loadSafe).toHaveBeenCalledWith({
         chainId,
         safeAddress
       })

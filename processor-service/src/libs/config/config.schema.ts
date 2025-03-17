@@ -1,4 +1,4 @@
-import { zc } from '@safe-global/safenet-nestjs-shared'
+import { RelayerModuleOptionsSchema, zc } from '@safe-global/safenet-nestjs-shared'
 import { z } from 'zod'
 
 export const EventsListenerConfigSchema = z.object({
@@ -77,9 +77,7 @@ export const ConfigSchema = z
       cap: z.coerce.number().min(0).max(1),
       pools: z.record(z.coerce.number(), zc.address())
     }),
-    relayer: z.object({
-      signing_key: zc.hex()
-    }),
+    relayer: RelayerModuleOptionsSchema,
     guarantee_engine: SmartContractConfigSchema,
     entrypoints: z.record(z.coerce.number(), SmartContractConfigSchema),
     settlement_engine: z.record(z.coerce.number(), SettlementEngineConfigSchema),

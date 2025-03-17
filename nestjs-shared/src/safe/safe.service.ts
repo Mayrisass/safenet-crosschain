@@ -220,6 +220,16 @@ export class SafeService {
     return transactionResponse.hash as Hash
   }
 
+  async encodeSafeTransactionData(
+    chainId: number,
+    safeAddress: Address,
+    safeTransaction: SafeTransaction
+  ): Promise<Hex> {
+    const protocolKit = await this.init(chainId, safeAddress)
+    const encodedTransaction = await protocolKit.getEncodedTransaction(safeTransaction)
+    return encodedTransaction as Hex
+  }
+
   static encodeSafeExecTransaction({
     to,
     value,
