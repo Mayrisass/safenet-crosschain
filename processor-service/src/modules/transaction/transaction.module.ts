@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { SafeModule, EthereumModule, QueueModule, RelayerModule } from '@safe-global/safenet-nestjs-shared'
 
 import { AccountModule } from '../account/account.module'
+import { AllowanceModule } from '../allowance/allowance.module'
 import { BalanceModule } from '../balance/balance.module'
 import { PersistenceModule } from '../persistence/persistence.module'
 import { SimulationModule } from '../simulation/simulation.module'
@@ -21,7 +22,8 @@ import { TransactionService } from './transaction.service'
     BalanceModule,
     RelayerModule,
     QueueModule,
-    SimulationModule
+    SimulationModule,
+    AllowanceModule
   ],
   providers: [
     TransactionService,

@@ -13,10 +13,12 @@ import {
   Record as SafenetRecord
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
-import { Address, Hash, Hex, zeroAddress } from 'viem'
+import { Address, getAddress, Hash, Hex, slice, toEventHash, zeroAddress } from 'viem'
 
 import { SmartContractConfig } from '../../libs/config/config.schema'
 import { AccountService } from '../account/account.service'
+import { AllowanceService } from '../allowance/allowance.service'
+import { AllowanceDTO } from '../allowance/dto/allowance.dto'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
 import { SafeNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
@@ -72,7 +74,9 @@ export class TransactionService {
     @Inject(RelayerService)
     private readonly relayerService: RelayerService,
     @Inject(SimulationService)
-    private readonly simulationService: SimulationService
+    private readonly simulationService: SimulationService,
+    @Inject(AllowanceService)
+    private readonly allowanceService: AllowanceService
   ) {
     this.processorPKey = configService.getOrThrow<Hex>('processors.signing_key')
     this.entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
@@ -164,6 +168,9 @@ export class TransactionService {
     //////////////////////////////////////////////////////////////
     /////////////////////////// EXECUTION ////////////////////////
     //////////////////////////////////////////////////////////////
+
+    // Capture the allowances from the simulation result
+    await this.captureAllowances({ safe, simulationResult, spends })
 
     // If there are spends, check if the Liquidity Pool has enough balance to cover the spends
     // Note: this should be already covered by the simulation
@@ -310,6 +317,51 @@ export class TransactionService {
   //////////////////////////////////////////////////////////////
   /////////////////////////// UTILS ///////////////////////////
   //////////////////////////////////////////////////////////////
+
+  /**
+   * Capture the allowances from the simulation result
+   * to prevent double spending risk `AllowanceEventsListener` does not catch the allowance on time
+   * @param chainId The chain ID of the transaction
+   * @param safe The address of the Safe
+   * @param simulationResult The simulation result
+   * @param spends The spends of the transaction
+   */
+  async captureAllowances({
+    safe,
+    simulationResult,
+    spends
+  }: {
+    safe: Safe
+    simulationResult: SimulationResultDTO
+    spends: Spend[]
+  }): Promise<void> {
+    const allowances: AllowanceDTO[] = []
+    for (const log of simulationResult.transaction.logs) {
+      for (const spend of spends) {
+        const token = log.raw.address as Address
+        if (
+          token === this.tokens[spend.token][safe.chainId] &&
+          log.raw.topics[0] === toEventHash('event Approval(address,address,uint256)')
+        ) {
+          const owner = getAddress(slice(log.raw.topics[1] as Hex, 12))
+          const spender = getAddress(slice(log.raw.topics[2] as Hex, 12))
+          if (owner === safe.address) {
+            allowances.push({
+              chainId: safe.chainId,
+              token,
+              safe: safe.address,
+              spender
+            })
+          }
+        }
+      }
+    }
+
+    // Save the allowances found
+    if (allowances.length > 0) {
+      await this.allowanceService.saveAllowanceSpender(allowances)
+    }
+  }
 
   /**
    * Simulate a Safenet transaction

@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { EthereumERC20Service, EthereumService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
+import { EthereumService, SafeTransactionService } from '@safe-global/safenet-nestjs-shared'
 import { isEqual, uniqWith } from 'lodash'
 import { Address, erc20Abi, Hash } from 'viem'
 
@@ -22,8 +22,6 @@ export class AllowanceService {
     private readonly accountService: AccountService,
     @Inject(EthereumService)
     private readonly ethereumService: EthereumService,
-    @Inject(EthereumERC20Service)
-    private readonly ethereumERC20Service: EthereumERC20Service,
     @Inject(AllowancePersistence)
     private readonly allowancePersistence: AllowancePersistence,
     @Inject(SafeTransactionService)

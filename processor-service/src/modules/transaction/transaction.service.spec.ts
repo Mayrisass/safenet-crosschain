@@ -13,10 +13,11 @@ import {
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { SmartContractConfig } from 'src/libs/config/config.schema'
-import { Address, Hex, zeroAddress } from 'viem'
+import { Address, Hex, pad, toHex, zeroAddress } from 'viem'
 
 import { TestModules } from '../../libs/test/test.module'
 import { AccountService } from '../account/account.service'
+import { AllowanceService } from '../allowance/allowance.service'
 import { BalanceService } from '../balance/balance.service'
 import { AccountNotFoundException, SafeNotFoundException } from '../persistence/persistence.error'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
@@ -38,10 +39,12 @@ const GUARD_ADDR = '0x865544E0599589BA604b0449858695937d571382'
 const SAFE_TX_HASH = '0x23e138bf4f9980f4213c1cbf2719c352f6344d47acb61ad87b7335c4f6f1e937'
 const EXECUTION_HASH = '0xb4819844003cf7b1f4153e68e2c9708db14f5b78a6ddc52377a65dd4589a4122'
 const LP_ADDR = '0x465C15e9e2F3837472B0B204e955c5205270CA9E'
+const ALLOWANCE_SPENDER = '0xA6A496e195baa24a299921341930499bC5eD9424'
+const USDC_ADDRESS = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
 
 const MULTISIG_TX: SafeMultisigTransactionResponse = {
   safe: SAFE_ADDR,
-  to: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  to: USDC_ADDRESS,
   value: '0',
   data: '0xa9059cbb00000000000000000000000008af3dcb58e47ec8db189cbc564f15cd9e1e9cab0000000000000000000000000000000000000000000000000000000000002710',
   operation: 0,
@@ -115,6 +118,30 @@ const SPENDS_AND_DEBITS: { spends: Spend[]; debits: Debit[] } = {
   ]
 }
 
+const makeSimulationResult = (): SimulationResultDTO => {
+  return createMock<SimulationResultDTO>({
+    transaction: createMock({
+      logs: [
+        createMock({
+          raw: createMock({
+            address: USDC_ADDRESS,
+            topics: [
+              // Keccak-256(Approval(address,address,uint256))
+              '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925',
+              // Owner
+              pad(SAFE_ADDR, { size: 32 }),
+              // Spender
+              pad(ALLOWANCE_SPENDER, { size: 32 }),
+              // Amount
+              pad(toHex(10000n), { size: 32 })
+            ]
+          })
+        })
+      ]
+    })
+  })
+}
+
 describe('TransactionService', () => {
   let transactionService: TransactionService
   let transactionMultisigTxParser: TransactionMultisigTxParser
@@ -124,6 +151,7 @@ describe('TransactionService', () => {
   let relayerService: RelayerService
   let accountService: AccountService
   let balanceService: BalanceService
+  let allowanceService: AllowanceService
   let configService: ConfigService
   let entrypoints: Record<number, SmartContractConfig>
   let processorSafes: Record<number, Address>
@@ -147,6 +175,7 @@ describe('TransactionService', () => {
     relayerService = app.get<RelayerService>(RelayerService)
     accountService = app.get<AccountService>(AccountService)
     balanceService = app.get<BalanceService>(BalanceService)
+    allowanceService = app.get<AllowanceService>(AllowanceService)
     configService = app.get<ConfigService>(ConfigService)
     entrypoints = configService.getOrThrow<Record<number, SmartContractConfig>>('entrypoints')
     processorSafes = configService.getOrThrow<Record<number, Address>>('processors.safes')
@@ -224,7 +253,7 @@ describe('TransactionService', () => {
       })
       jest.spyOn(safeTransactionService, 'getMultisigTransaction').mockResolvedValueOnce(MULTISIG_TX)
       jest.spyOn(transactionMultisigTxParser, 'parse').mockResolvedValueOnce({ debits: [], spends: [] })
-      const simulationMock = createMock<SimulationResultDTO>({})
+      const simulationMock = makeSimulationResult()
       jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(simulationMock)
 
       const simulation = await transactionService.execSafenetTransaction(EXEC_TX_REQUEST, { dryRun: true })
@@ -248,7 +277,7 @@ describe('TransactionService', () => {
         })
       )
       jest.spyOn(transactionMultisigTxParser, 'parse').mockResolvedValueOnce({ debits: [], spends: [] })
-      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(createMock<SimulationResultDTO>())
+      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(makeSimulationResult())
       const relayerSpy = jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(EXECUTION_HASH)
 
       const tx = await transactionService.execSafenetTransaction(EXEC_TX_REQUEST)
@@ -321,7 +350,7 @@ describe('TransactionService', () => {
         })
       )
       jest.spyOn(transactionMultisigTxParser, 'parse').mockResolvedValueOnce(SPENDS_AND_DEBITS)
-      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(createMock<SimulationResultDTO>())
+      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(makeSimulationResult())
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
 
       await expect(transactionService.execSafenetTransaction(EXEC_TX_REQUEST)).rejects.toThrow(
@@ -346,7 +375,7 @@ describe('TransactionService', () => {
         })
       )
       jest.spyOn(transactionMultisigTxParser, 'parse').mockResolvedValueOnce(SPENDS_AND_DEBITS)
-      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(createMock<SimulationResultDTO>())
+      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(makeSimulationResult())
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValue(100000000n)
       jest.spyOn(balanceService, 'getUserBalanceByToken').mockResolvedValueOnce({
         total: 10000n,
@@ -368,6 +397,7 @@ describe('TransactionService', () => {
         }
       })
       jest.spyOn(relayerService, 'relaySafeTx').mockResolvedValueOnce(EXECUTION_HASH)
+      const spyOnAllowanceService = jest.spyOn(allowanceService, 'saveAllowanceSpender').mockResolvedValueOnce()
 
       await transactionService.execSafenetTransaction(EXEC_TX_REQUEST)
 
@@ -401,6 +431,15 @@ describe('TransactionService', () => {
         fulfilledAt: null,
         attestationHash: null
       })
+
+      expect(spyOnAllowanceService).toHaveBeenCalledWith([
+        {
+          chainId: DEST_CHAIN_ID,
+          token: USDC_ADDRESS,
+          safe: SAFE_ADDR,
+          spender: ALLOWANCE_SPENDER
+        }
+      ])
     })
   })
 })
