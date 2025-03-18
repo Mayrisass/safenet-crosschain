@@ -8,7 +8,7 @@ const oneETH = 10n ** 18n
  * Function to create a random address.
  * @returns A random address.
  */
-function randomAddress(): string | Promise<string> {
+export function randomAddress(): string | Promise<string> {
   return ethers.getAddress(ethers.hexlify(ethers.randomBytes(20)))
 }
 
@@ -58,8 +58,12 @@ export const records = [
   }
 ]
 
-export const protocolGuaranteesAttestationDataTypes = [
-  'tuple(bytes32 domainSeparator,  uint256 chainId, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)',
-  'tuple(address token, uint256 amount)[]',
+const attestationDataType =
+  'tuple(bytes32 domainSeparator, uint256 chainId, address entryPoint, address safe, uint256 timestamp, bytes32 safeTxHash, address liquidityProvider, bytes32 spendsRoot, bytes32 debitsRoot, bytes32 recordsRoot)'
+const spendDataArrayType = 'tuple(address token, uint256 amount)[]'
+const debitDataArrayType =
   'tuple(uint256 chainId, address safe, address token, uint256 amount, address feeBeneficiary, uint256 feeAmount)[]'
-]
+
+export const protocolGuaranteesAttestationDataTypes = [attestationDataType, spendDataArrayType, debitDataArrayType]
+
+export const onlyAllowedDebitTokenUserGuaranteeDataTypes = [attestationDataType, debitDataArrayType]
