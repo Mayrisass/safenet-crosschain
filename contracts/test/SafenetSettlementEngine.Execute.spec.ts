@@ -50,7 +50,8 @@ describe('SafenetSettlementEngine - Execute Settlement', function () {
       options: { settlementEngineParams, homeChainId }
     } = await deploySettlementEngine({
       attestationHandler: await attestationHandler.getAddress(),
-      messageReceiver: messageReceiverAddress
+      messageReceiver: messageReceiverAddress,
+      feeBeneficiary: await owner.getAddress()
     })
 
     const { safeProxyFactory, safe: safeSingleton } = await deploySafeContracts()
@@ -196,6 +197,7 @@ describe('SafenetSettlementEngine - Execute Settlement', function () {
     it('should transfer double the collateral to the settlement initiator if the settlement was challenged and then proven', async function () {
       const {
         chainId,
+        owner,
         settlementEngine,
         settlementEngineParams,
         testSettlement,
@@ -253,19 +255,23 @@ describe('SafenetSettlementEngine - Execute Settlement', function () {
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt + 1n)
 
-      const balanceBefore = await ethers.provider.getBalance(initiator)
+      const initiatorBalanceBefore = await ethers.provider.getBalance(initiator)
+      const ownerBalanceBefore = await ethers.provider.getBalance(owner)
       const transactionReceipt = await settlementEngine.execute(settlementStruct).then((tx) => tx.wait())
       if (!transactionReceipt) {
         throw new Error('Failed to get transaction receipt')
       }
 
-      const balanceAfter = await ethers.provider.getBalance(initiator)
-      expect(balanceAfter).to.be.equal(balanceBefore + BigInt(settlementEngineParams.collateral) * 2n)
+      const initiatorBalanceAfter = await ethers.provider.getBalance(initiator)
+      const ownerBalanceAfter = await ethers.provider.getBalance(owner)
+      expect(initiatorBalanceAfter).to.be.equal(initiatorBalanceBefore + BigInt(settlementEngineParams.collateral))
+      expect(ownerBalanceAfter).to.be.equal(ownerBalanceBefore + BigInt(settlementEngineParams.collateral))
     })
 
     it('should not fail if the collateral return fails to not cause DoS', async function () {
       const {
         chainId,
+        owner,
         settlementEngineParams,
         attestationHandler,
         homeChainId,
@@ -285,7 +291,8 @@ describe('SafenetSettlementEngine - Execute Settlement', function () {
         settlementEngineParams,
         attestationHandler: attestationHandler.address,
         homeChainId,
-        messageReceiver: await messageReceiver.getAddress()
+        messageReceiver: await messageReceiver.getAddress(),
+        feeBeneficiary: await owner.getAddress()
       })
 
       const block = await ethers.provider.getBlock('latest')

@@ -79,6 +79,24 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
     address public immutable MESSAGE_RECEIVER;
 
     /**
+     * @notice The collateral fee basis point for the settlement engine.
+     *         This is the percentage of the fee that is taken from the collateral, and transferred to the
+     *         {COLLATERAL_FEE_BENEFICIARY}. Since the protocol is 100% permissionless and anyone can initiate and challenge
+     *         settlements, the fee is required to prevent the challenger from taking both sides in the settlement process for
+     *         valid settlements (there's no proof flow to be executed for an invalid settlement) at no cost. If they do so, then
+     *         the settlement beneficiary will have to bear the proof costs.
+     *         Thus, this fee will be redistributed by the {COLLATERAL_FEE_BENEFICIARY} to the proof costs bearer.
+     */
+    uint256 public immutable COLLATERAL_FEE_BASIS_POINT;
+
+    /**
+     * @notice The address of the collateral fee beneficiary.
+     * @dev For the MVP, this could be an address controlled by the DAO.
+     *      And the amount could be used to fund the fee required for the challenge flow.
+     */
+    address public immutable COLLATERAL_FEE_BENEFICIARY;
+
+    /**
      * @notice Mapping of settlements to their state.
      */
     mapping(bytes32 settlementHash => SettlementState state) private _settlements;
@@ -92,17 +110,28 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
      * @param _settlementEngineParams The parameters for the settlement engine.
      * @param _attestationHandler The address of the attestation handler.
      * @param _homeChainId The home chain Id.
+     * @param _messageReceiver The address of the message receiver.
+     * @param _collateralFeeBasisPoint The collateral fee basis point for the settlement engine.
+     * @param _collateralFeeBeneficiary The address of the collateral fee beneficiary.
+     * @dev The collateral fee basis point can be set to 0 if no fee is required.
+     *      The collateral fee basis point cannot be higher than 100% (i.e. 10000) to avoid a fee higher than the collateral.
      */
     constructor(
         SettlementEngineParams memory _settlementEngineParams,
         address _attestationHandler,
         uint256 _homeChainId,
-        address _messageReceiver
+        address _messageReceiver,
+        uint256 _collateralFeeBasisPoint,
+        address _collateralFeeBeneficiary
     ) {
+        require(_collateralFeeBasisPoint <= 10000, InvalidCollateralFeeBasisPoint());
+        require(_collateralFeeBeneficiary != address(0), InvalidCollateralFeeBeneficiary());
         settlementEngineParams = _settlementEngineParams;
         ATTESTATION_HANDLER = _attestationHandler;
         HOME_CHAIN_ID = _homeChainId;
         MESSAGE_RECEIVER = _messageReceiver;
+        COLLATERAL_FEE_BASIS_POINT = _collateralFeeBasisPoint;
+        COLLATERAL_FEE_BENEFICIARY = _collateralFeeBeneficiary;
     }
 
     /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
@@ -255,16 +284,22 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
 
     /**
      * @notice Returns the collateral to the challenger or the processor
-     * @dev Reverts if the collateral return fails
      * @param recipient The address of the recipient
-     * @param wasChallenged Whether the collateral was challenged. If true,
-     *                      we return the challenger's collateral to the recipient
+     * @param wasChallenged Boolean indicating whether the settlement was challenged
+     * @return success Boolean indicating whether the transfer to recipient was successful
      */
     function _returnCollateral(address recipient, bool wasChallenged) internal returns (bool success) {
-        // If the settlement was challenged, the recipient gets both collaterals: processor's and challenger's
-        // Shifting by 1 bit is equivalent to multiplying by 2 and shifting by 0 is equivalent to multiplying by 1
-        uint256 value = uint256(settlementEngineParams.collateral) << (wasChallenged ? 1 : 0);
-        (success, ) = recipient.call{value: value}("");
+        uint256 value = uint256(settlementEngineParams.collateral);
+        // Transfer the collateral back to the recipient
+        // If the settlement was challenged, we need to deduct the COLLATERAL_FEE_BASIS_POINT from the challenger's collateral
+        // For that, we do `20000 - COLLATERAL_FEE_BASIS_POINT` to provide the `collateral + (collateral - fee)` to the recipient
+        // if challenged
+        (success, ) = recipient.call{
+            value: (value * (wasChallenged ? 20000 - COLLATERAL_FEE_BASIS_POINT : 10000)) / 10000
+        }("");
+        if (wasChallenged && COLLATERAL_FEE_BASIS_POINT > 0) {
+            COLLATERAL_FEE_BENEFICIARY.call{value: (value * COLLATERAL_FEE_BASIS_POINT) / 10000}("");
+        }
     }
 
     /**

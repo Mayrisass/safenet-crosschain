@@ -18,7 +18,9 @@ import {
   SAFENET_DEPLOYMENT_SETTLEMENT_ENGINE_PARAMS_EXECUTION_PERIOD,
   SAFENET_DEPLOYMENT_SETTLEMENT_ENGINE_PARAMS_COLLATERAL,
   SAFENET_DEPLOYMENT_ENTRY_POINT_RELAYER,
-  SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_ALLOWED_TOKEN_NETWORK
+  SAFENET_DEPLOYMENT_PROTOCOL_GUARANTEES_ALLOWED_TOKEN_NETWORK,
+  SAFENET_DEPLOYMENT_COLLATERAL_FEE_BASIS_POINTS,
+  SAFENET_DEPLOYMENT_COLLATERAL_FEE_BENEFICIARY
 } from '../lib/deployment/parameters'
 import {
   getCCIPMessageReceiverAddressFromDeployments,
@@ -179,6 +181,16 @@ async function deploySettlementEngine(
     console.warn('SAFENET_DEPLOYMENT_SETTLEMENT_ENGINE_PARAMS_COLLATERAL is not set, using default value')
     collateral = ethers.parseEther('0.1').toString()
   }
+  let collateralFeeBasisPoints = SAFENET_DEPLOYMENT_COLLATERAL_FEE_BASIS_POINTS
+  if (!collateralFeeBasisPoints) {
+    console.warn('SAFENET_DEPLOYMENT_COLLATERAL_FEE_BASIS_POINTS is not set, using default value')
+    collateralFeeBasisPoints = '10000'
+  }
+  let collateralFeeBeneficiary = SAFENET_DEPLOYMENT_COLLATERAL_FEE_BENEFICIARY
+  if (!collateralFeeBeneficiary) {
+    console.warn('SAFENET_DEPLOYMENT_COLLATERAL_FEE_BENEFICIARY is not set, using deployer address')
+    collateralFeeBeneficiary = deployer
+  }
 
   const settlementEngineParams: SafenetSettlementEngine.SettlementEngineParamsStruct = {
     proofPeriod,
@@ -194,7 +206,9 @@ async function deploySettlementEngine(
       settlementEngineParams,
       constructorArguments.attestationHandlerAddress,
       constructorArguments.homeChainId,
-      constructorArguments.messageReceiverAddress
+      constructorArguments.messageReceiverAddress,
+      collateralFeeBasisPoints,
+      collateralFeeBeneficiary
     ],
     log: true,
     deterministicDeployment: true

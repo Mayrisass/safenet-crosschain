@@ -11,6 +11,8 @@ export type DeployOptions = {
   attestationHandler: string
   homeChainId?: bigint
   messageReceiver: string
+  feeBasisPoints?: bigint
+  feeBeneficiary?: string
   runner?: ContractRunner
 }
 
@@ -27,11 +29,17 @@ export async function deploy({
   attestationHandler,
   homeChainId,
   messageReceiver,
+  feeBasisPoints,
+  feeBeneficiary,
   runner
 }: DeployOptions) {
+  const [deployer] = await ethers.getSigners()
+
   attestationHandler = await ethers.resolveAddress(attestationHandler)
   homeChainId = homeChainId ?? DEFAULT_HOME_CHAIN_ID
   messageReceiver = await ethers.resolveAddress(messageReceiver)
+  feeBasisPoints = feeBasisPoints ?? 10000n
+  feeBeneficiary = await ethers.resolveAddress(feeBeneficiary ?? deployer)
 
   const SafenetSettlementEngine = await ethers.getContractFactory('SafenetSettlementEngine')
   const factory = runner ? SafenetSettlementEngine.connect(runner) : SafenetSettlementEngine
@@ -39,11 +47,20 @@ export async function deploy({
     settlementEngineParams,
     attestationHandler,
     homeChainId,
-    messageReceiver
+    messageReceiver,
+    feeBasisPoints,
+    feeBeneficiary
   ])) as unknown as SafenetSettlementEngine
 
   return {
-    options: { settlementEngineParams, attestationHandler, homeChainId, messageReceiver },
+    options: {
+      settlementEngineParams,
+      attestationHandler,
+      homeChainId,
+      messageReceiver,
+      feeBasisPoints,
+      feeBeneficiary
+    },
     settlementEngine
   }
 }

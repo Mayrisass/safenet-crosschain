@@ -49,7 +49,8 @@ describe('SafenetSettlementEngine - Finish Challenge', function () {
       options: { settlementEngineParams, homeChainId }
     } = await deploySettlementEngine({
       attestationHandler: await attestationHandler.getAddress(),
-      messageReceiver: messageReceiverAddress
+      messageReceiver: messageReceiverAddress,
+      feeBeneficiary: await owner.getAddress()
     })
 
     const { safeProxyFactory, safe: safeSingleton } = await deploySafeContracts()
@@ -126,7 +127,8 @@ describe('SafenetSettlementEngine - Finish Challenge', function () {
     })
 
     it('should return both collaterals to the challenger', async function () {
-      const { chainId, settlementEngine, settlementEngineParams, testSettlement, other } = await loadFixture(fixture)
+      const { chainId, owner, settlementEngine, settlementEngineParams, testSettlement, other } =
+        await loadFixture(fixture)
       const block = await ethers.provider.getBlock('latest')
       if (!block) {
         throw new Error('Failed to get block timestamp')
@@ -154,10 +156,13 @@ describe('SafenetSettlementEngine - Finish Challenge', function () {
 
       const [finalizedAt] = await settlementEngine.getSettlementState(settlementHash)
       await time.setNextBlockTimestamp(finalizedAt)
-      const balanceBefore = await ethers.provider.getBalance(other.address)
+      const otherBalanceBefore = await ethers.provider.getBalance(other.address)
+      const ownerBalanceBefore = await ethers.provider.getBalance(owner)
       await settlementEngine.finishChallenge(settlementHash)
-      const balanceAfter = await ethers.provider.getBalance(other.address)
-      expect(balanceAfter).to.equal(balanceBefore + BigInt(settlementEngineParams.collateral) * 2n)
+      const otherBalanceAfter = await ethers.provider.getBalance(other.address)
+      const ownerBalanceAfter = await ethers.provider.getBalance(owner)
+      expect(otherBalanceAfter).to.equal(otherBalanceBefore + BigInt(settlementEngineParams.collateral))
+      expect(ownerBalanceAfter).to.equal(ownerBalanceBefore + BigInt(settlementEngineParams.collateral))
     })
 
     it('should only allow finishing a challenged settlement', async function () {

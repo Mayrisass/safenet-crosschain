@@ -49,6 +49,16 @@ interface ISettlementEngine {
     /*.•°:°.´+˚.*°.˚:*.´•*.+°.•°:´*.´•*.•°.•°:°.´:•˚°.*°.˚:*.´+°.•*/
 
     /**
+     * @notice Error indicating that the collateral fee basis point is invalid.
+     */
+    error InvalidCollateralFeeBasisPoint();
+
+    /**
+     * @notice Error indicating that the collateral fee beneficiary is invalid.
+     */
+    error InvalidCollateralFeeBeneficiary();
+
+    /**
      * @notice Error indicating that the attestation timestamp is invalid.
      */
     error InvalidAttestationTimestamp();
