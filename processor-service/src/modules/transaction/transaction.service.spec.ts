@@ -23,7 +23,7 @@ import { AccountNotFoundException, SafeNotFoundException } from '../persistence/
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { ExecTransactionRequestDTO } from './dto/exectransaction.dto'
 import { SimulationResultDTO } from './dto/simulation.dto'
-import { LPInsufficientBalanceError, SkipExecutionConfirmationMissingError } from './transaction.error'
+import { SkipExecutionConfirmationMissingError, TransactionAlreadyProcessedError } from './transaction.error'
 import { TransactionModule } from './transaction.module'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import { TransactionService } from './transaction.service'
@@ -333,7 +333,7 @@ describe('TransactionService', () => {
       })
     })
 
-    it('should fail due to a low USDC balance of the processor safe (liquidity pool)', async () => {
+    it('should fail due to a low USDC balance of the processor safe (liquidity pool) but persist the transaction in DB as FAILED', async () => {
       jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValueOnce({
         handle: SAFE_ADDR,
         guarantees: [],
@@ -353,8 +353,66 @@ describe('TransactionService', () => {
       jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(makeSimulationResult())
       jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
 
+      await transactionService.execSafenetTransaction(EXEC_TX_REQUEST)
+
+      const tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
+      expect(tx).toMatchObject({
+        id: expect.any(String),
+        createdAt: expect.any(Date),
+        updatedAt: expect.any(Date),
+        safe: SAFE_ADDR,
+        chainId: DEST_CHAIN_ID,
+        liquidityProvider: zeroAddress,
+        safeTx: {
+          safe: SAFE_ADDR,
+          chainId: DEST_CHAIN_ID,
+          safeTxHash: SAFE_TX_HASH,
+          to: MULTISIG_TX.to,
+          value: BigInt(MULTISIG_TX.value),
+          data: MULTISIG_TX.data as Hex,
+          operation: MULTISIG_TX.operation.toString(),
+          safeTxGas: BigInt(MULTISIG_TX.safeTxGas),
+          baseGas: BigInt(MULTISIG_TX.baseGas),
+          gasToken: MULTISIG_TX.gasToken,
+          refundReceiver: MULTISIG_TX.refundReceiver as Address,
+          signatures: expect.any(String)
+        },
+        spends: [],
+        debits: [],
+        records: [],
+        status: 'FAILED',
+        fulfillmentTxHash: null,
+        fulfilledAt: null,
+        attestationHash: null
+      })
+    })
+
+    it('should fail if the transaction has already been processed', async () => {
+      jest.spyOn(accountService, 'getAccountByHandle').mockResolvedValueOnce({
+        handle: SAFE_ADDR,
+        guarantees: [],
+        safes: [
+          { chainId: SRC_CHAIN_ID, address: SAFE_ADDR, guard: GUARD_ADDR },
+          { chainId: DEST_CHAIN_ID, address: SAFE_ADDR, guard: GUARD_ADDR }
+        ]
+      })
+      jest.spyOn(safeTransactionService, 'getMultisigTransaction').mockResolvedValueOnce(MULTISIG_TX)
+      jest.spyOn(safeTransactionService, 'loadSafe').mockResolvedValueOnce(
+        createMock<Safe>({
+          chainId: DEST_CHAIN_ID,
+          address: SAFE_ADDR
+        })
+      )
+      jest.spyOn(transactionMultisigTxParser, 'parse').mockResolvedValueOnce(SPENDS_AND_DEBITS)
+      jest.spyOn(transactionService, 'simulateTransaction').mockResolvedValueOnce(makeSimulationResult())
+      jest.spyOn(ethereumERC20Service, 'getBalance').mockResolvedValueOnce(0n)
+
+      // Execute the transaction and persist it in DB as FAILED
+      await transactionService.execSafenetTransaction(EXEC_TX_REQUEST)
+
+      // Try to execute the same transaction again
       await expect(transactionService.execSafenetTransaction(EXEC_TX_REQUEST)).rejects.toThrow(
-        LPInsufficientBalanceError
+        TransactionAlreadyProcessedError
       )
     })
 

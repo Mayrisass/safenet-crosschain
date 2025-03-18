@@ -61,18 +61,14 @@ export class TransactionPersistence {
    * Get a transaction by SafeTxHash
    * @param chainId The chain ID
    * @param safeTxHash The SafeTxHash
-   * @returns The transaction
-   * @throws TransactionNotFoundException
+   * @returns The transaction or null if not found
    */
-  async getBySafeTxHash(chainId: number, safeTxHash: Hash): Promise<SafenetTransactionEntity> {
+  async getBySafeTxHash(chainId: number, safeTxHash: Hash): Promise<SafenetTransactionEntity | null> {
     const tx = await this.repository.findOne({
       where: { chainId, safeTx: { safeTxHash } },
       relations: { safeTx: true, spends: true, debits: true, records: true },
       order: { debits: { index: 'ASC' } }
     })
-    if (!tx) {
-      throw new TransactionNotFoundException({ chainId, safeTx: { safeTxHash } })
-    }
     return tx
   }
 

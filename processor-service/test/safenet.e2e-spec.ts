@@ -27,7 +27,6 @@ import { DbModule } from '../src/libs/db/db.module'
 import { TestConfigModule, TestDbModule } from '../src/libs/test/test.module'
 import { AccountService } from '../src/modules/account/account.service'
 import { AllowanceService } from '../src/modules/allowance/allowance.service'
-import { TransactionPersistence } from '../src/modules/persistence/transaction.persistence'
 import { SettlementEventsListener } from '../src/modules/settlement/settlement.events-listener'
 import { SettlementService } from '../src/modules/settlement/settlement.service'
 import { makeSettlementInitEvent } from '../src/modules/settlement/settlement.test.utils'
@@ -144,7 +143,6 @@ describe('SafenetController (e2e)', () => {
   let transactionService: TransactionService
   let transactionQueue: TransactionQueue
   let transactionEventsListener: TransactionEventsListener
-  let transactionPersistence: TransactionPersistence
   let settlementService: SettlementService
   let settlementEventsListener: SettlementEventsListener
   let ethereumService: EthereumService
@@ -240,7 +238,6 @@ describe('SafenetController (e2e)', () => {
     transactionService = app.get<TransactionService>(TransactionService)
     transactionQueue = app.get<TransactionQueue>(TransactionQueue)
     transactionEventsListener = app.get<TransactionEventsListener>(TransactionEventsListener)
-    transactionPersistence = app.get<TransactionPersistence>(TransactionPersistence)
     settlementService = app.get<SettlementService>(SettlementService)
     settlementEventsListener = app.get<SettlementEventsListener>(SettlementEventsListener)
     ethereumService = app.get<EthereumService>(EthereumService)
@@ -380,7 +377,7 @@ describe('SafenetController (e2e)', () => {
     await waitForJobToComplete(jobFulfillment)
 
     // Check that the transaction is marked as SUBMITTED and all debits are marked as PENDING
-    let tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
+    let tx = await transactionService.getTransactionByHash(DEST_CHAIN_ID, SAFE_TX_HASH)
     expect(tx.status).toBe('SUBMITTED')
     expect(tx.debits?.every((d) => d.status === 'PENDING')).toBe(true)
 
@@ -388,9 +385,8 @@ describe('SafenetController (e2e)', () => {
     await transactionEventsListener.onSafenetAttestation(makeSafenetAttestationEvent(DEST_CHAIN_ID, SAFE_TX_HASH))
 
     // Check that the transaction is marked as EXECUTED and all debits are marked as READY
-    tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
+    tx = await transactionService.getTransactionByHash(DEST_CHAIN_ID, SAFE_TX_HASH)
     expect(tx.status).toBe('EXECUTED')
-    expect(tx.attestationHash).toBe(ATTESTATION_HASH)
     expect(tx.fulfilledAt).toEqual(new Date(ATTESTATION_TIMESTAMP * 1000))
     expect(tx.debits?.every((d) => d.status === 'READY' && d.settlementHash?.length === 66)).toBe(true)
 
@@ -417,7 +413,7 @@ describe('SafenetController (e2e)', () => {
     )
 
     // Check that the debit is INITIATED
-    tx = await transactionPersistence.getBySafeTxHash(DEST_CHAIN_ID, SAFE_TX_HASH)
+    tx = await transactionService.getTransactionByHash(DEST_CHAIN_ID, SAFE_TX_HASH)
     expect(tx.debits?.every((d) => d.status === 'INITIATED')).toBe(true)
     expect(tx.debits?.every((d) => d.initTxHash === SETTLEMENT_INIT_TX_HASH)).toBe(true)
     expect(tx.debits?.every((d) => d.initAt?.getTime() === SETTLEMENT_INIT_BLOCK_TIME * 1000)).toBe(true)

@@ -10,7 +10,8 @@ import {
   Debit,
   Spend,
   SafeService,
-  Record as SafenetRecord
+  Record as SafenetRecord,
+  DomainException
 } from '@safe-global/safenet-nestjs-shared'
 import { SafeMultisigTransactionResponse } from '@safe-global/types-kit'
 import { Address, getAddress, Hash, Hex, slice, toEventHash, zeroAddress } from 'viem'
@@ -20,7 +21,7 @@ import { AccountService } from '../account/account.service'
 import { AllowanceService } from '../allowance/allowance.service'
 import { AllowanceDTO } from '../allowance/dto/allowance.dto'
 import { SafenetTransactionEntity } from '../persistence/entity/safenet-transaction.entity'
-import { SafeNotFoundException } from '../persistence/persistence.error'
+import { SafeNotFoundException, TransactionNotFoundException } from '../persistence/persistence.error'
 import { SettlementPersistence } from '../persistence/settlement.persistence'
 import { TransactionPersistence } from '../persistence/transaction.persistence'
 import { SimulationService } from '../simulation/simulation.service'
@@ -31,7 +32,8 @@ import {
   EventAlreadyProcessedError,
   InvalidSafenetTransactionError,
   LPInsufficientBalanceError,
-  SkipExecutionConfirmationMissingError
+  SkipExecutionConfirmationMissingError,
+  TransactionAlreadyProcessedError
 } from './transaction.error'
 import { TransactionMultisigTxParser } from './transaction.multisigtx.parser'
 import {
@@ -111,6 +113,10 @@ export class TransactionService {
   ): Promise<SimulationResultDTO | SafenetTransactionEntity> {
     this.logger.log({ msg: 'execSafenetTransaction', request })
 
+    if (await this.transactionPersistence.getBySafeTxHash(request.chainId, request.safeTxHash)) {
+      throw new TransactionAlreadyProcessedError(request.chainId, request.safeTxHash)
+    }
+
     // Get Safenet account (check if the Safe is Safenet-enabled on the spend chain)
     const account = await this.accountService.getAccountByHandle(request.safe)
     if (!account.safes.find((safe) => safe.chainId === request.chainId)) {
@@ -132,122 +138,163 @@ export class TransactionService {
       safeAddress: request.safe
     })
 
-    // Parse the multisig transaction to extract the spends and debits from the multisig transaction data
-    // For non-supported tokens, or non-financial transaction, it will return {debits: [], spends: []}
-    const { debits, spends } = await this.transactionMultisigTxParser.parse({
-      safe: request.safe,
-      chainId: request.chainId,
-      tx: multisigTx
-    })
-    const records = [] // Leave empty for now
-
-    // Determine if the transaction requires provisioning via Safenet
-    const withProvisionning = spends.length > 0
-
-    // Determine the liquidity provider
-    const liquidityProvider = withProvisionning ? this.liquidityProvidersPools[request.chainId] : zeroAddress
-
-    // Simulate the transaction with or without provisioning
-    const simulationResult = await this.simulateTransaction({
-      safe,
-      multisigTx,
-      spends,
-      debits,
-      records,
-      liquidityProvider
-    })
-
-    // Check the transaction
-    await this.validateTransaction({ safe, multisigTx, simulationResult })
-
-    // Return the simulation result if dryRun is true
-    if (options.dryRun) {
-      return simulationResult
-    }
-
-    //////////////////////////////////////////////////////////////
-    /////////////////////////// EXECUTION ////////////////////////
-    //////////////////////////////////////////////////////////////
-
-    // Capture the allowances from the simulation result
-    await this.captureAllowances({ safe, simulationResult, spends })
-
-    // If there are spends, check if the Liquidity Pool has enough balance to cover the spends
-    // Note: this should be already covered by the simulation
-    if (withProvisionning) {
-      const tokenSpendChain = this.tokens[spends[0].token][request.chainId]
-
-      // Check balance of the Liquidity Pool to cover the spends
-      const lpBalance = await this.ethereumERC20Service.getBalance({
-        chainId: request.chainId,
-        token: tokenSpendChain,
-        account: liquidityProvider
-      })
-      // Maximum transaction volume is capped at the Liquidity Pool balance * the cap percentage
-      const lpBalanceCapped = (lpBalance * BigInt(this.liquidityProvidersCap * 100)) / BigInt(100)
-      if (lpBalanceCapped < spends[0].amount) {
-        throw new LPInsufficientBalanceError(
-          tokenSpendChain,
-          request.chainId,
-          lpBalance,
-          this.liquidityProvidersCap,
-          spends[0].amount
-        )
-      }
-    }
-
-    // Relay the transaction
-    // Note: The transaction is relayed to the EntryPoint through the Processor Safe (owner of EntryPoint)
-    const txHash = await this.relayerService.relaySafeTx({
-      chainId: request.chainId,
-      safeAddress: this.processorSafes[request.chainId],
-      transactions: [
-        {
-          to: this.entrypoints[request.chainId].address,
-          value: '0',
-          data: encodeSafenetTransaction({
-            chainId: request.chainId,
-            multisigTx,
-            spends,
-            debits,
-            records,
-            liquidityProvider,
-            tokens: this.tokens
-          })
-        }
-      ],
-      signerKey: this.processorPKey
-    })
-
-    // Log the safenet transaction in DB
-    const tx = await this.transactionPersistence.store({
-      chainId: request.chainId,
-      safe: request.safe,
-      liquidityProvider,
-      safeTx: {
+    try {
+      // Parse the multisig transaction to extract the spends and debits from the multisig transaction data
+      // For non-supported tokens, or non-financial transaction, it will return {debits: [], spends: []}
+      const { debits, spends } = await this.transactionMultisigTxParser.parse({
         safe: request.safe,
         chainId: request.chainId,
-        safeTxHash: multisigTx.safeTxHash as Hash,
-        value: BigInt(multisigTx.value),
-        to: multisigTx.to,
-        data: (multisigTx.data ?? '0x') as Hex,
-        operation: multisigTx.operation === 0 ? '0' : '1',
-        safeTxGas: BigInt(multisigTx.safeTxGas),
-        baseGas: BigInt(multisigTx.baseGas),
-        gasPrice: BigInt(multisigTx.gasPrice),
-        gasToken: multisigTx.gasToken,
-        refundReceiver: multisigTx.refundReceiver as Address,
-        signatures: SafeService.encodeSafeSignatureBytesFromConfirmations(multisigTx.confirmations || []),
-        dataDecoded: multisigTx.dataDecoded
-      },
-      debits,
-      spends,
-      records,
-      status: 'SUBMITTED',
-      fulfillmentTxHash: txHash
-    })
+        tx: multisigTx
+      })
+      const records = [] // Leave empty for now
 
-    return tx
+      // Determine if the transaction requires provisioning via Safenet
+      const withProvisionning = spends.length > 0
+
+      // Determine the liquidity provider
+      const liquidityProvider = withProvisionning ? this.liquidityProvidersPools[request.chainId] : zeroAddress
+
+      // Simulate the transaction with or without provisioning
+      const simulationResult = await this.simulateTransaction({
+        safe,
+        multisigTx,
+        spends,
+        debits,
+        records,
+        liquidityProvider
+      })
+
+      // Check the transaction
+      await this.validateTransaction({ safe, multisigTx, simulationResult })
+
+      // Return the simulation result if dryRun is true
+      if (options.dryRun) {
+        return simulationResult
+      }
+
+      //////////////////////////////////////////////////////////////
+      /////////////////////////// EXECUTION ////////////////////////
+      //////////////////////////////////////////////////////////////
+
+      // Capture the allowances from the simulation result
+      await this.captureAllowances({ safe, simulationResult, spends })
+
+      // If there are spends, check if the Liquidity Pool has enough balance to cover the spends
+      // Note: this should be already covered by the simulation
+      if (withProvisionning) {
+        const tokenSpendChain = this.tokens[spends[0].token][request.chainId]
+
+        // Check balance of the Liquidity Pool to cover the spends
+        const lpBalance = await this.ethereumERC20Service.getBalance({
+          chainId: request.chainId,
+          token: tokenSpendChain,
+          account: liquidityProvider
+        })
+        // Maximum transaction volume is capped at the Liquidity Pool balance * the cap percentage
+        const lpBalanceCapped = (lpBalance * BigInt(this.liquidityProvidersCap * 100)) / BigInt(100)
+        if (lpBalanceCapped < spends[0].amount) {
+          throw new LPInsufficientBalanceError(
+            tokenSpendChain,
+            request.chainId,
+            lpBalance,
+            this.liquidityProvidersCap,
+            spends[0].amount
+          )
+        }
+      }
+
+      // Relay the transaction
+      // Note: The transaction is relayed to the EntryPoint through the Processor Safe (owner of EntryPoint)
+      const txHash = await this.relayerService.relaySafeTx({
+        chainId: request.chainId,
+        safeAddress: this.processorSafes[request.chainId],
+        transactions: [
+          {
+            to: this.entrypoints[request.chainId].address,
+            value: '0',
+            data: encodeSafenetTransaction({
+              chainId: request.chainId,
+              multisigTx,
+              spends,
+              debits,
+              records,
+              liquidityProvider,
+              tokens: this.tokens
+            })
+          }
+        ],
+        signerKey: this.processorPKey
+      })
+
+      // Log the safenet transaction in DB
+      const tx = await this.transactionPersistence.store({
+        chainId: request.chainId,
+        safe: request.safe,
+        liquidityProvider,
+        safeTx: {
+          safe: request.safe,
+          chainId: request.chainId,
+          safeTxHash: multisigTx.safeTxHash as Hash,
+          value: BigInt(multisigTx.value),
+          to: multisigTx.to,
+          data: (multisigTx.data ?? '0x') as Hex,
+          operation: multisigTx.operation === 0 ? '0' : '1',
+          safeTxGas: BigInt(multisigTx.safeTxGas),
+          baseGas: BigInt(multisigTx.baseGas),
+          gasPrice: BigInt(multisigTx.gasPrice),
+          gasToken: multisigTx.gasToken,
+          refundReceiver: multisigTx.refundReceiver as Address,
+          signatures: SafeService.encodeSafeSignatureBytesFromConfirmations(multisigTx.confirmations || []),
+          dataDecoded: multisigTx.dataDecoded
+        },
+        debits,
+        spends,
+        records,
+        status: 'SUBMITTED',
+        fulfillmentTxHash: txHash
+      })
+      this.logger.log({ msg: 'Safenet transaction successfully recorded as SUBMITTED', request, tx })
+
+      return tx
+    } catch (error) {
+      this.logger.error({ msg: 'Error processing Safenet transaction', error, request, multisigTx })
+
+      // If the error is not a DomainException, rethrow it to be retried as part of the BullMQ retry strategy
+      if (!(error instanceof DomainException)) {
+        throw error
+      }
+
+      // Otherwise, log the safenet transaction in DB as FAILED and mark the job as completed
+      // Log the safenet transaction in DB
+      const tx = await this.transactionPersistence.store({
+        chainId: request.chainId,
+        safe: request.safe,
+        liquidityProvider: zeroAddress,
+        safeTx: {
+          safe: request.safe,
+          chainId: request.chainId,
+          safeTxHash: multisigTx.safeTxHash as Hash,
+          value: BigInt(multisigTx.value),
+          to: multisigTx.to,
+          data: (multisigTx.data ?? '0x') as Hex,
+          operation: multisigTx.operation === 0 ? '0' : '1',
+          safeTxGas: BigInt(multisigTx.safeTxGas),
+          baseGas: BigInt(multisigTx.baseGas),
+          gasPrice: BigInt(multisigTx.gasPrice),
+          gasToken: multisigTx.gasToken,
+          refundReceiver: multisigTx.refundReceiver as Address,
+          signatures: SafeService.encodeSafeSignatureBytesFromConfirmations(multisigTx.confirmations || []),
+          dataDecoded: multisigTx.dataDecoded
+        },
+        debits: [],
+        spends: [],
+        records: [],
+        status: 'FAILED'
+      })
+      this.logger.log({ msg: 'Safenet transaction successfully recorded as FAILED', request, tx })
+
+      return tx
+    }
   }
 
   /**
@@ -273,6 +320,9 @@ export class TransactionService {
     fulfilledAt: Date
   }) {
     const safenetTx = await this.transactionPersistence.getBySafeTxHash(chainId, safeTxHash)
+    if (!safenetTx) {
+      throw new TransactionNotFoundException({ chainId, safeTx: { safeTxHash } })
+    }
     if (safenetTx.status !== 'SUBMITTED') {
       throw new EventAlreadyProcessedError(chainId, safeTxHash)
     }
@@ -455,6 +505,9 @@ export class TransactionService {
    */
   async getTransactionByHash(chainId: number, safeTxHash: Hash): Promise<TransactionDetailsDTO> {
     const transaction = await this.transactionPersistence.getBySafeTxHash(chainId, safeTxHash)
+    if (!transaction) {
+      throw new TransactionNotFoundException({ chainId, safeTx: { safeTxHash } })
+    }
     return mapTransactionDetails(transaction, this.tokens)
   }
 

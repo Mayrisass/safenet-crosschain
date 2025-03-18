@@ -99,10 +99,8 @@ describe('TransactionPersistence', () => {
   })
 
   describe('getBySafeTxHash', () => {
-    it('should throw a TransactionNotFoundException when the transaction does not exist', async () => {
-      await expect(transactionPersistence.getBySafeTxHash(CHAINS.BASE_SEPOLIA, SAFE_TX_HASH)).rejects.toThrow(
-        TransactionNotFoundException
-      )
+    it('should return null when the transaction does not exist', async () => {
+      expect(await transactionPersistence.getBySafeTxHash(CHAINS.BASE_SEPOLIA, SAFE_TX_HASH)).toBeNull()
     })
 
     it('should return a transaction', async () => {

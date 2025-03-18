@@ -251,7 +251,7 @@ describe('TransactionService', () => {
         fulfilledAt: new Date(ATTESTATION_TIMESTAMP * 1000)
       })
       expect(
-        tx.debits?.every((debit) => {
+        tx!.debits?.every((debit) => {
           const expectedHash = hashSettlement({
             chainId: debit.chainId,
             settlement: {
@@ -264,10 +264,10 @@ describe('TransactionService', () => {
                 feeAmount: debit.feeAmount,
                 feeBeneficiary: debit.feeBeneficiary,
                 index: debit.index,
-                safe: tx.safe,
+                safe: tx!.safe,
                 token: tokens[debit.token][debit.chainId]
               },
-              liquidityProvider: tx.liquidityProvider
+              liquidityProvider: tx!.liquidityProvider
             },
             settlementEngineAddress: settlementEngines[debit.chainId].address
           })

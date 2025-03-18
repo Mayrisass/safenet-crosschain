@@ -85,3 +85,12 @@ export class InvalidSafenetTransactionError extends DomainException {
     })
   }
 }
+
+export class TransactionAlreadyProcessedError extends DomainException {
+  constructor(chainId: number, safeTxHash: string) {
+    super('Transaction already processed', {
+      suggestedHttpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
+      context: { chainId, safeTxHash }
+    })
+  }
+}
