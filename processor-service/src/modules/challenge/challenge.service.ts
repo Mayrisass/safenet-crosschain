@@ -291,6 +291,7 @@ export class ChallengeService {
                 [
                   {
                     domainSeparator,
+                    chainId: BigInt(tx.chainId),
                     entryPoint: this.entrypoints[tx.chainId].address,
                     safe: tx.safe,
                     timestamp: attestationTimestamp,
@@ -327,6 +328,7 @@ export class ChallengeService {
             args: [
               // AttestationV1
               {
+                chainId: BigInt(tx.chainId),
                 entryPoint: this.entrypoints[tx.chainId].address,
                 safe: tx.safe,
                 timestamp: attestationTimestamp,

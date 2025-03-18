@@ -13,7 +13,7 @@ const DebitStruct = [
 ] as const
 
 const AttestationV1Struct = [
-  'struct AttestationV1 { address entryPoint; address safe; uint256 timestamp; bytes32 safeTxHash; address liquidityProvider; Spend[] spends; Debit[] debits; Record[] records; }',
+  'struct AttestationV1 { uint256 chainId; address entryPoint; address safe; uint256 timestamp; bytes32 safeTxHash; address liquidityProvider; Spend[] spends; Debit[] debits; Record[] records; }',
   ...RecordStruct,
   ...SpendStruct,
   ...DebitStruct
@@ -24,7 +24,7 @@ const AttestationHandleStruct = [
 ] as const
 
 const AttestationHeaderStruct = [
-  'struct AttestationHeader { bytes32 domainSeparator; address entryPoint; address safe; uint256 timestamp; bytes32 safeTxHash; address liquidityProvider; bytes32 spendsRoot; bytes32 debitsRoot; bytes32 recordsRoot; }'
+  'struct AttestationHeader { bytes32 domainSeparator; uint256 chainId; address entryPoint; address safe; uint256 timestamp; bytes32 safeTxHash; address liquidityProvider; bytes32 spendsRoot; bytes32 debitsRoot; bytes32 recordsRoot; }'
 ] as const
 
 const SettlementStruct = [

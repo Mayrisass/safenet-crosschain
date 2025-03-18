@@ -123,6 +123,7 @@ const makeSafenetAttestationEvent = (chainId: number, safeTxHash: Hash) =>
     args: {
       attestationHash: ATTESTATION_HASH,
       attestation: {
+        chainId: BigInt(chainId),
         entryPoint: '0x0000000000000000000000000000000000000000',
         timestamp: BigInt(ATTESTATION_TIMESTAMP),
         safeTxHash: safeTxHash,
