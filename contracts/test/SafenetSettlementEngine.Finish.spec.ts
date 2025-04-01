@@ -17,7 +17,7 @@ import {
   deploySafeContracts
 } from './deploy'
 import { createSafe } from './utils/safe'
-import { getSettlementStateAsStructOutput } from './utils/settlement'
+import { getSettlementStateAsStructOutput, SettlementState } from './utils/settlement'
 
 describe('SafenetSettlementEngine - Finish Challenge', function () {
   async function fixture() {
@@ -119,7 +119,7 @@ describe('SafenetSettlementEngine - Finish Challenge', function () {
         await getSettlementStateAsStructOutput({
           // timestamp + init (1) + challenge (1) + challenge period
           finalizedAt: BigInt(timestamp) + 2n + BigInt(settlementEngineParams.challengePeriod),
-          status: 2,
+          status: SettlementState.INVALID,
           challenger: other,
           initiator
         })

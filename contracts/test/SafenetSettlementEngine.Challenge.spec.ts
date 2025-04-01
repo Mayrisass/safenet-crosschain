@@ -19,7 +19,7 @@ import {
 } from './deploy'
 import { getBlockTimestamp } from './utils/ethereum'
 import { createSafe } from './utils/safe'
-import { getSettlementStateAsStructOutput, hashDebit } from './utils/settlement'
+import { getSettlementStateAsStructOutput, hashDebit, SettlementState } from './utils/settlement'
 
 describe('SafenetSettlementEngine - Challenge Settlement', function () {
   async function fixture() {
@@ -115,7 +115,7 @@ describe('SafenetSettlementEngine - Challenge Settlement', function () {
       expect(await settlementEngine.getSettlementState(settlementHash)).to.deep.equal(
         await getSettlementStateAsStructOutput({
           finalizedAt: BigInt(timestamp) + 2n + BigInt(settlementEngineParams.challengePeriod),
-          status: 1,
+          status: SettlementState.CHALLENGED,
           challenger: other.address,
           initiator
         })

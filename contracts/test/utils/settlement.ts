@@ -23,11 +23,12 @@ const SETTLEMENT_EIP712_TYPE = {
 }
 
 const enum SettlementState {
-  INITIALIZED = 0,
-  CHALLENGED = 1,
-  INVALID = 2,
-  PROVEN = 3,
-  EXECUTED = 4
+  UNINITIALIZED = 0,
+  INITIALIZED = 1,
+  CHALLENGED = 2,
+  INVALID = 3,
+  PROVEN = 4,
+  EXECUTED = 5
 }
 
 async function resolveSettlement(settlement: Settlement.V1Struct): Promise<EthersResolveStruct<Settlement.V1Struct>> {

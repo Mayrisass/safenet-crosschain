@@ -25,6 +25,7 @@ library Settlement {
 
     /**
      * @notice The state of the settlement.
+     * @custom:member UNINITIALIZED The settlement is uninitialized (starting state).
      * @custom:member INITIALIZED The settlement is initialized.
      * @custom:member CHALLENGED The settlement is challenged.
      * @custom:member INVALID The settlement is invalid.
@@ -32,6 +33,7 @@ library Settlement {
      * @custom:member EXECUTED The settlement is executed.
      */
     enum State {
+        UNINITIALIZED,
         INITIALIZED,
         CHALLENGED,
         INVALID,

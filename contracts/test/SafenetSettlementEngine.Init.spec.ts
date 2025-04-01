@@ -17,7 +17,7 @@ import {
   deploySafeContracts
 } from './deploy'
 import { createSafe } from './utils/safe'
-import { getSettlementStateAsStructOutput } from './utils/settlement'
+import { getSettlementStateAsStructOutput, SettlementState } from './utils/settlement'
 
 describe('SafenetSettlementEngine - Init', function () {
   async function fixture() {
@@ -110,7 +110,7 @@ describe('SafenetSettlementEngine - Init', function () {
       expect(await settlementEngine.getSettlementState(settlementHash)).to.deep.equal(
         await getSettlementStateAsStructOutput({
           finalizedAt: BigInt(timestamp) + 1n + BigInt(settlementEngineParams.challengePeriod),
-          status: 0,
+          status: SettlementState.INITIALIZED,
           initiator,
           challenger: ethers.ZeroAddress
         })
