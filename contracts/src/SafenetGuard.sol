@@ -133,7 +133,9 @@ contract SafenetGuard is BaseGuard, Ownable {
 
         // If the transaction is not approved by the guarantor, check if the transaction has a matured pre-approval.
         uint256 approvedAfter = approvedHashes[msg.sender][safeTxHash];
-        require(approvedAfter != 0 && block.timestamp >= approvedAfter, NotApproved());
+        // We split the below require statements into two to reduce gas usage.
+        require(approvedAfter != 0, NotApproved());
+        require(block.timestamp >= approvedAfter, NotApproved());
     }
 
     /* solhint-disable no-empty-blocks */
