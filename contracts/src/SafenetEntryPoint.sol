@@ -6,13 +6,15 @@ import {IMessageSender} from "./interfaces/IMessageSender.sol";
 import {IRecorder} from "./interfaces/IRecorder.sol";
 import {ISafe} from "./interfaces/ISafe.sol";
 import {Attestation} from "./libraries/Attestation.sol";
-import {IERC20} from "@openzeppelin/contracts/interfaces/IERC20.sol";
+import {SafeERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
 /**
  * @title Safenet EntryPoint
  * @notice An entrypoint contract for executing Safenet actions.
  */
 contract SafenetEntryPoint is ISafenetEntryPoint {
+    using SafeERC20 for IERC20;
+
     /**
      * @notice The address of the relayer of the entrypoint.
      */
@@ -107,7 +109,7 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
         // Liquidity provider transfers all spending funds to the Safe executing the action. Note that the liquidity
         // provider authorization is implicit, as the action execution can only be relayed by the entrypoint owner.
         for (uint256 i = 0; i < spends.length; i++) {
-            IERC20(spends[i].token).transferFrom(liquidityProvider, safeTx.safe, spends[i].amount);
+            IERC20(spends[i].token).safeTransferFrom(liquidityProvider, safeTx.safe, spends[i].amount);
         }
 
         // Execute the Safe transaction for the Safenet action, and revert if it fails. This means that attestations
