@@ -26,7 +26,7 @@ contract TestMessageProcessor is IMessageProcessor {
     /**
      * @inheritdoc IMessageProcessor
      */
-    function processMessageFromReceiver(uint256 chainId, address from, bytes memory data) external {
+    function processMessageFromReceiver(uint256 chainId, address from, bytes calldata data) external {
         require(msg.sender == MESSAGE_RECEIVER_CONTRACT, UntrustedReceiver());
         uint256 index = ++indexes[chainId][from]; // Index starts from 1
         bytes32 indexHash = calculateIndexHash(chainId, from, index);

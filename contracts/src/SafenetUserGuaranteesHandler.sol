@@ -80,7 +80,7 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
      * @param attestationHandle A handle to the attestation being proven.
      * @param guarantee The guarantee to check for.
      */
-    modifier onlyNotProvenGuarantee(Attestation.Handle memory attestationHandle, address guarantee) {
+    modifier onlyNotProvenGuarantee(Attestation.Handle calldata attestationHandle, address guarantee) {
         require(!isGuaranteeProven(attestationHandle, guarantee), GuaranteeAlreadyProven());
         _;
     }
@@ -138,7 +138,7 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
      * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function proveGuarantee(
-        Attestation.Handle memory attestationHandle,
+        Attestation.Handle calldata attestationHandle,
         address guarantee,
         bytes calldata data
     )
@@ -163,7 +163,7 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
      * @inheritdoc ISafenetUserGuaranteesHandler
      */
     function isGuaranteeProven(
-        Attestation.Handle memory attestationHandle,
+        Attestation.Handle calldata attestationHandle,
         address guarantee
     ) public view returns (bool proven) {
         return _getProof(attestationHandle).provenGuarantees.values[guarantee];
@@ -172,7 +172,7 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
     /**
      * @inheritdoc ISafenetUserGuaranteesHandler
      */
-    function isAttestationProvenNow(Attestation.Handle memory attestationHandle) public view returns (bool proven) {
+    function isAttestationProvenNow(Attestation.Handle calldata attestationHandle) public view returns (bool proven) {
         AttestationGuarantees storage proof = _getProof(attestationHandle);
         AccountConfiguration storage account = _accounts[attestationHandle.safe];
         return
@@ -185,7 +185,7 @@ contract SafenetUserGuaranteesHandler is Ownable, ISafenetUserGuaranteesHandler 
      * @param a The handle to the attestation to get a proof for.
      * @return proof The guarantees that have been proven for the attestation.
      */
-    function _getProof(Attestation.Handle memory a) private view returns (AttestationGuarantees storage proof) {
+    function _getProof(Attestation.Handle calldata a) private view returns (AttestationGuarantees storage proof) {
         return _proofs[a.attestationHash][a.safe][a.attestationTimestamp];
     }
 }

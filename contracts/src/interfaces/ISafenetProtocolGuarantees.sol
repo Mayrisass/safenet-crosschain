@@ -195,7 +195,7 @@ interface ISafenetProtocolGuarantees is IERC165, ISafenetGuarantee {
      * @param token The token address.
      * @param feeConfig The fee configuration.
      */
-    function scheduleFeeUpdate(uint256 chainId, address token, FeeConfig memory feeConfig) external;
+    function scheduleFeeUpdate(uint256 chainId, address token, FeeConfig calldata feeConfig) external;
 
     /**
      * @notice Finalize a fee update for a token on a chain.

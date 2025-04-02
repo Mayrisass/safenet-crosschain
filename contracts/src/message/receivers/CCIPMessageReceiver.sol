@@ -85,7 +85,7 @@ contract CCIPMessageReceiver is IMessageReceiver, CCIPReceiver {
     function receiveMessage(
         uint256 chainId,
         address /* from */,
-        bytes memory data
+        bytes calldata data
     ) external onlyTrustedSender(chainId) {
         bytes memory msgSender;
         /* solhint-disable no-inline-assembly */

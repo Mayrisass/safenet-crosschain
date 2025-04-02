@@ -118,7 +118,7 @@ interface ISafenetUserGuaranteesHandler {
      * @param data Additional data to pass to the guarantee for the proof.
      */
     function proveGuarantee(
-        Attestation.Handle memory attestationHandle,
+        Attestation.Handle calldata attestationHandle,
         address guarantee,
         bytes calldata data
     ) external;
@@ -138,7 +138,7 @@ interface ISafenetUserGuaranteesHandler {
      * @return proven Whether or not the guarantee has been proven for the attestation.
      */
     function isGuaranteeProven(
-        Attestation.Handle memory attestationHandle,
+        Attestation.Handle calldata attestationHandle,
         address guarantee
     ) external view returns (bool proven);
 
@@ -153,5 +153,5 @@ interface ISafenetUserGuaranteesHandler {
      * @param attestationHandle The handle to the attestation.
      * @return proven Whether or not the attestation has been proven.
      */
-    function isAttestationProvenNow(Attestation.Handle memory attestationHandle) external view returns (bool proven);
+    function isAttestationProvenNow(Attestation.Handle calldata attestationHandle) external view returns (bool proven);
 }

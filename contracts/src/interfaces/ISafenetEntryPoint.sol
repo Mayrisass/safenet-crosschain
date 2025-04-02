@@ -105,9 +105,9 @@ interface ISafenetEntryPoint {
      *                          used to receive the funds from the safe on the settlement chain.
      */
     function executeSafenetAction(
-        SafeTx memory safeTx,
-        Attestation.Spend[] memory spends,
-        Attestation.Debit[] memory debits,
+        SafeTx calldata safeTx,
+        Attestation.Spend[] calldata spends,
+        Attestation.Debit[] calldata debits,
         Attestation.Record[] memory records,
         address liquidityProvider
     ) external;

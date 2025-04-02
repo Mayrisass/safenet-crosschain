@@ -48,7 +48,7 @@ contract CCIPMessageSender is IMessageSender {
     /**
      * @inheritdoc IMessageSender
      */
-    function getMessageFee(uint256 chainId, address to, bytes memory data) public view returns (uint256) {
+    function getMessageFee(uint256 chainId, address to, bytes calldata data) public view returns (uint256) {
         if (chainId == block.chainid) {
             // current chain id
             return 0;

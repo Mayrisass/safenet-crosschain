@@ -70,7 +70,7 @@ contract SafenetProtocolGuarantees is ISafenetProtocolGuarantees, Ownable {
     /**
      * @inheritdoc ISafenetProtocolGuarantees
      */
-    function scheduleFeeUpdate(uint256 chainId, address token, FeeConfig memory feeConfig) external onlyOwner {
+    function scheduleFeeUpdate(uint256 chainId, address token, FeeConfig calldata feeConfig) external onlyOwner {
         require(scheduledFeeUpdates[chainId][token].validAt == 0, FeeUpdateAlreadyScheduled());
         uint256 validAt = block.timestamp + DELAY;
         scheduledFeeUpdates[chainId][token] = ScheduledFeeConfigUpdate({newFeeConfig: feeConfig, validAt: validAt});

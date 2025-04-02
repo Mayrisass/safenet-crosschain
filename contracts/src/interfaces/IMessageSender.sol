@@ -27,7 +27,7 @@ interface IMessageSender {
      * @notice Get the fee for sending a message.
      * Question: For future proofing, should it also return token address? address(0) for ETH?
      */
-    function getMessageFee(uint256 chainId, address to, bytes memory data) external view returns (uint256);
+    function getMessageFee(uint256 chainId, address to, bytes calldata data) external view returns (uint256);
 
     /**
      * @notice Sends a message to the particular chain and to address.

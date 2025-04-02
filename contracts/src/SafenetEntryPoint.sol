@@ -94,9 +94,9 @@ contract SafenetEntryPoint is ISafenetEntryPoint {
      * @inheritdoc ISafenetEntryPoint
      */
     function executeSafenetAction(
-        SafeTx memory safeTx,
-        Attestation.Spend[] memory spends,
-        Attestation.Debit[] memory debits,
+        SafeTx calldata safeTx,
+        Attestation.Spend[] calldata spends,
+        Attestation.Debit[] calldata debits,
         Attestation.Record[] memory records,
         address liquidityProvider
     ) external {

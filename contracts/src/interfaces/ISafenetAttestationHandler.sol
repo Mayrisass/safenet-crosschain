@@ -289,9 +289,9 @@ interface ISafenetAttestationHandler {
      *      This is used due to circular dependencies between contracts.
      */
     function initializer(
-        uint256[] memory _chainIds,
-        address[] memory _entryPoints,
-        SettlementChannel[] memory _settlementChannels
+        uint256[] calldata _chainIds,
+        address[] calldata _entryPoints,
+        SettlementChannel[] calldata _settlementChannels
     ) external;
 
     /**
@@ -342,7 +342,7 @@ interface ISafenetAttestationHandler {
      */
     function scheduleAddingSettlementChannelUpdate(
         uint256 chainId,
-        SettlementChannel memory settlementChannel
+        SettlementChannel calldata settlementChannel
     ) external;
 
     /**
@@ -352,7 +352,7 @@ interface ISafenetAttestationHandler {
      * @dev You should call `scheduleAddingSettlementChannelUpdate(...)` before calling this function.
      *      This function can be called by anyone, but only after the delay has passed.
      */
-    function finalizeSettlementChannelUpdate(uint256 chainId, SettlementChannel memory settlementChannel) external;
+    function finalizeSettlementChannelUpdate(uint256 chainId, SettlementChannel calldata settlementChannel) external;
 
     /**
      * @notice Schedules the update of the message sender.
@@ -384,7 +384,7 @@ interface ISafenetAttestationHandler {
      * @notice Bridges the verification receipt to settlement chains.
      * @param attestation The attestation detail.
      */
-    function bridgeVerificationReceipt(Attestation.V1 memory attestation) external payable;
+    function bridgeVerificationReceipt(Attestation.V1 calldata attestation) external payable;
 
     /**
      * @notice Returns whether or not an attestation has been executed in the execution chain.

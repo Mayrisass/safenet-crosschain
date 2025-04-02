@@ -153,7 +153,7 @@ interface ISettlementEngine {
      *      check the settlement and challenge it if it is invalid until the challenge period passes.
      *      Changes the status of the settlement to INITIATED.
      */
-    function init(Settlement.V1Header memory settlement) external payable;
+    function init(Settlement.V1Header calldata settlement) external payable;
 
     /**
      * @notice Challenges the settlement process.
@@ -174,7 +174,7 @@ interface ISettlementEngine {
      *      This can be called by the processor either after the challenge period passes or after the settlement is proven.
      *      Changes the status of the settlement to EXECUTED.
      */
-    function execute(Settlement.V1 memory settlement) external;
+    function execute(Settlement.V1 calldata settlement) external;
 
     /**
      * @notice Finishes the challenge process and returns the collateral to the challenger.

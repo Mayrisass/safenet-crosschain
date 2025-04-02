@@ -18,5 +18,5 @@ interface IMessageProcessor {
      * @param data The data to send with the message.
      * @dev Should only be called by a trusted receiver.
      */
-    function processMessageFromReceiver(uint256 chainId, address from, bytes memory data) external;
+    function processMessageFromReceiver(uint256 chainId, address from, bytes calldata data) external;
 }

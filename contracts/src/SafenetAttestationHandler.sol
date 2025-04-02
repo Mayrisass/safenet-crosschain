@@ -124,9 +124,9 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      * @inheritdoc ISafenetAttestationHandler
      */
     function initializer(
-        uint256[] memory _chainIds,
-        address[] memory _entryPoints,
-        SettlementChannel[] memory _settlementChannels
+        uint256[] calldata _chainIds,
+        address[] calldata _entryPoints,
+        SettlementChannel[] calldata _settlementChannels
     ) external onlyOwner {
         // EntryPoint for the home chain can only be zero address in an uninitialized contract.
         // Once an entryPoint is set, it cannot be zeroed out.
@@ -241,7 +241,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
      */
     function scheduleAddingSettlementChannelUpdate(
         uint256 chainId,
-        SettlementChannel memory settlementChannel
+        SettlementChannel calldata settlementChannel
     ) external onlyOwner {
         bytes32 settlementChannelHash = keccak256(abi.encode(settlementChannel));
         require(scheduledSettlementChannelsUpdate[chainId][settlementChannelHash] == 0, UpdateAlreadyScheduled());
@@ -253,7 +253,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     /**
      * @inheritdoc ISafenetAttestationHandler
      */
-    function finalizeSettlementChannelUpdate(uint256 chainId, SettlementChannel memory settlementChannel) external {
+    function finalizeSettlementChannelUpdate(uint256 chainId, SettlementChannel calldata settlementChannel) external {
         bytes32 settlementChannelHash = keccak256(abi.encode(settlementChannel));
         uint256 configTimestamp = scheduledSettlementChannelsUpdate[chainId][settlementChannelHash];
         require(configTimestamp != 0, UpdateNotScheduled());
@@ -332,7 +332,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     /**
      * @inheritdoc ISafenetAttestationHandler
      */
-    function bridgeVerificationReceipt(Attestation.V1 memory attestation) external payable {
+    function bridgeVerificationReceipt(Attestation.V1 calldata attestation) external payable {
         bytes32 attestationDomainSeparator = Attestation.getDomainSeparator(block.chainid, address(this));
         bytes32 attestationHash = Attestation.getAttestationHash(attestationDomainSeparator, attestation);
 
@@ -400,7 +400,11 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
     /**
      * @inheritdoc IMessageProcessor
      */
-    function processMessageFromReceiver(uint256 chainId, address from, bytes memory data) external onlyTrustedReceiver {
+    function processMessageFromReceiver(
+        uint256 chainId,
+        address from,
+        bytes calldata data
+    ) external onlyTrustedReceiver {
         require(from == entryPoints[chainId], InvalidSender(from));
         require(data.length == 32, InvalidCrossChainMessageDataLength());
 
@@ -408,7 +412,7 @@ contract SafenetAttestationHandler is ISafenetAttestationHandler, IMessageProces
         /* solhint-disable no-inline-assembly */
         // abi.decode(data, (bytes32));
         assembly ("memory-safe") {
-            attestationHash := mload(add(data, 32))
+            attestationHash := calldataload(data.offset)
         }
         /* solhint-enable no-inline-assembly */
         _attestationDatas[attestationHash].recorded = true;

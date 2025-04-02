@@ -28,5 +28,5 @@ interface IMessageReceiver {
      * @param data The data to send with the message.
      * @dev Only message from trusted source should be received.
      */
-    function receiveMessage(uint256 chainId, address from, bytes memory data) external;
+    function receiveMessage(uint256 chainId, address from, bytes calldata data) external;
 }

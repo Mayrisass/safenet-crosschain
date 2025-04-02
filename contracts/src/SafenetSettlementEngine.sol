@@ -155,7 +155,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
     /**
      * @inheritdoc ISettlementEngine
      */
-    function init(Settlement.V1Header memory settlement) external payable onlyWithCollateral {
+    function init(Settlement.V1Header calldata settlement) external payable onlyWithCollateral {
         SettlementEngineParams memory params = settlementEngineParams;
         require(
             block.timestamp > settlement.attestationTimestamp &&
@@ -199,7 +199,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
     /**
      * @inheritdoc ISettlementEngine
      */
-    function execute(Settlement.V1 memory settlement) external {
+    function execute(Settlement.V1 calldata settlement) external {
         // The settlement can be executed in 2 states:
         // 1. It has been initialized and the challenge period has passed
         // 2. It has been proven
@@ -361,7 +361,11 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
     /**
      * @inheritdoc IMessageProcessor
      */
-    function processMessageFromReceiver(uint256 chainId, address from, bytes memory data) external onlyTrustedReceiver {
+    function processMessageFromReceiver(
+        uint256 chainId,
+        address from,
+        bytes calldata data
+    ) external onlyTrustedReceiver {
         require(chainId == HOME_CHAIN_ID, InvalidSourceChainIdForCrossChainMessage());
         require(from == ATTESTATION_HANDLER, InvalidSender(from));
         require(data.length == 32, InvalidCrossChainMessageDataLength());
@@ -369,7 +373,7 @@ contract SafenetSettlementEngine is ISettlementEngine, IMessageProcessor {
         /* solhint-disable no-inline-assembly */
         // abi.decode(data, (bytes32));
         assembly ("memory-safe") {
-            settlementHash := mload(add(data, 32))
+            settlementHash := calldataload(data.offset)
         }
         /* solhint-enable no-inline-assembly */
         _proveSettlement(settlementHash);
