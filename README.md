@@ -1,4 +1,5 @@
-**:warning: Disclaimer: This repository contains unaudited and potentially unsafe code; use at your own risk! :warning:**
+> [!WARNING]
+> While this project has received an initial audit, there are known security issues that have not been resolved. Use at your own risk! See the [audits documentation](./doc/audits.md) for more information.
 
 # Safenet
 
